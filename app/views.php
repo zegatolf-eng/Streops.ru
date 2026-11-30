@@ -60,7 +60,7 @@ function sample(string $type='full'): string {
     return '<div class="demo">'.$nav.'</section><div class="demo-center"><div class="box demo-banner"><small>streops.ru / Анонс канала</small><strong>Вечерний эфир</strong><svg viewBox="0 0 500 105" preserveAspectRatio="none" aria-hidden="true"><path fill="#e8e6df" d="M0,75 Q42,125 130,33 T275,56 T500,38 L500,66 Q460,26 402,83 T280,66 T160,25 T0,105Z"/></svg></div><div class="demo-inner">'.$activity.$stream.'</div>'.$music.'</div>'.$chat.'</div>';
 }
 function landing(?array $u): void {
-    $body=publicHeader($u).'<main class="public-main"><section class="hero"><div><h1>Панель для<br>вашего стрима</h1><p>Управляйте чатом, заказами музыки и виджетами OBS из одной панели.</p><div class="actions"><a class="button primary" href="'.($u?'/panel':'/register').'">Открыть STREOPS</a><a class="button" href="#widgets">Посмотреть виджеты</a></div></div><figure class="preview" aria-label="Демонстрация стрим-панели">'.sample().'</figure></section>';
+    $body=publicHeader($u).'<main class="public-main"><section class="hero"><div><h1>Панель для<br>вашего стрима</h1><p>Управляйте чатом, заказами музыки и виджетами OBS из одной панели.</p><div class="actions"><a class="button primary" href="'.($u?'/panel':'/login').'">Открыть STREOPS</a><a class="button" href="#widgets">Посмотреть виджеты</a></div></div><figure class="preview" aria-label="Демонстрация стрим-панели">'.sample().'</figure></section>';
     $body.='<section class="public-section" id="widgets"><h2>Виджеты</h2><div class="cards">';
     foreach (['chat'=>['Чат трансляции','Сообщения зрителей и эмоции Twitch.'],'music'=>['Музыкальный плеер','Текущий трек и очередь заказов.'],'stream'=>['Статус трансляции','Зрители и длительность эфира.']] as $kind=>[$title,$desc]) {
         $body.='<article class="box feature"><div class="widget-preview" aria-hidden="true">'.sample($kind).'</div><h3>'.h($title).'</h3><p>'.h($desc).'</p></article>';
@@ -94,21 +94,16 @@ function actionForm(string $action,string $body,string $class='',string $confirm
 function btn(string $label,bool $primary=false): string { return '<button class="button'.($primary?' primary':'').'" type="submit">'.h($label).'</button>'; }
 function hidden(string $key,mixed $value): string { return '<input type="hidden" name="'.h($key).'" value="'.h($value).'">'; }
 function authView(string $path,string $error=''): void {
-    $titles=['/login'=>'Вход','/register'=>'Регистрация','/forgot'=>'Восстановление пароля','/resend'=>'Подтверждение почты','/reset'=>'Новый пароль','/verify'=>'Подтверждение почты','/email-confirm'=>'Подтверждение адреса','/two-factor'=>'Двухфакторная защита'];
-    $title=$titles[$path];
-    $form='<form method="post" action="'.h($path).'">'.csrf();
-    if ($path==='/register') $form.=field('Имя канала','name','text','maxlength="40" autocomplete="nickname"');
-    if (in_array($path,['/login','/register','/forgot','/resend'],true)) $form.=field('Электронная почта','email','email','maxlength="254" autocomplete="email"');
-    if (in_array($path,['/login','/register','/reset'],true)) $form.=field('Пароль','password','password','autocomplete="'.($path==='/login'?'current-password':'new-password').'"'.($path==='/login'?'':' minlength="12"'));
-    if ($path==='/two-factor') $form.=field('Код приложения или резервный код','code','text','autocomplete="one-time-code"');
-    if (in_array($path,['/verify','/email-confirm','/reset'],true)) $form.=hidden('token',query('token')?:post('token'));
-    if ($path==='/register' && !mailReady()) $form.='<p class="muted">Регистрация откроется после настройки отправки писем.</p>';
-    $form.=btn(match($path){'/login'=>'Войти','/register'=>'Создать аккаунт','/forgot','/resend'=>'Отправить письмо',default=>'Подтвердить'},true).'</form>';
-    $links=match($path){
-        '/login'=>'<a href="/register">Создать аккаунт</a><a href="/forgot">Забыли пароль?</a><a href="/resend">Повторить письмо</a>',
-        default=>'<a href="/login">Вернуться ко входу</a>',
-    };
-    htmlPage($title,publicHeader().'<main class="auth-wrap"><section class="box auth-card"><h1>'.$title.'</h1>'.noticeFlash().($error?'<p role="alert" class="error">'.h($error).'</p>':'').$form.'<div class="auth-links">'.$links.'</div></section></main>'.publicFooter(),'public-site');
+    $twoFactor=$path==='/two-factor';
+    $title=$twoFactor?'Двухфакторная защита':'Вход в STREOPS';
+    if ($twoFactor) {
+        $form='<form method="post" action="/two-factor">'.csrf().field('Код приложения или резервный код','code','text','autocomplete="one-time-code"').btn('Подтвердить',true).'</form><div class="auth-links"><a href="/login">Вернуться ко входу</a></div>';
+    } elseif (twitchLoginReady()) {
+        $form='<p>При первом входе аккаунт STREOPS создаётся автоматически.</p><form method="post" action="/login/twitch">'.csrf().btn('Войти через Twitch',true).'</form>';
+    } else {
+        $form='<p class="muted">Вход станет доступен после настройки приложения Twitch.</p>';
+    }
+    htmlPage($title,publicHeader().'<main class="auth-wrap"><section class="box auth-card"><h1>'.$title.'</h1>'.noticeFlash().($error?'<p role="alert" class="error">'.h($error).'</p>':'').$form.'</section></main>'.publicFooter(),'public-site');
 }
 function paneTitle(string $title,string $desc): string {
     return '<header class="box pane-title"><h1>'.h($title).'</h1><p>'.h($desc).'</p></header>';

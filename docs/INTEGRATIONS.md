@@ -22,9 +22,9 @@ Callback EventSub на основном домене — `https://streops.ru/web
 - [Типы EventSub](https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/)
 - [Подпись, challenge и повтор событий](https://dev.twitch.tv/docs/eventsub/handling-webhook-events/)
 
-## SMTP
+## Вход и почта
 
-Заполните `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, `MAIL_PASSWORD` и `MAIL_FROM_ADDRESS`. Для STARTTLS обычно используются `tls` и 587, для SMTPS — `ssl` и 465. Используйте выделенную учётную запись или ключ SMTP. При необходимости для тестового SMTP укажите доверенный приватный CA-файл в `MAIL_CA_FILE`. Проверьте SPF, DKIM и DMARC для используемого отправителя и реальную доставку на staging. По умолчанию без SMTP регистрация сообщает о состоянии настройки.
+Заполните `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, `MAIL_PASSWORD` и `MAIL_FROM_ADDRESS`. Для STARTTLS обычно используются `tls` и 587, для SMTPS — `ssl` и 465. Используйте выделенную учётную запись или ключ SMTP. При необходимости для тестового SMTP укажите доверенный приватный CA-файл в `MAIL_CA_FILE`. Проверьте SPF, DKIM и DMARC для используемого отправителя и реальную доставку на staging. Вход и создание аккаунтов идут через Twitch и работают без SMTP. Для входа достаточно Client ID, Client Secret и настроенного HTTPS callback. Подключение чата и событий выполняется отдельно из кабинета и требует секрета EventSub. Существующие аккаунты автоматически связываются по ранее подключённому Twitch ID. Доступ к старым аккаунтам без такой привязки автоматически не переносится.
 
 ## YouTube и Яндекс Музыка
 

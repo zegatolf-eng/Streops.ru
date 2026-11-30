@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/../app/bootstrap.php';
 require ROOT.'/app/auth.php';
 require ROOT.'/app/twitch.php';
+require ROOT.'/app/twitch_login.php';
 require ROOT.'/app/panel.php';
 require ROOT.'/app/access.php';
 require ROOT.'/app/emotes.php';
@@ -46,10 +47,25 @@ try {
         header('X-Robots-Tag: noindex');
         infoPage(LEGAL[substr($path,7)],'<p>Документ ожидает утверждения владельцем STREOPS.</p>',$u); exit;
     }
+    if ($path==='/login/twitch' || ($path==='/oauth/twitch/callback' && isset($_SESSION['twitch_login_state']))) {
+        header('Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
+        if ($u) { unset($_SESSION['twitch_login_state']); go('/panel'); }
+        if ($path==='/login/twitch' && $method==='POST') {
+            verifyCsrf();
+            twitchLoginStart();
+        }
+        if ($path==='/oauth/twitch/callback' && $method==='GET') twitchLoginFinish();
+        go('/login');
+    }
     if (in_array($path,$auth,true)) {
         header('Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
-        if ($method==='POST') { verifyCsrf(); authPost($path); }
-        if ($u && in_array($path,['/login','/register'],true)) go('/panel');
+        if ($u) go('/panel');
+        if ($path!=='/login' && $path!=='/two-factor') go('/login');
+        if ($method==='POST') {
+            if ($path!=='/two-factor') go('/login');
+            verifyCsrf();
+            twoFactorPost();
+        }
         if ($path==='/two-factor' && empty($_SESSION['pending'])) go('/login');
         authView($path); exit;
     }
@@ -89,7 +105,8 @@ try {
     infoPage('Страница не найдена','<a href="/">Вернуться на главную</a>',$u);
 } catch (UserError $e) {
     http_response_code(422);
-    if (in_array($path,$auth,true)) authView($path,$e->getMessage());
+    if ($path==='/two-factor') authView($path,$e->getMessage());
+    elseif (in_array($path,['/login','/login/twitch'],true) || ($path==='/oauth/twitch/callback' && !$u)) authView('/login',$e->getMessage());
     elseif (isset($u,$ch)) shell($u,$path,'Операция недоступна',paneTitle('Операция недоступна',$e->getMessage()).'<a class="button" href="/panel">В кабинет</a>');
     else infoPage('Операция недоступна','<p>'.h($e->getMessage()).'</p>',null);
 } catch (Throwable $e) {

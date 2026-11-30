@@ -119,54 +119,6 @@ function panelPost(array $u,array $ch): never {
         sql('UPDATE users SET timezone=? WHERE id=?',[$zone,$uid]);
         flash('Часовой пояс сохранён.'); go('/panel/settings');
     }
-    if (in_array($action,['password','email','totp-on','totp-off'],true)) {
-        limit('account-sensitive:'.$uid,10,900);
-        if (!password_verify(rawPost('current'),$u['password'])) throw new UserError('Проверьте текущий пароль.');
-        if ($u['totp']) {
-            $counter=totpMatch(unseal($u['totp']),post('code'));
-            if (!$counter || !sql('UPDATE users SET totp_counter=? WHERE id=? AND totp_counter<?',[$counter,$uid,$counter])->rowCount()) throw new UserError('Введите новый код приложения 2FA.');
-        }
-        if ($action==='password') {
-            $hash=passwordField();
-            atomic(function() use($uid,$hash) {
-                sql('UPDATE users SET password=? WHERE id=?',[$hash,$uid]);
-                sql('DELETE FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']]);
-                sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='reset'",[$uid]);
-            });
-            flash('Пароль изменён. Остальные сессии завершены.');
-        }
-        if ($action==='email') {
-            $email=emailField();
-            if (row('SELECT id FROM users WHERE email=?',[$email])) throw new UserError('Этот адрес уже используется.');
-            atomic(function() use($uid,$email) {
-                sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='email-confirm'",[$uid]);
-                mailToken($uid,$email,'email-confirm','Подтвердите новый адрес STREOPS','/email-confirm');
-            });
-            flash('Подтвердите новый адрес по ссылке из письма.');
-        }
-        if ($action==='totp-on') {
-            [$secret,$encoded]=$_SESSION['totp_setup']??['',''];
-            if ($u['totp'] || !$secret || !($counter=totpMatch($secret,post('code')))) throw new UserError('Введите код приложения для выданного ключа.');
-            $codes=array_map(static fn()=>bin2hex(random_bytes(8)),range(1,8));
-            atomic(function() use($uid,$secret,$counter,$codes) {
-                if (!sql('UPDATE users SET totp=?,totp_counter=? WHERE id=? AND totp IS NULL',[seal($secret),$counter,$uid])->rowCount()) throw new UserError('2FA уже включена.');
-                foreach ($codes as $code) sql('INSERT INTO recovery_codes VALUES (?,?)',[$uid,hash('sha256',$code)]);
-                sql('DELETE FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']]);
-            });
-            unset($_SESSION['totp_setup']);
-            $_SESSION['codes_once']=$codes;
-        }
-        if ($action==='totp-off') {
-            atomic(function() use($uid) {
-                sql('UPDATE users SET totp=NULL,totp_counter=0 WHERE id=?',[$uid]);
-                sql('DELETE FROM recovery_codes WHERE user_id=?',[$uid]);
-                sql('DELETE FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']]);
-            });
-            unset($_SESSION['totp_setup']);
-            flash('Двухфакторная защита отключена.');
-        }
-        go('/panel/settings?tab=security');
-    }
     if ($action==='session-revoke') {
         sql('DELETE FROM sessions WHERE user_id=? AND id=? AND id<>?',[$uid,post('id'),$_SESSION['sid']]);
         go('/panel/settings?tab=security');

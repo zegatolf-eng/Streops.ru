@@ -3,15 +3,17 @@ declare(strict_types=1);
 require __DIR__.'/../app/bootstrap.php';
 if (PHP_SAPI!=='cli') exit(1);
 if ($argc!==4 || !in_array($argv[2],['start','plus','pro'],true) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$argv[3])) {
-    fwrite(STDERR,"Usage: php bin/entitlement.php user@example.com plus 2027-01-31\n");
+    fwrite(STDERR,"Usage: php bin/entitlement.php twitch_login plus 2027-01-31\n");
     exit(2);
 }
-[, $email,$plan,$date]=$argv;
+[, $account,$plan,$date]=$argv;
 $expiry=DateTimeImmutable::createFromFormat('!Y-m-d',$date);
 if (!$expiry || $expiry->format('Y-m-d')!==$date || $expiry->getTimestamp()<=time()) {
     fwrite(STDERR,"Choose a future expiration date in UTC.\n"); exit(2);
 }
-$owner=row('SELECT id FROM users WHERE email=? AND verified_at IS NOT NULL',[strtolower($email)]);
+$owner=str_contains($account,'@') && !str_starts_with($account,'@')
+    ? row('SELECT id FROM users WHERE email=? AND verified_at IS NOT NULL',[strtolower($account)])
+    : row('SELECT user_id id FROM twitch_accounts WHERE login=?',[strtolower(ltrim($account,'@'))]);
 if (!$owner) { fwrite(STDERR,"Owner not found.\n"); exit(3); }
 $channel=channel((int)$owner['id']);
 atomic(function() use($channel,$plan,$expiry) {

@@ -53,8 +53,10 @@ function switchChannel(array $u): never {
 }
 function teamChange(array $u,array $ch,string $action): never {
     if ($action==='team-add') {
-        $target=row('SELECT id FROM users WHERE email=? AND verified_at IS NOT NULL',[emailField()]);
-        if (!$target || $target['id']===$u['id']) throw new UserError('Укажите адрес подтверждённого аккаунта другого участника.');
+        $login=strtolower(ltrim(post('login'),'@'));
+        if (!preg_match('/^[a-z0-9_]{1,40}$/D',$login)) throw new UserError('Укажите логин Twitch.');
+        $target=row('SELECT user_id id FROM twitch_accounts WHERE login=?',[$login]);
+        if (!$target || $target['id']===$u['id']) throw new UserError('Участник должен один раз войти в STREOPS через Twitch.');
         $requested=$_POST['permissions']??[];
         $provided=array_values(array_intersect(array_keys(TEAM_PERMISSIONS),is_array($requested)?array_filter($requested,'is_string'):[]));
         atomic(function() use($ch,$target,$provided) {
@@ -106,7 +108,7 @@ function teamScreen(array $u,array $ch): string {
             actionForm('team-remove',hidden('id',$m['user_id']).btn('Отозвать'),'','Отозвать доступ к каналу?').'</div>';
     }
     if (!$members) $main.=emptyText('В команде пока нет участников.');
-    $fields=field('Адрес подтверждённого аккаунта','email','email','maxlength="254"');
+    $fields=field('Логин Twitch','login','text','maxlength="40"');
     foreach (TEAM_PERMISSIONS as $key=>$label) $fields.='<label class="check"><input type="checkbox" name="permissions[]" value="'.$key.'">'.h($label).'</label>';
     return $main.'<h3>Назначить доступ</h3>'.actionForm('team-add',$fields.btn('Сохранить права',true),'settings-form').'</section>';
 }

@@ -69,88 +69,19 @@ function totpMatch(string $secret,string $code): int {
     }
     return 0;
 }
-function authPost(string $path): never {
-    $ip=$_SERVER['REMOTE_ADDR']??'unknown';
-    limit('auth:'.$ip.':'.$path,20,900);
-    if ($path==='/login') {
-        $email=emailField();
-        limit('login:'.$email,10,900);
-        $record=row('SELECT * FROM users WHERE email=?',[$email]);
-        if (!password_verify(rawPost('password'),$record['password']??'$2y$12$0yjGRy4uavS0WHrBnIrVMOjS.IrEipSfqcamlkQjxwE19tsopNpvy') || !$record) throw new UserError('Проверьте почту и пароль.');
-        if (!$record['verified_at']) throw new UserError('Подтвердите почту по ссылке из письма.');
-        if ($record['totp']) {
-            session_regenerate_id(true);
-            $_SESSION['pending']=[(int)$record['id'],time()+300];
-            go('/two-factor');
-        }
-        logIn((int)$record['id']);
+function twoFactorPost(): never {
+    limit('auth:'.($_SERVER['REMOTE_ADDR']??'unknown').':two-factor',20,900);
+    [$uid,$expiry]=$_SESSION['pending']??[0,0];
+    if (!$uid || $expiry<time()) go('/login');
+    limit('totp:'.$uid,8,900);
+    $record=row('SELECT * FROM users WHERE id=?',[$uid]);
+    if (!$record || !$record['totp']) go('/login');
+    $code=post('code');
+    $counter=totpMatch(unseal($record['totp']),$code);
+    $ok=$counter && sql('UPDATE users SET totp_counter=? WHERE id=? AND totp_counter<?',[$counter,$uid,$counter])->rowCount();
+    if (!$ok && preg_match('/^[a-f0-9]{16}$/D',$code)) {
+        $ok=sql('DELETE FROM recovery_codes WHERE user_id=? AND hash=?',[$uid,hash('sha256',$code)])->rowCount();
     }
-    if ($path==='/two-factor') {
-        [$uid,$expiry]=$_SESSION['pending']??[0,0];
-        if (!$uid || $expiry<time()) go('/login');
-        limit('totp:'.$uid,8,900);
-        $record=row('SELECT * FROM users WHERE id=?',[$uid]);
-        if (!$record || !$record['totp']) go('/login');
-        $code=post('code');
-        $counter=totpMatch(unseal($record['totp']),$code);
-        $ok=$counter && sql('UPDATE users SET totp_counter=? WHERE id=? AND totp_counter<?',[$counter,$uid,$counter])->rowCount();
-        if (!$ok && preg_match('/^[a-f0-9]{16}$/D',$code)) {
-            $ok=sql('DELETE FROM recovery_codes WHERE user_id=? AND hash=?',[$uid,hash('sha256',$code)])->rowCount();
-        }
-        if (!$ok) throw new UserError('Код недействителен или уже использован.');
-        logIn($uid);
-    }
-    if ($path==='/register') {
-        $email=emailField(); $name=post('name'); $hash=passwordField();
-        if (mb_strlen($name)<2 || mb_strlen($name)>40) throw new UserError('Имя должно содержать от 2 до 40 символов.');
-        if (!mailReady()) throw new UserError('Регистрация станет доступна после настройки почты.');
-        try {
-            atomic(function() use($email,$name,$hash) {
-                sql('INSERT INTO users (email,name,password) VALUES (?,?,?)',[$email,$name,$hash]);
-                $uid=(int)db()->lastInsertId();
-                sql('INSERT INTO channels (owner_id) VALUES (?)',[$uid]);
-                mailToken($uid,$email,'verify','Подтвердите почту STREOPS','/verify');
-            });
-        } catch (PDOException $e) { if ($e->getCode()!=='23000') throw $e; }
-        flash('Если регистрация доступна для этого адреса, ссылка для подтверждения придёт на почту.');
-        go('/login');
-    }
-    if ($path==='/forgot' || $path==='/resend') {
-        $email=emailField();
-        limit('mail:'.$email,4,3600);
-        $record=row('SELECT * FROM users WHERE email=?',[$email]);
-        if ($record && $path==='/forgot' && $record['verified_at']) {
-            atomic(fn()=>mailToken((int)$record['id'],$email,'reset','Сброс пароля STREOPS','/reset'));
-        }
-        if ($record && $path==='/resend' && !$record['verified_at']) {
-            atomic(fn()=>mailToken((int)$record['id'],$email,'verify','Подтвердите почту STREOPS','/verify'));
-        }
-        flash('Если адрес подходит, инструкция придёт на почту.');
-        go('/login');
-    }
-    if ($path==='/verify' || $path==='/reset' || $path==='/email-confirm') {
-        $hash=hash('sha256',post('token'));
-        $password=$path==='/reset'?passwordField():null;
-        $purpose=substr($path,1);
-        atomic(function() use($hash,$purpose,$password) {
-            $record=row('SELECT * FROM auth_tokens WHERE hash=? AND purpose=? AND expires_at>UTC_TIMESTAMP() FOR UPDATE',[$hash,$purpose]);
-            if (!$record) throw new UserError('Ссылка истекла или уже использована.');
-            $uid=$record['user_id'];
-            if ($purpose==='verify') sql('UPDATE users SET verified_at=UTC_TIMESTAMP() WHERE id=? AND email=?',[$uid,$record['payload']]);
-            if ($purpose==='email-confirm') {
-                if (row('SELECT id FROM users WHERE email=? AND id<>?',[$record['payload'],$uid])) throw new UserError('Адрес уже занят.');
-                sql('UPDATE users SET email=?,verified_at=UTC_TIMESTAMP() WHERE id=?',[$record['payload'],$uid]);
-                sql('DELETE FROM sessions WHERE user_id=?',[$uid]);
-                sql('DELETE FROM auth_tokens WHERE user_id=?',[$uid]);
-            }
-            if ($purpose==='reset') {
-                sql('UPDATE users SET password=? WHERE id=?',[$password,$uid]);
-                sql('DELETE FROM sessions WHERE user_id=?',[$uid]);
-            }
-            sql('DELETE FROM auth_tokens WHERE user_id=? AND purpose=?',[$uid,$purpose]);
-        });
-        flash('Изменения сохранены. Войдите в свой аккаунт.');
-        go('/login');
-    }
-    go('/login');
+    if (!$ok) throw new UserError('Код недействителен или уже использован.');
+    logIn($uid);
 }

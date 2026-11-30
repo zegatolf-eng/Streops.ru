@@ -253,22 +253,8 @@ function settingsScreen(array $u,array $ch): string {
     if ($tab==='security') {
         $zones='';
         foreach (DateTimeZone::listIdentifiers() as $zone) $zones.='<option'.($zone===$u['timezone']?' selected':'').'>'.h($zone).'</option>';
-        $confirm=field('Текущий пароль','current','password','autocomplete="current-password"');
-        $verify=$u['totp']?field('Код 2FA','code','text','inputmode="numeric" autocomplete="one-time-code"'):'';
-        $main.='<div class="event-row"><div><b>Электронная почта</b><small>'.h($u['email']).'</small></div><small>Подтверждена</small></div>';
-        $main.='<details><summary>Сменить адрес</summary>'.actionForm('email',field('Новый адрес','email','email').$confirm.$verify.btn('Отправить подтверждение',true),'stack').'</details>';
-        $main.='<details><summary>Сменить пароль</summary>'.actionForm('password',$confirm.$verify.field('Новый пароль','password','password','minlength="12" autocomplete="new-password"').btn('Сохранить пароль',true),'stack').'</details>';
+        $main.='<div class="event-row"><div><b>Вход через Twitch</b><small>'.($u['totp']?'Дополнительный код STREOPS включён':'Защита входа управляется в Twitch').'</small></div></div>';
         $main.='<details><summary>Часовой пояс</summary>'.actionForm('timezone','<label>Часовой пояс<select name="timezone">'.$zones.'</select></label>'.btn('Сохранить'),'stack').'</details>';
-        $main.='<details><summary>Двухфакторная защита · '.($u['totp']?'включена':'выключена').'</summary>';
-        if ($u['totp']) {
-            $main.=actionForm('totp-off',$confirm.$verify.btn('Отключить 2FA'),'stack','Отключить двухфакторную защиту?');
-        } else {
-            $_SESSION['totp_setup']??=totpSecret();
-            $main.='<p>Добавьте ключ в приложение-аутентификатор как TOTP с 6 цифрами и периодом 30 секунд.</p><code class="key">'.h($_SESSION['totp_setup'][1]).'</code>'.actionForm('totp-on',$confirm.field('Код приложения','code','text','inputmode="numeric" autocomplete="one-time-code"').btn('Включить 2FA',true),'stack');
-        }
-        $main.='</details>';
-        $codes=$_SESSION['codes_once']??[]; unset($_SESSION['codes_once']);
-        if ($codes) $main.='<div class="rail content"><h3>Резервные коды 2FA</h3><p>Сохраните их. Каждый код действует один раз.</p><code class="key">'.implode('<br>',array_map('h',$codes)).'</code></div>';
         $main.='<h3>Активные сессии</h3>';
         $sessions=sql('SELECT id,created,last_seen FROM sessions WHERE user_id=? AND last_seen>? ORDER BY last_seen DESC LIMIT 100',[$u['id'],future(-2592000)])->fetchAll();
         foreach ($sessions as $entry) {

@@ -80,6 +80,11 @@ function twitchFinish(array $owner,array $channel): never {
     [$status,$result]=helix('users',$credentials['access_token']);
     $identity=$result['data'][0]??[];
     if ($status!==200 || !preg_match('/^\d+$/D',$identity['id']??'')) throw new UserError('Не удалось получить данные канала.');
+    $loginOwner=row('SELECT user_id FROM twitch_accounts WHERE twitch_id=?',[$identity['id']]);
+    $loginIdentity=row('SELECT twitch_id FROM twitch_accounts WHERE user_id=?',[$uid]);
+    if (($loginOwner && (int)$loginOwner['user_id']!==$uid) || ($loginIdentity && $loginIdentity['twitch_id']!==$identity['id'])) {
+        throw new UserError('Подключите тот же Twitch-аккаунт, с которым выполнен вход.');
+    }
     if ($channel['twitch_id'] && $channel['twitch_id']!==$identity['id']) throw new UserError('Для смены канала сначала отключите текущий Twitch.');
     try {
         atomic(function() use($channel,$identity,$credentials,$uid) {
