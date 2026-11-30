@@ -99,7 +99,7 @@ function authView(string $path,string $error=''): void {
     if ($twoFactor) {
         $form='<form method="post" action="/two-factor">'.csrf().field('Код приложения или резервный код','code','text','autocomplete="one-time-code"').btn('Подтвердить',true).'</form><div class="auth-links"><a href="/login">Вернуться ко входу</a></div>';
     } elseif (twitchLoginReady()) {
-        $form='<p>При первом входе аккаунт STREOPS создаётся автоматически.</p><a class="button primary" href="/login/twitch">Войти через Twitch</a>';
+        $form='<p>При первом входе STREOPS создаст аккаунт и подключит ваш Twitch-канал.</p><a class="button primary" href="/login/twitch">Войти через Twitch</a>';
     } else {
         $form='<p class="muted">Вход станет доступен после настройки приложения Twitch.</p>';
     }

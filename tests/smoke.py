@@ -9,7 +9,7 @@ import re
 import secrets
 import subprocess
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request, urlopen
 
 base = os.environ["STREOPS_TEST_ORIGIN"]
@@ -43,16 +43,17 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def fixture_session(twitch_id, login):
+def fixture_session(twitch_id, login, bind=False):
     script = """require 'app/bootstrap.php'; require 'app/twitch_login.php';
     session_save_path($argv[1]);
     $record=twitchLocalAccount($argv[2],$argv[3],$argv[3]);
+    if ($argv[4]==='1') bindSignedInTwitchChannel((int)$record['id'],['id'=>$argv[2],'login'=>$argv[3],'credentials'=>seal(j([]))]);
     startSession();
     $_SESSION['uid']=(int)$record['id'];
     $_SESSION['sid']=token();
     sql('INSERT INTO sessions (id,user_id) VALUES (?,?)',[$_SESSION['sid'],$_SESSION['uid']]);
     echo session_id();"""
-    session_id = subprocess.check_output([php, "-r", script, session_dir, twitch_id, login], text=True)
+    session_id = subprocess.check_output([php, "-r", script, session_dir, twitch_id, login, '1' if bind else '0'], text=True)
     host = urlsplit(base).hostname
     jar.clear()
     jar.set_cookie(cookies.Cookie(0, "streops", session_id, None, False, host, False, False, "/", True, False, None, True, None, None, {}))
@@ -74,14 +75,14 @@ try:
 except HTTPError as error:
     assert error.code == 303
     assert error.headers["Location"].startswith("https://id.twitch.tv/oauth2/authorize?")
-    assert "scope=openid" in error.headers["Location"]
+    scopes = parse_qs(urlsplit(error.headers["Location"]).query)["scope"][0].split()
+    assert {"openid", "user:read:chat", "user:write:chat", "channel:bot"} <= set(scopes)
 assert "отменён или истёк" in http("/oauth/twitch/callback?state=wrong&code=fake", accepted=(422,))
 
-fixture_session(broadcaster, owner_login)
-assert "Чат трансляции" in http("/panel")
-
-# Set a synthetic broadcaster association. OAuth itself always requires a real Twitch app.
-db_php("sql('UPDATE channels JOIN twitch_accounts t ON t.user_id=channels.owner_id SET channels.twitch_id=?,twitch_login=?,credentials=? WHERE t.twitch_id=?',[$argv[1],'fixture',seal(j([])),$argv[1]]);", broadcaster)
+fixture_session(broadcaster, owner_login, bind=True)
+panel = http("/panel")
+assert "Чат трансляции" in panel and "@" + owner_login in panel
+assert "Подключите Twitch, чтобы получать сообщения" not in panel
 
 def webhook(mode, kind, message_id, event=None, wrong=False):
     condition = {"broadcaster_user_id": broadcaster, "user_id": broadcaster}

@@ -9,7 +9,7 @@ function twitchLoginStart(): never {
     $_SESSION['twitch_login_state']=[token(),time()+600];
     go('https://id.twitch.tv/oauth2/authorize?'.http_build_query([
         'client_id'=>cfg('TWITCH_CLIENT_ID'),'redirect_uri'=>twitchCallback(),'response_type'=>'code',
-        'scope'=>'openid','state'=>$_SESSION['twitch_login_state'][0],
+        'scope'=>implode(' ',['openid',...TW_SCOPES]),'state'=>$_SESSION['twitch_login_state'][0],
     ]));
 }
 function twitchLoginFinish(): never {
@@ -29,12 +29,15 @@ function twitchLoginFinish(): never {
     }
     $name=mb_substr((string)($identity['display_name']??$login),0,40);
     $account=twitchLocalAccount($id,$login,$name!==''?$name:$login);
+    $uid=(int)$account['id'];
+    $channelGrant=['id'=>$id,'login'=>$login,'credentials'=>seal(j($credentials))];
     if ($account['totp']) {
         session_regenerate_id(true);
-        $_SESSION['pending']=[(int)$account['id'],time()+300];
+        $_SESSION['pending']=[$uid,time()+300,$channelGrant];
         go('/two-factor');
     }
-    logIn((int)$account['id']);
+    bindSignedInTwitchChannel($uid,$channelGrant);
+    logIn($uid);
 }
 function twitchLocalAccount(string $id,string $login,string $name): array {
     for ($attempt=0;$attempt<3;$attempt++) {
@@ -65,4 +68,24 @@ function twitchLocalAccount(string $id,string $login,string $name): array {
         }
     }
     throw new RuntimeException('Twitch account retry exhausted');
+}
+
+
+function bindSignedInTwitchChannel(int $uid,array $grant): void {
+    try {
+        atomic(function() use($uid,$grant) {
+            $channel=row('SELECT id,twitch_id FROM channels WHERE owner_id=? FOR UPDATE',[$uid]);
+            $identity=row('SELECT twitch_id FROM twitch_accounts WHERE user_id=?',[$uid]);
+            if (!$channel || ($identity['twitch_id']??null)!==$grant['id'] ||
+                ($channel['twitch_id']!==null && $channel['twitch_id']!==$grant['id'])) {
+                throw new UserError('Этот Twitch-аккаунт не совпадает с каналом аккаунта STREOPS.');
+            }
+            sql('UPDATE channels SET twitch_id=?,twitch_login=?,credentials=? WHERE id=?',[
+                $grant['id'],$grant['login'],$grant['credentials'],$channel['id'],
+            ]);
+        });
+    } catch (PDOException $e) {
+        if ($e->getCode()==='23000') throw new UserError('Этот канал уже подключён к другому аккаунту STREOPS.');
+        throw $e;
+    }
 }

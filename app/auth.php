@@ -71,7 +71,7 @@ function totpMatch(string $secret,string $code): int {
 }
 function twoFactorPost(): never {
     limit('auth:'.($_SERVER['REMOTE_ADDR']??'unknown').':two-factor',20,900);
-    [$uid,$expiry]=$_SESSION['pending']??[0,0];
+    [$uid,$expiry,$grant]=array_pad($_SESSION['pending']??[],3,null);
     if (!$uid || $expiry<time()) go('/login');
     limit('totp:'.$uid,8,900);
     $record=row('SELECT * FROM users WHERE id=?',[$uid]);
@@ -83,5 +83,6 @@ function twoFactorPost(): never {
         $ok=sql('DELETE FROM recovery_codes WHERE user_id=? AND hash=?',[$uid,hash('sha256',$code)])->rowCount();
     }
     if (!$ok) throw new UserError('Код недействителен или уже использован.');
+    if (is_array($grant)) bindSignedInTwitchChannel($uid,$grant);
     logIn($uid);
 }
