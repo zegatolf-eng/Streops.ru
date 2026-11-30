@@ -19,9 +19,9 @@ function eventRows(array $entries,array $u): string {
 }
 function streamPlatforms(string $status): string {
     $html='<div class="stream-platforms">';
-    foreach (['Twitch'=>'twitch.svg','Kick'=>'kick.svg','VK Видео'=>'vk.svg','YouTube Live'=>null,'RUTUBE'=>null] as $name=>$graphic) {
+    foreach (['Twitch'=>'twitch.svg','Kick'=>'kick.svg','VK Видео'=>'vk.svg'] as $name=>$graphic) {
         $live=$name==='Twitch';
-        $icon=$graphic?figmaGraphic($graphic):'<span class="platform-initial" aria-hidden="true">'.h(substr($name,0,1)).'</span>';
+        $icon=figmaGraphic($graphic);
         $html.='<div class="event-row platform-row"><div class="platform-name"><span class="platform-icon">'.$icon.'</span><b>'.h($name).'</b></div><small'.($live?'':' class="platform-soon"').'>'.h($live?$status:'Скоро').'</small></div>';
     }
     return $html.'</div>';
