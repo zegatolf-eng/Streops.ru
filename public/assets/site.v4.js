@@ -232,3 +232,82 @@ for (const [id, cssClass] of [['show-chat-time', 'hide-chat-time'], ['show-chat-
     try { localStorage.setItem(key, input.checked ? '1' : '0'); } catch {}
   });
 }
+
+const viewerDialog = document.querySelector('#viewer-dialog');
+if (viewerDialog) {
+  const slot = viewerDialog.querySelector('#viewer-slot');
+  let request;
+  let opener;
+
+  function viewerStatus(text, fallback = '') {
+    const section = document.createElement('div');
+    section.className = 'viewer-card';
+    const heading = document.createElement('div');
+    heading.className = 'section-head';
+    const title = document.createElement('h2');
+    title.textContent = 'Карточка зрителя';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'button viewer-close';
+    close.dataset.closeViewer = '';
+    close.setAttribute('aria-label', 'Закрыть карточку');
+    close.textContent = '×';
+    heading.append(title, close);
+    const message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    message.textContent = text;
+    section.append(heading, message);
+    if (fallback) {
+      const link = document.createElement('a');
+      link.className = 'button';
+      link.href = fallback;
+      link.textContent = 'Открыть карточку отдельно';
+      section.append(link);
+    }
+    slot.replaceChildren(section);
+  }
+
+  document.addEventListener('click', async (event) => {
+    const target = event.target.closest('[data-viewer-link]');
+    if (!target || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    request?.abort();
+    const pending = new AbortController();
+    request = pending;
+    opener = target;
+    const url = new URL(target.href);
+    url.searchParams.set('fragment', '1');
+    viewerStatus('Загрузка…');
+    if (!viewerDialog.open) viewerDialog.showModal();
+    try {
+      const response = await fetch(url, { signal: pending.signal, headers: { Accept: 'application/json' } });
+      const result = await response.json();
+      if (pending.signal.aborted || !viewerDialog.open) return;
+      if (response.ok && typeof result.html === 'string') {
+        slot.innerHTML = result.html;
+        slot.querySelector('[data-close-viewer]')?.focus();
+      } else {
+        viewerStatus(result.error || 'Карточка недоступна.', target.href);
+      }
+    } catch {
+      if (!pending.signal.aborted) viewerStatus('Не удалось загрузить карточку.', target.href);
+    }
+  });
+  viewerDialog.addEventListener('click', (event) => {
+    if (event.target === viewerDialog || event.target.closest('[data-close-viewer]')) viewerDialog.close();
+  });
+  viewerDialog.addEventListener('close', () => {
+    request?.abort();
+    slot.replaceChildren();
+    if (opener?.isConnected) opener.focus();
+  });
+}
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-viewer-action]');
+  if (!button) return;
+  const details = button.closest('.viewer-card')?.querySelector('.viewer-form');
+  if (!details) return;
+  details.open = true;
+  details.querySelector('select[name="operation"]').value = button.dataset.viewerAction;
+  details.querySelector(button.dataset.viewerAction === 'timeout' ? 'input[name="seconds"]' : 'input[name="reason"]').focus();
+});

@@ -30,7 +30,7 @@ function brand(bool $public=false): string {
     return '<a class="brand" href="/"><span class="brand-icon" aria-hidden="true">'.figmaGraphic($public?'brand.svg':'mark.svg').'</span><strong>streops.ru</strong></a>';
 }
 function htmlPage(string $title,string $body,string $class=''): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v3.css"><script src="/assets/site.v3.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v4.css"><script src="/assets/site.v4.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#widgets">Виджеты</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';
@@ -142,6 +142,9 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
     }
     $nav.='</nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.icon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>Мой канал</small></a><a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.icon('settings').'</a></div></div></aside>';
     $nav.=notificationPreview($u,$ch??[]);
+    if (isset($ch) && allowed($ch,'moderation')) {
+        $nav.='<dialog class="box viewer-dialog" id="viewer-dialog" aria-label="Карточка зрителя"><div id="viewer-slot"></div></dialog>';
+    }
     $footer=$path==='/panel/settings'?'<footer class="box panel-footer"><a href="/docs">Документация</a><a href="/legal/payment">Условия оплаты</a><a href="/legal/privacy">Конфиденциальность</a><a href="/legal/terms">Пользовательское соглашение</a></footer>':'';
     $pageClass=match($path){'/panel'=>'dashboard-home','/panel/settings'=>'dashboard-settings',default=>''};
     htmlPage($title,'<div class="dashboard '.h($pageClass).($aside?' has-aside':'').'">'.$nav.'<main class="panel-main">'.noticeFlash().$main.$footer.'</main>'.($aside?'<aside class="panel-aside">'.$aside.'</aside>':'').'</div>','panel');

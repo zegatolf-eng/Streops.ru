@@ -23,7 +23,7 @@ php bin/worker.php
 ```bash
 php -S 127.0.0.1:3000 -t public bin/router.php
 find app public bin -name '*.php' -exec php -l {} \;
-node --check public/assets/site.v3.js
+node --check public/assets/site.v4.js
 ```
 
 Название и параметры маршрутов Twitch, шаблон конфигурации, миграции базы, тесты и ассеты входят в архив. Страница оплаты показывает статус ожидания провайдера. Для production потребуются утверждённые правовые материалы, конфигурация сервисов и проверка на staging.

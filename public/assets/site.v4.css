@@ -80,3 +80,18 @@
 .picker .emote-grid button:not([hidden]){display:grid;place-items:center;gap:3px;min-width:0;min-height:44px}
 .picker .emote-grid span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
 .picker .emote-more:not([hidden]){margin-top:7px}
+
+.viewer-dialog{width:min(500px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border-color:#565656;color:var(--text);overflow:auto}
+.viewer-dialog::backdrop{background:rgba(0,0,0,.66)}
+.viewer-card{display:grid;gap:15px;padding:20px 22px}.viewer-card h2{margin:0 0 4px;font-size:23px}.viewer-card h3{margin:0 0 7px;font-size:16px;font-weight:600}
+.viewer-card .button{min-height:38px;font-size:12px}.viewer-close{width:38px;padding:0;font-size:17px}
+.viewer-standalone{width:min(100%,630px)}.viewer-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+.viewer-summary small,.viewer-messages .chat-line>small:first-child{display:block;font-size:11px}.viewer-summary .rail{padding:8px 9px}
+.viewer-messages .chat-line,.viewer-moderation .event-row{border-radius:7px;background:#181818;padding:8px 9px;margin:4px 0 6px}
+.viewer-messages .chat-line>b,.viewer-messages .chat-role{display:none}.viewer-messages .chat-line p{margin:2px 0 0}.viewer-moderation .event-row>small:last-child{order:-1}.viewer-moderation .event-row{display:grid;gap:1px}
+.viewer-actions{display:flex;flex-wrap:wrap;gap:8px}.viewer-actions>.button:nth-child(n+3){flex:1 1 110px}
+.viewer-card .viewer-form{padding:0;border:0;margin:0}.viewer-form>summary{color:var(--muted);font-size:12px}
+.stream-platforms .platform-row{min-height:50px;background:#141414;padding:8px 10px;font-size:12px}
+.platform-name{display:flex;align-items:center;gap:9px}.platform-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:#181818}
+.platform-initial{font-size:12px;font-weight:700;color:var(--muted)}.platform-soon{padding:3px 7px;border-radius:5px;background:#202020}
+@media(max-width:430px){.viewer-card{padding:14px}.viewer-summary{gap:7px}.viewer-card h2{font-size:20px}}

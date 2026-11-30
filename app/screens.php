@@ -17,12 +17,21 @@ function eventRows(array $entries,array $u): string {
     }
     return $html;
 }
+function streamPlatforms(string $status): string {
+    $html='<div class="stream-platforms">';
+    foreach (['Twitch'=>'twitch.svg','Kick'=>'kick.svg','VK Видео'=>'vk.svg','YouTube Live'=>null,'RUTUBE'=>null] as $name=>$graphic) {
+        $live=$name==='Twitch';
+        $icon=$graphic?figmaGraphic($graphic):'<span class="platform-initial" aria-hidden="true">'.h(substr($name,0,1)).'</span>';
+        $html.='<div class="event-row platform-row"><div class="platform-name"><span class="platform-icon">'.$icon.'</span><b>'.h($name).'</b></div><small'.($live?'':' class="platform-soon"').'>'.h($live?$status:'Скоро').'</small></div>';
+    }
+    return $html.'</div>';
+}
 function streamInner(array $ch): string {
     $stream=data($ch['stream_json']);
     $connected=$ch['twitch_id']!==null;
     $status=$stream?'В эфире':($connected?($ch['stream_checked']?'Вне эфира':'Ожидание Twitch'):'Twitch не подключён');
     if ($ch['stream_checked'] && strtotime($ch['stream_checked'])<time()-180) $status.=' · данные устарели';
-    return '<div class="section-head"><div><h2>Трансляция</h2><p>'.($connected?'@'.h($ch['twitch_login']):'Подключённые площадки').'</p></div><small>● '.h($status).'</small></div><div class="metrics"><div class="rail"><small>Сейчас смотрят</small><strong>'.h(isset($stream['viewer_count'])?number_format($stream['viewer_count'],0,',',' '):'—').'</strong></div><div class="rail"><small>Длительность эфира</small><strong id="duration" data-start="'.h($stream['started_at']??'').'">—</strong></div></div><p class="tiny-title">Платформы</p><div class="event-row"><div>'.icon('twitch').' Twitch</div><small>'.h($status).'</small></div><a class="subtle-link" href="/panel/settings?tab=integrations">Управление трансляцией →</a>';
+    return '<div class="section-head"><div><h2>Трансляция</h2><p>'.($connected?'@'.h($ch['twitch_login']):'Подключённые площадки').'</p></div><small>● '.h($status).'</small></div><div class="metrics"><div class="rail"><small>Сейчас смотрят</small><strong>'.h(isset($stream['viewer_count'])?number_format($stream['viewer_count'],0,',',' '):'—').'</strong></div><div class="rail"><small>Длительность эфира</small><strong id="duration" data-start="'.h($stream['started_at']??'').'">—</strong></div></div><p class="tiny-title">Платформы</p>'.streamPlatforms($status).'<a class="subtle-link" href="/panel/settings?tab=integrations">Управление трансляцией →</a>';
 }
 function chatDeliveryStatus(array $ch): string {
     if (!$ch['twitch_id']) return 'Twitch не подключён';
@@ -93,7 +102,7 @@ function moderationInner(array $u,array $ch): string {
     $side.='<h3>Отмечено правилами STREOPS</h3>';
     foreach ($flagged as $record) {
         $v=data($record['data']);
-        $side.='<div class="rail review"><a href="/panel/viewer?id='.h($record['actor_id']).'">'.h($record['actor']??'Зритель').'</a><p>'.h($v['text']??'').'</p><small>'.h(RULES[$v['rule']??''][0]??'').'</small></div>';
+        $side.='<div class="rail review"><a data-viewer-link href="/panel/viewer?id='.h($record['actor_id']).'">'.h($record['actor']??'Зритель').'</a><p>'.h($v['text']??'').'</p><small>'.h(RULES[$v['rule']??''][0]??'').'</small></div>';
     }
     if (!$flagged) $side.=emptyText('Отметок пока нет.');
     $events=sql("SELECT * FROM events WHERE channel_id=? AND (kind IN ('channel.ban','channel.chat.message_delete','automod.decision') OR (kind LIKE 'local.%' AND kind<>'local.rule')) ORDER BY id DESC LIMIT 20",[$ch['id']])->fetchAll();
@@ -111,10 +120,10 @@ function ruleScreen(array $ch): string {
         btn('Сохранить',true)).'</section>';
     return paneTitle(RULES[$key][0],RULES[$key][1]).$body;
 }
-function viewerScreen(array $u,array $ch): string {
+function viewerScreen(array $u,array $ch,bool $modal=false): string {
     $target=query('id');
     if (!preg_match('/^\d{1,30}$/D',$target)) throw new UserError('Зритель не найден.');
-    $identity=row("SELECT actor,data FROM events WHERE channel_id=? AND actor_id=? AND kind='channel.chat.message' ORDER BY id DESC LIMIT 1",[$ch['id'],$target]);
+    $identity=row("SELECT actor,data,created FROM events WHERE channel_id=? AND actor_id=? AND kind='channel.chat.message' ORDER BY id DESC LIMIT 1",[$ch['id'],$target]);
     if (!$identity) throw new UserError('Нет полученных сообщений этого зрителя.');
     $event=data($identity['data']);
     $badges=array_map(static fn($badge)=>match($badge['set_id']??''){
@@ -124,16 +133,30 @@ function viewerScreen(array $u,array $ch): string {
     $entries=sql("SELECT e.* FROM events e WHERE e.channel_id=? AND e.actor_id=? AND e.kind='channel.chat.message' AND e.id<? AND NOT EXISTS (
         SELECT 1 FROM events d WHERE d.channel_id=e.channel_id AND d.kind='channel.chat.message_delete' AND d.provider_id=e.provider_id
     ) ORDER BY e.id DESC LIMIT 6",[$ch['id'],$target,$before?:PHP_INT_MAX])->fetchAll();
-    $html=paneTitle($identity['actor']??'Зритель',implode(' · ',array_filter($badges))?:'Зритель Twitch').'<section class="box content"><h2>Последние сообщения</h2>';
+    $name=$identity['actor']??'Зритель';
+    $role=implode(' · ',array_filter($badges))?:'Зритель';
+    $lastSeen=displayTime($identity['created'],$u['timezone']);
+    $subscriber=in_array('Подписчик',$badges,true);
+    $html='<article class="viewer-card'.($modal?'':' box viewer-standalone').'"><header class="section-head"><div><h2 id="viewer-title">'.h($name).'</h2><small>'.h($role).'</small></div>';
+    if ($modal) $html.='<button type="button" class="button viewer-close" data-close-viewer aria-label="Закрыть карточку">×</button>';
+    $html.='</header><div class="viewer-summary"><div class="rail"><small>Подписка</small><div>'.($subscriber?'Подписчик':'Нет данных о подписке').'</div><small>Дата начала неизвестна</small></div><div class="rail"><small>Последняя активность</small><div title="'.h($lastSeen).'">'.h(substr($lastSeen,-5)).'</div></div></div><section><h3>Последние сообщения · до 5</h3><div class="viewer-messages">';
     $emotes=emoteMap($ch);
-    foreach (array_slice($entries,0,5) as $entry) $html.=chatLine($entry,$u,false,$emotes);
+    foreach (array_slice($entries,0,5) as $entry) $html.=chatLine($entry,$u,true,$emotes);
     if (!$entries) $html.=emptyText('Нет данных за доступный период.');
-    if (count($entries)>5) $html.='<a class="button" href="/panel/viewer?id='.h($target).'&amp;before='.h($entries[4]['id']).'">Более ранние сообщения</a>';
-    $html.='</section><section class="box content"><h2>История действий</h2>';
-    $html.=eventRows(sql("SELECT * FROM events WHERE channel_id=? AND actor_id=? AND (kind='channel.ban' OR kind LIKE 'local.%') ORDER BY id DESC LIMIT 20",[$ch['id'],$target])->fetchAll(),$u)?:emptyText('Нет данных.');
-    $html.='</section><section class="box content settings-form"><h2>Действия</h2>'.actionForm('viewer',hidden('target',$target).
-        '<label>Операция<select name="operation"><option value="note">Заметка команды</option><option value="warning">Предупреждение</option><option value="timeout">Тайм-аут</option><option value="ban">Бан</option><option value="vip">Выдать VIP</option><option value="moderator">Выдать модератора</option></select></label>'.
-        field('Причина или заметка','reason','text','maxlength="150"').'<label>Срок тайм-аута, секунд<input name="seconds" type="number" min="1" max="1209600"></label>'.btn('Выполнить',true),'','Выполнить выбранное действие?').'</section>';
+    $html.='</div>';
+    if ($modal) $html.='<a class="button" href="/panel/viewer?id='.h($target).'">Вся история сообщений</a>';
+    elseif (count($entries)>5) $html.='<a class="button" href="/panel/viewer?id='.h($target).'&amp;before='.h($entries[4]['id']).'">Более ранние сообщения</a>';
+    $html.='</section><section><h3>Последние действия модерации</h3><div class="viewer-moderation">';
+    $html.=eventRows(sql("SELECT * FROM events WHERE channel_id=? AND actor_id=? AND (kind='channel.ban' OR kind LIKE 'local.%') ORDER BY id DESC LIMIT ".($modal?'3':'20'),[$ch['id'],$target])->fetchAll(),$u)?:emptyText('Нет данных.');
+    $html.='</div></section>';
+    $operations=['timeout'=>'Выдать мут','ban'=>'Забанить','warning'=>'Дать предупреждение','vip'=>'Выдать VIP','moderator'=>'Назначить модератором'];
+    $buttons='';
+    foreach ($operations as $key=>$label) $buttons.='<button type="button" class="button" data-viewer-action="'.$key.'">'.h($label).'</button>';
+    $options='';
+    foreach ($operations+['note'=>'Заметка команды'] as $key=>$label) $options.='<option value="'.$key.'">'.h($label).'</option>';
+    $html.='<div class="viewer-actions">'.$buttons.'</div><details class="viewer-form"><summary>Действия модерации</summary>'.actionForm('viewer',hidden('target',$target).
+        '<label>Операция<select name="operation">'.$options.'</select></label>'.
+        field('Причина или заметка','reason','text','maxlength="150"').'<label>Срок тайм-аута, секунд<input name="seconds" type="number" min="1" max="1209600"></label>'.btn('Выполнить',true),'','Выполнить выбранное действие?').'</details></article>';
     return $html;
 }
 function musicContent(array $ch): string {

@@ -235,7 +235,7 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
         in_array('vip',$badges,true)=>'VIP', default=>'',
     };
     $author=h($entry['actor']??'Twitch');
-    if (!$widget) $author='<a href="/panel/viewer?id='.h($entry['actor_id']).'">'.$author.'</a>';
+    if (!$widget) $author='<a data-viewer-link href="/panel/viewer?id='.h($entry['actor_id']).'">'.$author.'</a>';
     $contents='';
     foreach ($message['fragments']??[] as $f) {
         $emote=$f['emote']['id']??'';

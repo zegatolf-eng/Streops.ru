@@ -78,6 +78,7 @@ try {
         panelAccess($ch,$path,$method);
         if ($path==='/oauth/twitch/callback' && $method==='GET') twitchFinish($u,$ch);
         if ($path==='/panel/action' && $method==='POST') panelPost($u,$ch);
+        if ($path==='/panel/viewer' && $method==='GET' && query('fragment')==='1') jsonOut(['html'=>viewerScreen($u,$ch,true)]);
         if ($path==='/api/live' && $method==='GET') {
             $mode=query('mode');
             $result=['unread'=>(int)row('SELECT COUNT(*) c FROM notices WHERE user_id=? AND seen IS NULL',[$u['id']])['c']];
@@ -109,6 +110,7 @@ try {
     http_response_code(404);
     infoPage('Страница не найдена','<a href="/">Вернуться на главную</a>',$u);
 } catch (UserError $e) {
+    if ($path==='/panel/viewer' && query('fragment')==='1') jsonOut(['error'=>$e->getMessage()],422);
     http_response_code(422);
     if ($path==='/two-factor') authView($path,$e->getMessage());
     elseif (in_array($path,['/login','/login/twitch'],true) || ($path==='/oauth/twitch/callback' && !$u)) authView('/login',$e->getMessage());
