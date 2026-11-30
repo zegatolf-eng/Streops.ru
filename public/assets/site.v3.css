@@ -71,3 +71,12 @@
 .dashboard-home .stream-grid h2{font-size:17px;font-weight:600;margin:0}.stream-grid .section-head p,.activity-heading small{font-size:11px;margin:3px 0 0}
 .activity-filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.activity-filters button{color:var(--muted);background:#141414;border:0;border-radius:6px;padding:5px 8px;font-size:11px}.activity-filters button[aria-pressed="true"]{color:var(--text);background:#202020}
 .dashboard-home .stream-grid #activity .event-row{font-size:12px;background:#141414}.chat-brand{display:grid;place-items:center;width:34px;height:34px;padding:0;background:#181818}.chat-title p{font-size:11px}
+.seven-stack{display:inline-grid;vertical-align:middle}.seven-stack .seven-emote{grid-area:1/1;justify-self:center;align-self:center}
+.chat-lines.hide-chat-7tv .seven-stack{display:none}
+.emote-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0 7px}
+.emote-tabs button,.emote-more{border:1px solid #393939;border-radius:6px;background:#141414;color:#a6a6a1;padding:4px 7px;font:11px var(--ui)}
+.emote-tabs button[aria-pressed="true"]{background:#252525;color:#f2f1ed}
+.picker .emote-grid{grid-template-columns:repeat(4,minmax(0,1fr));max-height:144px;gap:5px}
+.picker .emote-grid button:not([hidden]){display:grid;place-items:center;gap:3px;min-width:0;min-height:44px}
+.picker .emote-grid span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+.picker .emote-more:not([hidden]){margin-top:7px}

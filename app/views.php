@@ -30,7 +30,7 @@ function brand(bool $public=false): string {
     return '<a class="brand" href="/"><span class="brand-icon" aria-hidden="true">'.figmaGraphic($public?'brand.svg':'mark.svg').'</span><strong>streops.ru</strong></a>';
 }
 function htmlPage(string $title,string $body,string $class=''): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v2.css"><script src="/assets/site.v2.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v3.css"><script src="/assets/site.v3.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#widgets">Виджеты</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';

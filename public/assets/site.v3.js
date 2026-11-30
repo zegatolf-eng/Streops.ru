@@ -33,6 +33,10 @@ widgetCopy?.addEventListener('click', async () => {
 });
 
 const chat = document.querySelector('#chat-lines');
+const picker = document.querySelector('#chat-emote-picker');
+const chatDelivery = document.querySelector('#chat-delivery-status');
+const chatInput = document.querySelector('.chat-form input[name="message"]');
+if (chat) chat.scrollTop = chat.scrollHeight;
 const sidebarNotifications = document.querySelector('#unread');
 const moderation = document.querySelector('#mod-live');
 const obs = document.querySelector('#obs');
@@ -77,7 +81,7 @@ async function poll() {
   if (!document.hidden || obs) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
@@ -89,6 +93,12 @@ async function poll() {
       const data = await response.json();
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
       if (obs) replaceIfChanged(obs, data.html);
+      if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
+      if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement)) {
+        picker.innerHTML = data.picker;
+        picker.dataset.catalog = data.catalog;
+        setupEmotePicker();
+      }
       if (chat) {
         const nearBottom = firstChat || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 42;
         firstChat = false;
@@ -147,20 +157,63 @@ if (mute && chat) {
     try { localStorage.setItem('streops-chat-muted', mute.checked ? '1' : '0'); } catch {}
   });
 }
-const emoteSearch = document.querySelector('#emote-search');
-if (emoteSearch) {
-  const buttons = document.querySelectorAll('[data-emote]');
-  const message = document.querySelector('.chat-form input[name="message"]');
-  emoteSearch.addEventListener('input', () => {
-    const term = emoteSearch.value.trim().toLocaleLowerCase();
-    for (const button of buttons) button.hidden = !button.dataset.emote.toLocaleLowerCase().includes(term);
-  });
-  for (const button of buttons) button.addEventListener('click', () => {
-    const value = (message.value ? message.value.trimEnd() + ' ' : '') + button.dataset.emote + ' ';
-    if (value.length <= message.maxLength) message.value = value;
-    message.focus();
-  });
+function insertEmote(name, from = chatInput.selectionStart, to = chatInput.selectionEnd) {
+  const prefix = chatInput.value.slice(0, from);
+  const suffix = chatInput.value.slice(to);
+  const gap = prefix && !/\s$/u.test(prefix) ? ' ' : '';
+  const trailing = !suffix || !/^\s/u.test(suffix) ? ' ' : '';
+  const token = gap + name + trailing;
+  if (prefix.length + token.length + suffix.length > chatInput.maxLength) return false;
+  chatInput.setRangeText(token, from, to, 'end');
+  chatInput.focus();
+  return true;
 }
+
+function setupEmotePicker() {
+  const search = picker?.querySelector('#emote-search');
+  if (!search || !chatInput) return;
+  const buttons = [...picker.querySelectorAll('[data-emote]')];
+  const tabs = [...picker.querySelectorAll('[data-emote-set]')];
+  const more = picker.querySelector('.emote-more');
+  const empty = picker.querySelector('.emote-empty');
+  let limit = 32;
+  let set = 'all';
+
+  function render() {
+    const term = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const button of buttons) {
+      const matching = (set === 'all' || set === button.dataset.set) && button.dataset.emote.toLowerCase().includes(term);
+      button.hidden = !matching || matches++ >= limit;
+    }
+    empty.hidden = matches !== 0;
+    more.hidden = matches <= limit;
+  }
+
+  search.addEventListener('input', () => { limit = 32; render(); });
+  more.addEventListener('click', () => { limit += 32; render(); });
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      set = tab.dataset.emoteSet;
+      limit = 32;
+      for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
+      render();
+    });
+  }
+  for (const button of buttons) button.addEventListener('click', () => insertEmote(button.dataset.emote));
+}
+setupEmotePicker();
+
+chatInput?.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab' || event.shiftKey || chatInput.selectionStart !== chatInput.selectionEnd) return;
+  const position = chatInput.selectionStart;
+  const prefix = /(?:^|\s):([^\s:]+)$/u.exec(chatInput.value.slice(0, position));
+  if (!prefix) return;
+  const needle = prefix[1].toLowerCase();
+  const suggestion = [...(picker?.querySelectorAll('[data-emote]') || [])]
+    .find((button) => button.dataset.emote.toLowerCase().startsWith(needle));
+  if (suggestion && insertEmote(suggestion.dataset.emote, position - prefix[1].length - 1, position)) event.preventDefault();
+});
 
 for (const opener of document.querySelectorAll('[data-open-dialog]')) {
   opener.addEventListener('click', () => {

@@ -84,7 +84,12 @@ try {
             if ($mode==='stream') {
                 $after=max(0,(int)query('after')); $entries=visibleChat($ch,$after);
                 if (!$after) $entries=array_reverse($entries);
-                $emotes=$entries?emoteMap($ch):[];
+                $catalog=emoteCatalog($ch);
+                $emotes=$catalog['channel']+$catalog['global'];
+                $signature=hash('sha256',j($catalog));
+                $result['catalog']=$signature;
+                $result['delivery']=chatDeliveryStatus($ch);
+                if ($ch['twitch_id'] && allowed($ch,'chat') && query('catalog')!==$signature) $result['picker']=emotePicker($catalog);
                 $result['chat']=implode('',array_map(static fn($entry)=>chatLine($entry,$u,false,$emotes),$entries));
                 $result['cursor']=$entries?max(array_column($entries,'id')):$after;
                 $result['deleted']=array_column(eventList($ch,0,'channel.chat.message_delete',0,100),'provider_id');

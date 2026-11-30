@@ -156,7 +156,14 @@ function panelPost(array $u,array $ch): never {
         $message=post('message');
         if (!$ch['twitch_id'] || $message==='' || mb_strlen($message)>500) throw new UserError('Подключите Twitch и введите сообщение до 500 символов.');
         $result=actHelix($ch,'chat/messages','POST',[],['broadcaster_id'=>$ch['twitch_id'],'sender_id'=>$ch['twitch_id'],'message'=>$message]);
-        if (empty($result['data'][0]['is_sent'])) throw new UserError('Twitch не принял сообщение.');
+        $delivery=$result['data'][0]??[];
+        if (empty($delivery['is_sent'])) {
+            flash('Twitch не принял сообщение.');
+            go('/panel#chat');
+        }
+        if (is_string($delivery['message_id']??null) && $delivery['message_id']!=='') {
+            recordSentChat($ch,$delivery['message_id'],$message);
+        }
         go('/panel#chat');
     }
     if ($action==='automod') {
@@ -212,6 +219,12 @@ function eventList(array $ch,int $after=0,string $kind='',int $before=0,int $lim
     if ($before) { $where.=' AND id<?'; $params[]=$before; }
     $order=$after?'ASC':'DESC';
     return sql("SELECT * FROM events WHERE channel_id=? $where ORDER BY id $order LIMIT ".max(1,min(100,$limit)),$params)->fetchAll();
+}
+function recordSentChat(array $ch,string $id,string $message): void {
+    $event=['message'=>['text'=>$message],'badges'=>[['set_id'=>'broadcaster']],'streops_sent'=>true];
+    sql('INSERT IGNORE INTO events(channel_id,kind,provider_id,actor_id,actor,data,created) SELECT id,?,?,?,?,?,UTC_TIMESTAMP() FROM channels WHERE id=? AND twitch_id=?',[
+        'channel.chat.message',$id,$ch['twitch_id'],$ch['twitch_login'],j($event),$ch['id'],$ch['twitch_id'],
+    ]);
 }
 function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): string {
     $event=data($entry['data']);

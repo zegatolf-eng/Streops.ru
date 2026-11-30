@@ -21,20 +21,33 @@ if (mailReady()) {
         }
     }
 }
+try {
+    if (microtime(true)<$deadline-7) refreshGlobalEmotes();
+} catch (Throwable $e) {
+    error_log('STREOPS: 7TV global cache unavailable');
+}
+$file=ROOT.'/var/twitch-cursor';
+$cursor=is_file($file)?(int)file_get_contents($file):0;
+$channel=row('SELECT * FROM channels WHERE twitch_id IS NOT NULL AND id>? ORDER BY id LIMIT 1',[$cursor]);
+if (!$channel) $channel=row('SELECT * FROM channels WHERE twitch_id IS NOT NULL ORDER BY id LIMIT 1');
+if ($channel && microtime(true)<$deadline-16) {
+    try {
+        if (twitchReady()) subscribe($channel,$deadline);
+    } catch (Throwable $e) {
+        error_log('STREOPS: EventSub synchronization failed');
+    }
+    try {
+        if (microtime(true)<$deadline-7) refreshEmotes($channel);
+    } catch (Throwable $e) {
+        error_log('STREOPS: 7TV channel cache unavailable');
+    }
+    file_put_contents($file,(string)$channel['id'],LOCK_EX);
+}
 workProviderJobs($deadline);
 if (twitchReady()) {
     foreach (sql('SELECT * FROM channels WHERE twitch_id IS NOT NULL ORDER BY stream_checked LIMIT 50')->fetchAll() as $channel) {
         if (microtime(true)>$deadline-7) break;
         try { refreshStream($channel); } catch (Throwable $e) { error_log('STREOPS: Twitch stream status unavailable'); }
-    }
-    $file=ROOT.'/var/twitch-cursor';
-    $cursor=is_file($file)?(int)file_get_contents($file):0;
-    $channel=row('SELECT * FROM channels WHERE twitch_id IS NOT NULL AND id>? ORDER BY id LIMIT 1',[$cursor]);
-    if (!$channel) { $cursor=0; $channel=row('SELECT * FROM channels WHERE twitch_id IS NOT NULL ORDER BY id LIMIT 1'); }
-    if ($channel && microtime(true)<$deadline-7) {
-        try { subscribe($channel,$deadline);
-            if (microtime(true)<$deadline-7) refreshEmotes($channel); } catch (Throwable $e) { error_log('STREOPS: EventSub synchronization failed'); }
-        file_put_contents($file,(string)$channel['id'],LOCK_EX);
     }
 }
 foreach ([

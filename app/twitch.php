@@ -199,8 +199,13 @@ function twitchWebhook(): never {
         $inserted=sql('INSERT IGNORE INTO events(channel_id,kind,provider_id,actor_id,actor,data,created) VALUES (?,?,?,?,?,?,?)',[
             $channel['id'],$type,$provider,$actorId,$actor,j($event),gmdate('Y-m-d H:i:s',$stamp),
         ])->rowCount();
-        if ($inserted && $type==='channel.chat.message') flagChat($channel,$event,$provider);
-        if ($inserted) eventJobs($channel,$type,$provider,$event);
+        $local=(int)$inserted===0 && $type==='channel.chat.message' && $actorId===$channel['twitch_id']
+            ? sql("UPDATE events SET actor_id=?,actor=?,data=? WHERE channel_id=? AND kind=? AND provider_id=? AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.streops_sent'))='true'",[
+                $actorId,$actor,j($event),$channel['id'],$type,$provider,
+            ])->rowCount()
+            : 0;
+        if (($inserted || $local) && $type==='channel.chat.message') flagChat($channel,$event,$provider);
+        if ($inserted || $local) eventJobs($channel,$type,$provider,$event);
         if (in_array($type,['stream.online','stream.offline'],true)) {
             sql('UPDATE channels SET stream_checked=NULL WHERE id=?',[$channel['id']]);
             notice((int)$channel['owner_id'],$type==='stream.online'?'Эфир начался':'Эфир завершился','Twitch');

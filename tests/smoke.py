@@ -120,6 +120,30 @@ assert json.loads(http("/api/live?mode=stream&after=" + str(live["cursor"])))["c
 assert webhook("notification", "channel.chat.message_delete", suffix + "-deleted", {"message_id": body["message_id"]})[0] == 204
 assert json.loads(http("/api/live?mode=stream"))["chat"] == ""
 
+# Simulate the acknowledged Send Chat Message response, then replay its real-time event.
+sent = suffix + "-own"
+db_php("""require ROOT.'/app/panel.php'; require ROOT.'/app/emotes.php';
+$ch=row('SELECT * FROM channels WHERE twitch_id=?',[$argv[1]]);
+$channel=normalizeSevenSet([['id'=>'01G3WEGZN0000ET2J0MQP5YJ0G','name'=>'5Head','flags'=>0]]);
+$global=normalizeSevenSet([['id'=>'01FE3XY508000AA32JP519W2EW','name'=>'PETPET','flags'=>1],['id'=>'01GGD5PJA8000FH13S498E9D8X','name'=>'Clap!','flags'=>0]]);
+setPref($ch,'emotes',['items'=>$channel]);
+file_put_contents(SEVEN_GLOBAL_CACHE,j(['items'=>$global,'checked'=>time()]));
+recordSentChat($ch,$argv[2],$argv[3]);
+""", broadcaster, sent, "5Head PETPET Clap! (5Head)")
+live = json.loads(http("/api/live?mode=stream"))
+assert 'data-set="channel"' in live["picker"] and 'data-set="global"' in live["picker"]
+assert 'data-emote="Clap!"' in live["picker"]
+assert "seven-stack" in live["chat"] and 'alt="5Head"' in live["chat"]
+assert '(<' in live["chat"]
+assert "picker" not in json.loads(http("/api/live?mode=stream&catalog=" + live["catalog"]))
+delivery = {"message_id": sent, "chatter_user_id": broadcaster, "chatter_user_name": owner_login,
+            "message": {"text": "5Head PETPET Clap! (5Head)", "fragments": [{"type": "text", "text": "5Head PETPET Clap! (5Head)"}]}}
+for event_key in (suffix + "-own-delivery", suffix + "-own-delivery-replay"):
+    assert webhook("notification", "channel.chat.message", event_key, delivery)[0] == 204
+live = json.loads(http("/api/live?mode=stream"))
+assert live["chat"].count('data-message="' + sent + '"') == 1
+db_php("$r=row('SELECT data FROM events WHERE provider_id=?',[$argv[1]]); if (isset(data($r['data'])['streops_sent'])) exit(1);", sent)
+
 widgets = post("/panel/action", http("/panel/widgets"), action="widget", kind="stream")
 path = urlsplit(re.search(r'id="widget-url" readonly value="([^"]+)"', widgets).group(1)).path
 assert "Нет данных" in http(path)
@@ -147,4 +171,4 @@ assert "Чат трансляции" in post("/panel/action", team, action="chan
 assert "Режимы автомодерации" in http("/panel/moderation")
 assert "не предоставил доступ" in http("/panel/settings", accepted=(422,))
 assert "не предоставил доступ" in http("/panel/analytics", accepted=(422,))
-print("PASS: routing, Twitch OAuth redirect, callback state, Twitch identity fixtures, CSRF, disabled local auth, signed EventSub, dedup, chat deletion, OBS link revocation, YouTube queue, plan guard, channel permissions")
+print("PASS: routing, Twitch OAuth redirect, callback state, Twitch identity fixtures, CSRF, disabled local auth, signed EventSub, acknowledged send, dedup, 7TV rendering, chat deletion, OBS link revocation, YouTube queue, plan guard, channel permissions")

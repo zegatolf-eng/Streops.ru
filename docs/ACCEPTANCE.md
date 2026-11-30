@@ -35,7 +35,7 @@ PHP 8.4.28, MariaDB 11.4, Mailpit с STARTTLS и Chromium на изолиров�
 
 ```bash
 find app public bin -name '*.php' -exec php -l {} \;
-node --check public/assets/site.v2.js
+node --check public/assets/site.v3.js
 export STREOPS_TEST_ORIGIN=http://127.0.0.1:18300
 export STREOPS_TEST_SESSION_DIR=/path/to/test-sessions
 # Перед запуском задайте STREOPS_TEST_WEBHOOK_SECRET из тестового .env.

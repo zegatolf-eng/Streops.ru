@@ -24,14 +24,26 @@ function streamInner(array $ch): string {
     if ($ch['stream_checked'] && strtotime($ch['stream_checked'])<time()-180) $status.=' · данные устарели';
     return '<div class="section-head"><div><h2>Трансляция</h2><p>'.($connected?'@'.h($ch['twitch_login']):'Подключённые площадки').'</p></div><small>● '.h($status).'</small></div><div class="metrics"><div class="rail"><small>Сейчас смотрят</small><strong>'.h(isset($stream['viewer_count'])?number_format($stream['viewer_count'],0,',',' '):'—').'</strong></div><div class="rail"><small>Длительность эфира</small><strong id="duration" data-start="'.h($stream['started_at']??'').'">—</strong></div></div><p class="tiny-title">Платформы</p><div class="event-row"><div>'.icon('twitch').' Twitch</div><small>'.h($status).'</small></div><a class="subtle-link" href="/panel/settings?tab=integrations">Управление трансляцией →</a>';
 }
+function chatDeliveryStatus(array $ch): string {
+    if (!$ch['twitch_id']) return 'Twitch не подключён';
+    if (!twitchReady()) return 'Нужен секрет EventSub';
+    $subscription=row("SELECT status FROM subscriptions WHERE channel_id=? AND kind='channel.chat.message' ORDER BY (status='enabled') DESC,updated_at DESC LIMIT 1",[$ch['id']]);
+    return match($subscription['status']??'') {
+        'enabled'=>'Сообщения Twitch подключены',
+        'webhook_callback_verification_pending'=>'Twitch проверяет адрес',
+        ''=>'Ожидание планировщика',
+        default=>'Подписку Twitch нужно восстановить',
+    };
+}
 function homeScreen(array $u,array $ch): array {
     $chat='';
-    $emotes=emoteMap($ch);
+    $catalog=emoteCatalog($ch);
+    $emotes=$catalog['channel']+$catalog['global'];
     foreach (array_reverse(visibleChat($ch)) as $entry) $chat.=chatLine($entry,$u,false,$emotes);
     $side='<section class="box live-chat" id="chat"><div class="section-head"><div class="chat-title"><span class="rail chat-brand">'.icon('twitch').'</span><div><h2>Чат трансляции</h2><p>'.($ch['twitch_login']?'@'.h($ch['twitch_login']):'Twitch').'</p></div></div><button class="icon-button" type="button" data-open-dialog="chat-preferences" title="Настройки чата" aria-label="Настройки чата">'.icon('chat-settings').'</button></div>';
-    $side.='<div class="rail chat-integrations"><span>● Эмоции Twitch</span><span>'.($emotes?'✓ 7TV включён':'7TV').'</span></div><div class="chat-feed"><div class="chat-feed-header"><span>Лента чата</span><span>Twitch</span></div><div id="chat-lines" class="chat-lines" aria-live="polite">'.($chat?:emptyText($ch['twitch_id']?'Новые сообщения появятся здесь.':'Подключите Twitch, чтобы получать сообщения.')).'</div></div>';
-    $side.= $ch['twitch_id']&&allowed($ch,'chat')?emotePicker($ch).actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Отправить сообщение"').'<div class="chat-send"><small>'.icon('chat-shield').' От имени канала</small>'.btn('Отправить',true).'</div>','chat-form'):(isset($ch['permissions'])?'':'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>');
-    $side.=chatPreferences($emotes!==[]).'</section>';
+    $side.='<div class="rail chat-integrations"><span>● Эмоции Twitch</span><span>'.($emotes?'✓ 7TV включён':'7TV').'</span></div><div class="chat-feed"><div class="chat-feed-header"><span>Лента чата</span><span id="chat-delivery-status">'.h(chatDeliveryStatus($ch)).'</span></div><div id="chat-lines" class="chat-lines" aria-live="polite">'.($chat?:emptyText($ch['twitch_id']?'Новые сообщения появятся здесь.':'Подключите Twitch, чтобы получать сообщения.')).'</div></div>';
+    $side.= $ch['twitch_id']&&allowed($ch,'chat')?'<div id="chat-emote-picker" data-catalog="'.h(hash('sha256',j($catalog))).'">'.emotePicker($catalog).'</div>'.actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Отправить сообщение"').'<div class="chat-send"><small>'.icon('chat-shield').' От имени канала</small>'.btn('Отправить',true).'</div>','chat-form'):(isset($ch['permissions'])?'':'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>');
+    $side.=chatPreferences().'</section>';
     $activity=recentActivity($u,$ch);
     $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1>'.figmaGraphic('wave.svg','banner-wave').'</div>';
     $main.='<div class="stream-grid"><section class="box content"><div class="section-head activity-heading"><div><h2>Последние действия</h2><small>'.(data($ch['stream_json'])?'● В эфире':'Вне эфира').'</small></div></div><div class="activity-filters" role="group" aria-label="Фильтр событий"><button type="button" data-activity-filter="" aria-pressed="true">Все</button><button type="button" data-activity-filter="ban" aria-pressed="false">Баны</button><button type="button" data-activity-filter="subscribe" aria-pressed="false">Подписки</button></div><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
@@ -44,8 +56,8 @@ function homeScreen(array $u,array $ch): array {
     $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div></section>';
     return [$main,$side];
 }
-function chatPreferences(bool $sevenAvailable): string {
-    return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked '.($sevenAvailable?'':'disabled').'></label></section></dialog>';
+function chatPreferences(): string {
+    return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';
 }
 function recentActivity(array $u,array $ch,string $filter=''): string {
     $condition=match($filter) {
