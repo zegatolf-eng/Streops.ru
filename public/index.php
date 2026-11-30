@@ -1,0 +1,100 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../app/bootstrap.php';
+require ROOT.'/app/auth.php';
+require ROOT.'/app/twitch.php';
+require ROOT.'/app/panel.php';
+require ROOT.'/app/access.php';
+require ROOT.'/app/emotes.php';
+require ROOT.'/app/rules.php';
+require ROOT.'/app/jobs.php';
+require ROOT.'/app/views.php';
+require ROOT.'/app/screens.php';
+
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header('X-Frame-Options: SAMEORIGIN');
+header("Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; img-src 'self' https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://www.youtube-nocookie.com; form-action 'self' https://id.twitch.tv");
+header('Cache-Control: no-store');
+header('Content-Type: text/html; charset=utf-8');
+if (str_starts_with(appUrl(),'https://')) header('Strict-Transport-Security: max-age=31536000');
+
+$path=rtrim(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)?:'/','/')?:'/';
+$method=$_SERVER['REQUEST_METHOD']??'GET';
+$auth=['/login','/register','/forgot','/resend','/verify','/reset','/email-confirm','/two-factor'];
+try {
+    if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
+    if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && $method==='GET') widgetResponse(hash('sha256',$matches[1]));
+    startSession();
+    $u=user();
+    if ($path==='/') { landing($u); exit; }
+    if ($path==='/plans') {
+        $body='<p>Предварительные цены. Покупка тарифа откроется после подключения оплаты.</p><div class="stack">';
+        foreach (PLANS as [$title,$price,$desc,$features]) $body.='<div class="event-row"><div><b>'.h($title).'</b><small>'.h($desc).'</small></div><b>'.h($price).' ₽ / месяц</b></div>';
+        infoPage('Тарифы',$body.'</div>',$u); exit;
+    }
+    if ($path==='/docs') {
+        $body='<div class="stack">';
+        foreach (DOCS as $key=>[$title]) $body.='<a class="button" href="/docs/'.$key.'">'.h($title).' →</a>';
+        infoPage('Документация',$body.'</div>',$u); exit;
+    }
+    if (str_starts_with($path,'/docs/') && isset(DOCS[substr($path,6)])) {
+        [$title,$body]=DOCS[substr($path,6)];
+        infoPage($title,'<p>'.h($body).'</p><a href="/docs">Все руководства →</a>',$u); exit;
+    }
+    if (str_starts_with($path,'/legal/') && isset(LEGAL[substr($path,7)])) {
+        header('X-Robots-Tag: noindex');
+        infoPage(LEGAL[substr($path,7)],'<p>Документ ожидает утверждения владельцем STREOPS.</p>',$u); exit;
+    }
+    if (in_array($path,$auth,true)) {
+        header('Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
+        if ($method==='POST') { verifyCsrf(); authPost($path); }
+        if ($u && in_array($path,['/login','/register'],true)) go('/panel');
+        if ($path==='/two-factor' && empty($_SESSION['pending'])) go('/login');
+        authView($path); exit;
+    }
+    if (str_starts_with($path,'/panel') || $path==='/oauth/twitch/callback' || $path==='/api/live') {
+        header('X-Robots-Tag: noindex');
+        if (!$u && $path==='/api/live') jsonOut(['error'=>'Войдите снова.'],401);
+        if (!$u) go('/login');
+        $ch=selectedChannel($u);
+        if ($path==='/panel/action' && $method==='POST') verifyCsrf();
+        panelAccess($ch,$path,$method);
+        if ($path==='/oauth/twitch/callback' && $method==='GET') twitchFinish($u,$ch);
+        if ($path==='/panel/action' && $method==='POST') panelPost($u,$ch);
+        if ($path==='/api/live' && $method==='GET') {
+            $mode=query('mode');
+            $result=['unread'=>(int)row('SELECT COUNT(*) c FROM notices WHERE user_id=? AND seen IS NULL',[$u['id']])['c']];
+            if ($mode==='stream') {
+                $after=max(0,(int)query('after')); $entries=visibleChat($ch,$after);
+                if (!$after) $entries=array_reverse($entries);
+                $emotes=$entries?emoteMap($ch):[];
+                $result['chat']=implode('',array_map(static fn($entry)=>chatLine($entry,$u,false,$emotes),$entries));
+                $result['cursor']=$entries?max(array_column($entries,'id')):$after;
+                $result['deleted']=array_column(eventList($ch,0,'channel.chat.message_delete',0,100),'provider_id');
+                $result['stream']=streamInner($ch); $result['activity']=recentActivity($u,$ch);
+            }
+            if ($mode==='mod') $result['moderation']=moderationInner($u,$ch);
+            if ($mode==='music') $result['music']=musicContent($ch);
+            if ($mode==='notices') {
+                if (!query('before')) $result['notices']=notificationContent($u,0);
+                $result['seen']=array_map('intval',array_column(sql('SELECT id FROM notices WHERE user_id=? AND seen IS NOT NULL ORDER BY id DESC LIMIT 100',[$u['id']])->fetchAll(),'id'));
+            }
+            session_write_close();
+            jsonOut($result);
+        }
+        panelView($u,$ch,$path); exit;
+    }
+    http_response_code(404);
+    infoPage('Страница не найдена','<a href="/">Вернуться на главную</a>',$u);
+} catch (UserError $e) {
+    http_response_code(422);
+    if (in_array($path,$auth,true)) authView($path,$e->getMessage());
+    elseif (isset($u,$ch)) shell($u,$path,'Операция недоступна',paneTitle('Операция недоступна',$e->getMessage()).'<a class="button" href="/panel">В кабинет</a>');
+    else infoPage('Операция недоступна','<p>'.h($e->getMessage()).'</p>',null);
+} catch (Throwable $e) {
+    error_log('STREOPS exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
+    http_response_code(503);
+    if ($path==='/api/live' || $path==='/webhooks/twitch') jsonOut(['error'=>'Сервис временно недоступен.'],503);
+    infoPage('Сервис временно недоступен','<p>Проверьте конфигурацию сервера или повторите позже.</p>',null);
+}

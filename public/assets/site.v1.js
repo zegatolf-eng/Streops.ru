@@ -1,0 +1,155 @@
+'use strict';
+
+const dashboard = document.querySelector('.dashboard');
+const toggle = document.querySelector('#sidebar-toggle');
+if (dashboard && toggle) {
+  const applyMenu = (collapsed) => {
+    dashboard.classList.toggle('collapsed', collapsed);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', collapsed ? 'Развернуть меню' : 'Свернуть меню');
+  };
+  try { applyMenu(localStorage.getItem('streops-menu') === 'collapsed'); } catch {}
+  toggle.addEventListener('click', () => {
+    const collapsed = !dashboard.classList.contains('collapsed');
+    applyMenu(collapsed);
+    try { localStorage.setItem('streops-menu', collapsed ? 'collapsed' : 'expanded'); } catch {}
+  });
+}
+
+document.addEventListener('submit', (event) => {
+  const prompt = event.target.dataset.confirm;
+  if (prompt && !window.confirm(prompt)) event.preventDefault();
+});
+
+const widgetCopy = document.querySelector('#copy-widget');
+widgetCopy?.addEventListener('click', async () => {
+  const input = document.querySelector('#widget-url');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    widgetCopy.textContent = 'Скопировано';
+  } catch {
+    input.select();
+  }
+});
+
+const chat = document.querySelector('#chat-lines');
+const sidebarNotifications = document.querySelector('#unread');
+const moderation = document.querySelector('#mod-live');
+const obs = document.querySelector('#obs');
+const music = document.querySelector('#music-player');
+const notices = document.querySelector('#notice-content');
+let cursor = chat ? Number(chat.querySelector('[data-id]:last-child')?.dataset.id || 0) : 0;
+let delay = 3500;
+let active = Boolean(dashboard || obs);
+let firstChat = true;
+
+function updateClock() {
+  const counter = document.querySelector('#duration');
+  if (!counter?.dataset.start) return;
+  const duration = Date.now() - Date.parse(counter.dataset.start);
+  if (!Number.isFinite(duration)) return;
+  const seconds = Math.max(0, Math.floor(duration / 1000));
+  counter.textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((part) => String(part).padStart(2, '0')).join(':');
+}
+if (document.querySelector('#stream-status')) {
+  updateClock();
+  setInterval(updateClock, 1000);
+}
+
+function replaceIfChanged(element, html) {
+  if (element && typeof html === 'string' && element.dataset.snapshot !== html) {
+    element.innerHTML = html;
+    element.dataset.snapshot = html;
+  }
+}
+
+async function poll() {
+  if (!active) return;
+  if (!document.hidden || obs) {
+    try {
+      const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
+      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, before: new URLSearchParams(location.search).get('before') || '' });
+      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      if (response.status === 401 || (obs && response.status === 404)) {
+        active = false;
+        if (obs) obs.textContent = 'Виджет недоступен';
+        else if (sidebarNotifications) sidebarNotifications.textContent = '—';
+        return;
+      }
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
+      if (obs) replaceIfChanged(obs, data.html);
+      if (chat) {
+        const nearBottom = firstChat || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 42;
+        firstChat = false;
+        if (data.chat) {
+          if (!cursor) chat.replaceChildren();
+          chat.insertAdjacentHTML('beforeend', data.chat);
+          while (chat.childElementCount > 140) chat.firstElementChild.remove();
+        }
+        if (Array.isArray(data.deleted)) {
+          const deleted = new Set(data.deleted);
+          for (const line of chat.querySelectorAll('[data-message]')) {
+            if (deleted.has(line.dataset.message)) line.remove();
+          }
+        }
+        if (nearBottom) chat.scrollTop = chat.scrollHeight;
+        cursor = Number(data.cursor || cursor);
+        replaceIfChanged(document.querySelector('#stream-status'), data.stream);
+        replaceIfChanged(document.querySelector('#activity'), data.activity);
+        updateClock();
+      }
+      if (notices && !notices.contains(document.activeElement)) replaceIfChanged(notices, data.notices);
+      if (music && typeof data.music === 'string') {
+        const updated = new DOMParser().parseFromString(data.music, 'text/html');
+        for (const id of ['music-player','music-queue','history']) {
+          const current = document.getElementById(id);
+          const next = updated.getElementById(id);
+          if (current && next && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
+        }
+      }
+      if (Array.isArray(data.seen)) {
+        const seen = new Set(data.seen);
+        for (const form of document.querySelectorAll('[data-notice]')) {
+          if (seen.has(Number(form.dataset.notice))) {
+            const label = document.createElement('small');
+            label.textContent = 'Прочитано';
+            form.replaceWith(label);
+          }
+        }
+      }
+      if (moderation && !moderation.contains(document.activeElement)) replaceIfChanged(moderation, data.moderation);
+      delay = stream === 'stream' || stream === 'mod' || stream === 'music' || obs ? 3500 : 7000;
+    } catch {
+      delay = Math.min(delay * 2, 30000);
+    }
+  }
+  setTimeout(poll, document.hidden && !obs ? 12000 : delay);
+}
+if (active) setTimeout(poll, delay);
+
+const mute = document.querySelector('#mute-ordinary');
+if (mute && chat) {
+  try { mute.checked = localStorage.getItem('streops-chat-muted') === '1'; } catch {}
+  chat.classList.toggle('muted-chat', mute.checked);
+  mute.addEventListener('change', () => {
+    chat.classList.toggle('muted-chat', mute.checked);
+    try { localStorage.setItem('streops-chat-muted', mute.checked ? '1' : '0'); } catch {}
+  });
+}
+const emoteSearch = document.querySelector('#emote-search');
+if (emoteSearch) {
+  const buttons = document.querySelectorAll('[data-emote]');
+  const message = document.querySelector('.chat-form input[name="message"]');
+  emoteSearch.addEventListener('input', () => {
+    const term = emoteSearch.value.trim().toLocaleLowerCase();
+    for (const button of buttons) button.hidden = !button.dataset.emote.toLocaleLowerCase().includes(term);
+  });
+  for (const button of buttons) button.addEventListener('click', () => {
+    const value = (message.value ? message.value.trimEnd() + ' ' : '') + button.dataset.emote + ' ';
+    if (value.length <= message.maxLength) message.value = value;
+    message.focus();
+  });
+}
