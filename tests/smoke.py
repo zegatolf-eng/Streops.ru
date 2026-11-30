@@ -66,10 +66,10 @@ assert "Войти через Twitch" in http("/panel")
 assert "Войти через Twitch" in http("/register", {"name": "Legacy"})
 assert "Войти через Twitch" in http("/login", {"email": "fixture@example.test", "password": "Legacy-disabled"})
 assert "Сессия формы истекла" in http("/login/twitch", {}, accepted=(403,))
-csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', http("/login")).group(1)
+assert 'href="/login/twitch"' in http("/login")
 oauth = build_opener(HTTPCookieProcessor(jar), NoRedirect())
 try:
-    oauth.open(base + "/login/twitch", urlencode({"csrf": csrf}).encode())
+    oauth.open(base + "/login/twitch")
     raise AssertionError("Expected Twitch redirect")
 except HTTPError as error:
     assert error.code == 303

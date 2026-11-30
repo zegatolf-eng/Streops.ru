@@ -50,8 +50,8 @@ try {
     if ($path==='/login/twitch' || ($path==='/oauth/twitch/callback' && isset($_SESSION['twitch_login_state']))) {
         header('Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
         if ($u) { unset($_SESSION['twitch_login_state']); go('/panel'); }
-        if ($path==='/login/twitch' && $method==='POST') {
-            verifyCsrf();
+        if ($path==='/login/twitch' && in_array($method,['GET','POST'],true)) {
+            if ($method==='POST') verifyCsrf();
             twitchLoginStart();
         }
         if ($path==='/oauth/twitch/callback' && $method==='GET') twitchLoginFinish();
