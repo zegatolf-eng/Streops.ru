@@ -28,20 +28,32 @@ function homeScreen(array $u,array $ch): array {
     $chat='';
     $emotes=emoteMap($ch);
     foreach (array_reverse(visibleChat($ch)) as $entry) $chat.=chatLine($entry,$u,false,$emotes);
-    $side='<section class="box live-chat" id="chat"><div class="section-head"><div><h2>'.icon('twitch').' Чат трансляции</h2><p>'.($ch['twitch_login']?'@'.h($ch['twitch_login']):'Twitch').'</p></div><a class="icon-button" title="Интеграции" aria-label="Интеграции чата" href="/panel/settings?tab=integrations">'.icon('settings').'</a></div><div id="chat-lines" class="chat-lines" aria-live="polite">'.($chat?:emptyText($ch['twitch_id']?'Новые сообщения появятся здесь.':'Подключите Twitch, чтобы получать сообщения.')).'</div>';
-    $side.='<label class="check chat-preference"><input id="mute-ordinary" type="checkbox"> Приглушить обычные сообщения</label>';
-    $side.= $ch['twitch_id']&&allowed($ch,'chat')?emotePicker($ch).actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Отправить сообщение"').btn('Отправить',true),'chat-form'):(isset($ch['permissions'])?'':'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>');
-    $side.='</section>';
+    $side='<section class="box live-chat" id="chat"><div class="section-head"><div class="chat-title"><span class="rail chat-brand">'.icon('twitch').'</span><div><h2>Чат трансляции</h2><p>'.($ch['twitch_login']?'@'.h($ch['twitch_login']):'Twitch').'</p></div></div><button class="icon-button" type="button" data-open-dialog="chat-preferences" title="Настройки чата" aria-label="Настройки чата">'.icon('chat-settings').'</button></div>';
+    $side.='<div class="rail chat-integrations"><span>● Эмоции Twitch</span><span>'.($emotes?'✓ 7TV включён':'7TV').'</span></div><div class="chat-feed"><div class="chat-feed-header"><span>Лента чата</span><span>Twitch</span></div><div id="chat-lines" class="chat-lines" aria-live="polite">'.($chat?:emptyText($ch['twitch_id']?'Новые сообщения появятся здесь.':'Подключите Twitch, чтобы получать сообщения.')).'</div></div>';
+    $side.= $ch['twitch_id']&&allowed($ch,'chat')?emotePicker($ch).actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Отправить сообщение"').'<div class="chat-send"><small>'.icon('chat-shield').' От имени канала</small>'.btn('Отправить',true).'</div>','chat-form'):(isset($ch['permissions'])?'':'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>');
+    $side.=chatPreferences($emotes!==[]).'</section>';
     $activity=recentActivity($u,$ch);
-    $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1><svg viewBox="0 0 500 105" preserveAspectRatio="none" aria-hidden="true"><path fill="#e8e6df" d="M0,75 Q42,125 130,33 T275,56 T500,38 L500,66 Q460,26 402,83 T280,66 T160,25 T0,105Z"/></svg></div>';
-    $main.='<div class="stream-grid"><section class="box content"><h2>Последние действия</h2><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
-    $main.='<section class="box content music-summary"><div class="cover" aria-hidden="true">♪</div><div><h2>Музыкальная очередь</h2>';
-    $playing=row("SELECT title FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
-    $main.='<p>'.h($playing['title']??'Сейчас ничего не играет.').'</p><a class="button" href="/panel/music">Открыть очередь →</a></div></section>';
+    $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1>'.figmaGraphic('wave.svg','banner-wave').'</div>';
+    $main.='<div class="stream-grid"><section class="box content"><div class="section-head activity-heading"><div><h2>Последние действия</h2><small>'.(data($ch['stream_json'])?'● В эфире':'Вне эфира').'</small></div></div><div class="activity-filters" role="group" aria-label="Фильтр событий"><button type="button" data-activity-filter="" aria-pressed="true">Все</button><button type="button" data-activity-filter="ban" aria-pressed="false">Баны</button><button type="button" data-activity-filter="subscribe" aria-pressed="false">Подписки</button></div><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
+    $playing=row("SELECT title,video_id FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
+    $next=sql("SELECT title,video_id FROM tracks WHERE channel_id=? AND status='queued' ORDER BY position LIMIT 3",[$ch['id']])->fetchAll();
+    $main.='<section class="box home-player"><div class="rail home-playing"><div class="cover" aria-hidden="true">'.icon('music').'</div><div><small>Сейчас играет</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.count($next).'</small></div>';
+    foreach ($next as $i=>$track) {
+        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?'YouTube':'Яндекс Музыка').'</small></div></div>';
+    }
+    $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div></section>';
     return [$main,$side];
 }
-function recentActivity(array $u,array $ch): string {
-    return eventRows(sql("SELECT * FROM events WHERE channel_id=? AND kind NOT IN ('channel.chat.message','automod.message.hold','automod.message.update') ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll(),$u)?:emptyText('Событий пока нет.');
+function chatPreferences(bool $sevenAvailable): string {
+    return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked '.($sevenAvailable?'':'disabled').'></label></section></dialog>';
+}
+function recentActivity(array $u,array $ch,string $filter=''): string {
+    $condition=match($filter) {
+        'ban'=>"kind IN ('channel.ban','local.ban','local.timeout')",
+        'subscribe'=>"kind IN ('channel.subscribe','channel.subscription.message')",
+        default=>"kind NOT IN ('channel.chat.message','automod.message.hold','automod.message.update')",
+    };
+    return eventRows(sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll(),$u)?:emptyText('Событий пока нет.');
 }
 function moderationScreen(array $u,array $ch): array {
     $main=paneTitle('Модерация','Правила чата и действия при нарушениях').'<section class="rule-panel"><h2>Режимы автомодерации</h2><p>Правила отмечают опубликованные сообщения для проверки.</p>';
@@ -164,6 +176,27 @@ function widgetsScreen(array $ch): string {
     }
     return $main.'<p><a href="/docs/obs">Инструкция для OBS →</a></p>';
 }
+function audienceGraph(array $series,array $dates): string {
+    if (!$series) return '<div class="audience-graph empty">Данные появятся после подключения подписок Twitch.</div>';
+    $maximum=max(1,...array_map(static fn($values)=>max($values),$series));
+    $last=max(1,count($dates)-1);
+    $html='<svg class="audience-graph" viewBox="0 0 1000 160" role="img" aria-label="Динамика аудитории по дням">';
+    for ($i=0;$i<5;$i++) {
+        $y=12+$i*29;
+        $html.='<line x1="38" x2="986" y1="'.$y.'" y2="'.$y.'"/><text x="3" y="'.($y+4).'">'.round($maximum*(4-$i)/4).'</text>';
+    }
+    foreach (array_values($series) as $index=>$values) {
+        $points=[];
+        foreach ($values as $i=>$value) $points[]=round(38+948*$i/$last,1).','.round(128-116*$value/$maximum,1);
+        $html.='<polyline class="series-'.$index.'" points="'.implode(' ',$points).'"/>';
+    }
+    $stride=max(1,(int)ceil(count($dates)/7));
+    foreach ($dates as $i=>$label) {
+        if ($i%$stride!==0 && $i!==$last) continue;
+        $html.='<text x="'.round(38+948*$i/$last).'" y="151" text-anchor="'.($i===0?'start':($i===$last?'end':'middle')).'">'.h($label).'</text>';
+    }
+    return $html.'</svg>';
+}
 function analyticsScreen(array $u,array $ch): array {
     $tz=new DateTimeZone($u['timezone']);
     [$start,$end,$period,$available]=planPeriod($u,$ch);
@@ -184,26 +217,39 @@ function analyticsScreen(array $u,array $ch): array {
         $counts[$day][$sample['kind']]=($counts[$day][$sample['kind']]??0)+(int)$sample['count'];
     }
     if ($opened!==null && data($ch['stream_json'])) $intervals[]=[$opened,time()];
-    $chart=''; $total=['channel.chat.message'=>0,'channel.follow'=>0,'channel.subscribe'=>0];
+    $chart=str_repeat('<span class="heat calendar-spacer" aria-hidden="true"></span>',(int)$start->format('N')-1);
+    $dates=[]; $series=[];
+    $enabled=sql("SELECT DISTINCT kind FROM subscriptions WHERE channel_id=? AND status='enabled'",[$ch['id']])->fetchAll(PDO::FETCH_COLUMN);
+    $total=['channel.chat.message'=>0,'channel.follow'=>0,'channel.subscribe'=>0];
     for ($d=$start;$d<$end;$d=$d->modify('+1 day')) {
         $next=$d->modify('+1 day'); $date=$d->format('Y-m-d'); $seconds=0;
         foreach ($intervals as [$s,$e]) $seconds+=max(0,min($next->getTimestamp(),$e)-max($d->getTimestamp(),$s));
         $dayCounts=$counts[$date]??[];
-        foreach ($total as $kind=>&$amount) $amount+=$dayCounts[$kind]??0;
+        $dates[]=$d->format('d.m');
+        foreach ($total as $kind=>&$amount) {
+            $amount+=$dayCounts[$kind]??0;
+            if (in_array($kind,$enabled,true)) $series[$kind][]=$dayCounts[$kind]??0;
+        }
         unset($amount);
-        $shade=min(4,(int)ceil($seconds/5400));
-        $chart.='<div class="calendar-day"><time datetime="'.h($date).'">'.$d->format('d.m').'</time><span class="heat heat-'.$shade.'" title="'.h(round($seconds/3600,1)).' ч"></span><small>'.($intervals?h(number_format($seconds/3600,1,',','')).' ч':'—').'</small></div>';
+        $shade=min(4,(int)ceil($seconds/7200));
+        $label=$d->format('d.m').' · '.($intervals?number_format($seconds/3600,1,',','').' ч':'нет данных');
+        $chart.='<time class="heat heat-'.$shade.'" datetime="'.h($date).'" title="'.h($label).'" aria-label="'.h($label).'"></time>';
     }
     $periodButtons='<div class="actions">';
     foreach (['week'=>'Неделя','month'=>'Месяц','quarter'=>'3 месяца'] as $key=>$label) {
         if (in_array($key,$available,true)) $periodButtons.='<a class="button'.($key===$period?' primary':'').'" href="/panel/analytics?period='.$key.'">'.$label.'</a>';
     }
     $periodButtons.='</div>';
-    $main=paneTitle('Аналитика','Активность стримов и события аудитории').'<section class="box content"><div class="section-head"><h2>Активность стримов</h2><small>'.$start->format('d.m').'–'.$end->modify('-1 day')->format('d.m').'</small></div>'.$periodButtons.'<div class="calendar">'.$chart.'</div><p class="muted">Часовой пояс: '.h($u['timezone']).'</p></section><section class="box content"><h2>Динамика аудитории</h2><div class="metrics three">';
+    $main=paneTitle('Аналитика','Активность стримов и события аудитории').'<section class="box content"><div class="section-head"><h2>Активность стримов</h2><small>'.$start->format('d.m').'–'.$end->modify('-1 day')->format('d.m').' · '.h($u['timezone']).'</small></div><div class="activity-layout"><div class="week-labels" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class="calendar">'.$chart.'</div><div class="heat-legend"><b>Время в эфире за день</b>';
+    foreach (['0 ч','до 2 ч','2–4 ч','4–6 ч','6+ ч'] as $shade=>$label) $main.='<small><i class="heat heat-'.$shade.'"></i>'.h($label).'</small>';
+    $main.='</div></div></section><section class="box content"><div class="section-head audience-heading"><h2>Динамика аудитории</h2>'.$periodButtons.'</div><div class="audience-series">';
+    $plotted=[];
     foreach (['channel.subscribe'=>'Подписки','channel.follow'=>'Фоллоу','channel.chat.message'=>'Сообщения'] as $kind=>$label) {
-        $main.='<div class="rail"><small>'.h($label).'</small><strong>'.($ch['twitch_id']&&isset($total[$kind])&&row("SELECT 1 FROM subscriptions WHERE channel_id=? AND kind=? AND status='enabled'",[$ch['id'],$kind])?$total[$kind]:'—').'</strong></div>';
+        $availableSeries=$series[$kind]??[];
+        if ($availableSeries) $plotted[]=$availableSeries;
+        $main.='<div><strong>'.($availableSeries?$total[$kind]:'—').'</strong> <small>'.h($label).'</small></div>';
     }
-    $main.='</div><a class="subtle-link" href="/docs/analytics">Источники показателей →</a></section>';
+    $main.='</div>'.audienceGraph($plotted,$dates).'<a class="subtle-link" href="/docs/analytics">Источники показателей →</a></section>';
     $top=sql("SELECT MAX(actor) actor,COUNT(*) c FROM events WHERE channel_id=? AND kind='channel.chat.message' AND created>=? GROUP BY actor_id ORDER BY c DESC LIMIT 5",[$ch['id'],$utc])->fetchAll();
     $side='<section class="box content"><h2>Аудитория</h2><h3>Активные зрители чата</h3>';
     foreach ($top as $entry) $side.='<div class="event-row"><b>'.h($entry['actor']).'</b><small>'.h($entry['c']).'</small></div>';

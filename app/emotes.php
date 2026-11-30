@@ -23,15 +23,15 @@ function renderPlainEmotes(string $text,array $emotes): string {
     if ($emotes===[]) return h($text);
     $html='';
     foreach (preg_split('/(\s+)/u',$text,-1,PREG_SPLIT_DELIM_CAPTURE) ?: [$text] as $part) {
-        $html.=isset($emotes[$part])?'<img class="emote" src="https://cdn.7tv.app/emote/'.h($emotes[$part]).'/1x.webp" alt="'.h($part).'" title="'.h($part).'">':h($part);
+        $html.=isset($emotes[$part])?'<img class="emote seven-emote" src="https://cdn.7tv.app/emote/'.h($emotes[$part]).'/1x.webp" alt="'.h($part).'" title="'.h($part).'">':h($part);
     }
     return $html;
 }
 function emotePicker(array $ch): string {
     $items=emoteMap($ch);
-    $html='<details class="picker"><summary>Эмоции 7TV</summary>';
+    $html='<details class="picker" open><summary>Эмоции</summary>';
     if (!$items) return $html.'<p>Набор канала пока недоступен.</p></details>';
-    $html.='<label>Быстрый поиск<input id="emote-search" type="search" autocomplete="off"></label><div class="emote-grid">';
+    $html.='<label class="emote-search">Быстрый поиск<input id="emote-search" type="search" autocomplete="off"></label><div class="emote-grid">';
     foreach ($items as $name=>$id) $html.='<button type="button" data-emote="'.h($name).'" title="'.h($name).'"><img alt="'.h($name).'" loading="lazy" src="https://cdn.7tv.app/emote/'.h($id).'/1x.webp"></button>';
     return $html.'</div></details>';
 }

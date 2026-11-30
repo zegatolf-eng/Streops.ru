@@ -88,7 +88,7 @@ try {
                 $result['chat']=implode('',array_map(static fn($entry)=>chatLine($entry,$u,false,$emotes),$entries));
                 $result['cursor']=$entries?max(array_column($entries,'id')):$after;
                 $result['deleted']=array_column(eventList($ch,0,'channel.chat.message_delete',0,100),'provider_id');
-                $result['stream']=streamInner($ch); $result['activity']=recentActivity($u,$ch);
+                $result['stream']=streamInner($ch); $result['activity']=recentActivity($u,$ch,query('activity'));
             }
             if ($mode==='mod') $result['moderation']=moderationInner($u,$ch);
             if ($mode==='music') $result['music']=musicContent($ch);

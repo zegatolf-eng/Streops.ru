@@ -42,6 +42,14 @@ let cursor = chat ? Number(chat.querySelector('[data-id]:last-child')?.dataset.i
 let delay = 3500;
 let active = Boolean(dashboard || obs);
 let firstChat = true;
+let activityFilter = '';
+const activityButtons = document.querySelectorAll('[data-activity-filter]');
+for (const button of activityButtons) {
+  button.addEventListener('click', () => {
+    activityFilter = button.dataset.activityFilter;
+    for (const other of activityButtons) other.setAttribute('aria-pressed', String(other === button));
+  });
+}
 
 function updateClock() {
   const counter = document.querySelector('#duration');
@@ -69,7 +77,7 @@ async function poll() {
   if (!document.hidden || obs) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, before: new URLSearchParams(location.search).get('before') || '' });
       const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
@@ -151,5 +159,23 @@ if (emoteSearch) {
     const value = (message.value ? message.value.trimEnd() + ' ' : '') + button.dataset.emote + ' ';
     if (value.length <= message.maxLength) message.value = value;
     message.focus();
+  });
+}
+
+for (const opener of document.querySelectorAll('[data-open-dialog]')) {
+  opener.addEventListener('click', () => {
+    const dialog = document.getElementById(opener.dataset.openDialog);
+    if (dialog && !dialog.open) dialog.showModal();
+  });
+}
+for (const [id, cssClass] of [['show-chat-time', 'hide-chat-time'], ['show-chat-7tv', 'hide-chat-7tv']]) {
+  const input = document.getElementById(id);
+  if (!input || !chat || input.disabled) continue;
+  const key = 'streops-' + id;
+  try { input.checked = localStorage.getItem(key) !== '0'; } catch {}
+  chat.classList.toggle(cssClass, !input.checked);
+  input.addEventListener('change', () => {
+    chat.classList.toggle(cssClass, !input.checked);
+    try { localStorage.setItem(key, input.checked ? '1' : '0'); } catch {}
   });
 }
