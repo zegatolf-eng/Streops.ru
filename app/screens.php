@@ -422,7 +422,7 @@ function panelView(array $u,array $ch,string $path,string $error=''): void {
         case '/panel/viewer': $main=viewerScreen($u,$ch); break;
         case '/panel/ads': $main=paneTitle('Реклама','Инструменты канала').'<section class="box content"><p>Рекламные операции недоступны.</p></section>'; break;
         case '/panel/invites': $main=paneTitle('Промокоды и приглашения','Предложения STREOPS').'<section class="box content"><p>Активация промокодов и выдача приглашений откроются после утверждения правил.</p><a class="button" href="/legal/invites">Правила приглашений</a></section>'; break;
-        default: http_response_code(404); $main=paneTitle('Страница не найдена','Проверьте адрес страницы.');
+        default: missingPage(true);
     }
     if ($error) $main='<p class="error" role="alert">'.h($error).'</p>'.$main;
     shell($u,$path,$titles[$path]??'Страница не найдена',$main,$aside);

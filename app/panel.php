@@ -177,6 +177,9 @@ function panelPost(array $u,array $ch): never {
     }
     if ($action==='viewer') {
         $target=post('target'); $operation=post('operation'); $reason=post('reason');
+        if ($operation==='vip' && $target!=='' && $target===(string)$ch['twitch_id']) {
+            orbitError(409,'Вы уже владелец канала','Twitch не позволяет назначить VIP владельцу собственного канала.','/panel','Вернуться в чат');
+        }
         if (!$ch['twitch_id'] || !preg_match('/^\d{1,30}$/D',$target) ||
             !row('SELECT id FROM events WHERE channel_id=? AND actor_id=? LIMIT 1',[$cid,$target]) || mb_strlen($reason)>150) throw new UserError('Проверьте зрителя и причину.');
         $query=['broadcaster_id'=>$ch['twitch_id'],'moderator_id'=>$ch['twitch_id']];

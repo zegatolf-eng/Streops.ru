@@ -10,6 +10,7 @@ require ROOT.'/app/emotes.php';
 require ROOT.'/app/rules.php';
 require ROOT.'/app/jobs.php';
 require ROOT.'/app/views.php';
+require ROOT.'/app/orbit_error.php';
 require ROOT.'/app/screens.php';
 
 header('X-Content-Type-Options: nosniff');
@@ -107,8 +108,7 @@ try {
         }
         panelView($u,$ch,$path); exit;
     }
-    http_response_code(404);
-    infoPage('Страница не найдена','<a href="/">Вернуться на главную</a>',$u);
+    missingPage((bool)$u);
 } catch (UserError $e) {
     if ($path==='/panel/viewer' && query('fragment')==='1') jsonOut(['error'=>$e->getMessage()],422);
     http_response_code(422);
