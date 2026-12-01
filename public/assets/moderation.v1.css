@@ -1,0 +1,45 @@
+.dashboard-moderation .panel-main { align-content:start }
+.mod-icon { flex:none; display:block }
+.collapsed #sidebar-toggle .mod-icon { transform:rotate(180deg) }
+.mod-rule { background:#181818; border:1px solid #393939; border-radius:12px; margin-top:8px; padding:12px 22px; scroll-margin:16px }
+.mod-row { display:flex; align-items:center; gap:12px; min-height:62px }
+.mod-row h3 { font:600 19px/1.25 var(--ui); margin:0 0 5px }
+.mod-row p { margin:0; color:var(--muted); font-size:14px }
+.mod-row small { margin-left:auto }
+.mod-rule .button,.mod-choices span { min-height:44px; min-width:126px; font:600 13px var(--ui); border-radius:8px }
+.mod-editor { border-top:1px solid #393939; padding-top:12px; margin-top:12px }
+.mod-options { display:flex; gap:clamp(12px,2vw,36px); flex-wrap:wrap }
+.mod-options fieldset { min-width:0; margin:0; padding:0; border:0; flex:1 1 310px }
+.mod-options fieldset:first-child { flex:1.4 1 480px }
+.mod-options legend { font-weight:600; margin-bottom:8px }
+.mod-choices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:8px }
+.mod-choices label { position:relative; margin:0; cursor:pointer }
+.mod-choices input { position:absolute; opacity:0; width:1px; height:1px }
+.mod-choices span { display:grid; min-width:0; place-items:center; padding:5px; text-align:center; background:#202020; border:1px solid #626262 }
+.mod-choices input:checked + span { background:#f2f1ed; color:#080808 }
+.mod-choices input:focus-visible + span { outline:2px solid white; outline-offset:2px }
+.mod-options .check { display:flex; align-items:center; gap:10px; margin:0; min-height:32px }
+.mod-options .check input { width:22px; height:22px; accent-color:#f2f1ed }
+.mod-editor .actions { justify-content:flex-end; margin-top:12px }
+.mod-feed h2 { font-size:20px }
+.mod-feed h3 { font-size:16px; margin:18px 0 6px }
+.mod-feed .review { margin:8px 0; border:1px solid #393939; padding:10px }
+.mod-feed .review .actions { gap:6px }
+.mod-feed .review form { flex:1 }
+.mod-feed .review button { width:100%; padding-inline:4px }
+@media(max-width:1000px){
+  .mod-row { flex-wrap:wrap }
+  .mod-row > div { flex:1 1 100% }
+}
+@media(max-width:650px){
+  .mod-rule { padding:12px }
+  .mod-row { gap:6px }
+  .mod-row small { margin:0 auto 0 0 }
+  .mod-row .button { min-width:0; padding:6px }
+  .mod-choices { grid-template-columns:1fr 1fr }
+  .sidebar .mod-icon { zoom:.75 }
+}
+.mod-feed .review header { display:flex; align-items:center; justify-content:space-between }
+.mod-feed .review .actions { margin-top:8px }
+.mod-feed .mod-history { padding-top:16px; border-top:1px solid #393939 }
+.mod-feed .event-row { font-size:13px }

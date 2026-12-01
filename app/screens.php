@@ -77,53 +77,84 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
     return eventRows(sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll(),$u)?:emptyText('Событий пока нет.');
 }
 function moderationScreen(array $u,array $ch): array {
-    $main=paneTitle('Модерация','Правила чата и действия при нарушениях').'<section class="rule-panel"><h2>Режимы автомодерации</h2><p>Правила отмечают опубликованные сообщения для проверки.</p>';
+    $main=paneTitle('Модерация','Правила чата и действия при нарушениях').'<section class="rule-panel"><h2>Режимы автомодерации</h2><p>При первом включении выберите действие и проверьте исключения.</p>';
     foreach (RULES as $key=>[$title,$desc]) {
         $rule=pref($ch,'rule.'.$key);
-        $main.='<div class="box rule-row"><div><h3>'.h($title).'</h3><p>'.h($desc).'</p></div><small>'.(empty($rule)?'Нужна настройка':(!empty($rule['enabled'])?'Включено':'Выключено')).'</small><a class="button" href="/panel/rules?rule='.$key.'">Настроить</a><a class="button primary" href="/panel/rules?rule='.$key.'">'.(!empty($rule['enabled'])?'Изменить':'Включить').'</a></div>';
+        $open=query('rule')===$key;
+        $enabled=!empty($rule['enabled']);
+        $url='/panel/moderation?rule='.$key.'#rule-'.$key;
+        $main.='<article class="box mod-rule" id="rule-'.$key.'"><div class="mod-row"><div><h3>'.h($title).'</h3><p>'.h($desc).'</p></div><small>'.($enabled?'Включен':($rule||$open?'Выключен':'Нужна настройка')).'</small>';
+        if (!$open) {
+            $main.='<a class="button" href="'.$url.'">Настроить</a><a class="button primary" href="'.$url.'">'.($enabled?'Изменить':'Включить').'</a>';
+        }
+        $main.='</div>'.($open?ruleEditor($key,$rule):'').'</article>';
     }
-    return [$main.'</section>','<section class="box content"><h2>Модерация чата</h2><div id="mod-live">'.moderationInner($u,$ch).'</div></section>'];
+    return [$main.'</section>','<section class="box content mod-feed"><h2>Модерация чата</h2><small>События трансляции</small><div id="mod-live">'.moderationInner($u,$ch).'</div></section>'];
 }
 function moderationInner(array $u,array $ch): string {
-    $side='<h3>Сообщения на проверке</h3><p class="muted">Twitch AutoMod</p>';
+    $side='<h3>Сообщения на проверке</h3><p class="muted">Подтверждённые сообщения появятся в чате, отклонённые останутся скрыты.</p>';
     $holds=sql("SELECT e.* FROM events e WHERE e.channel_id=? AND e.kind='automod.message.hold' AND e.created>UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND NOT EXISTS (
         SELECT 1 FROM events d WHERE d.channel_id=e.channel_id AND d.provider_id=e.provider_id AND d.kind IN ('automod.message.update','automod.decision')
     ) ORDER BY e.id DESC LIMIT 30",[$ch['id']])->fetchAll();
     if (!$holds) $side.=emptyText('Очередь пуста.');
     foreach ($holds as $e) {
         $event=data($e['data']);
-        $side.='<article class="rail review"><b>'.h($e['actor']??'Зритель').'</b><p>'.h($event['message']['text']??'').'</p><div class="actions">';
+        $name=h($e['actor']??'Зритель');
+        $nick=$e['actor_id']?'<a data-viewer-link href="/panel/viewer?id='.h($e['actor_id']).'">'.$name.'</a>':$name;
+        $side.='<article class="rail review"><header><b>'.$nick.'</b><small>'.h(substr(displayTime($e['created'],$u['timezone']),-5)).'</small></header><p>'.h($event['message']['text']??'').'</p><small>На проверке Twitch AutoMod</small><div class="actions">';
         foreach (['ALLOW'=>'Подтвердить','DENY'=>'Отклонить'] as $choice=>$label) {
             $side.=actionForm('automod',hidden('id',$e['provider_id']).hidden('choice',$choice).btn($label,$choice==='ALLOW'));
         }
         $side.='</div></article>';
     }
     $flagged=eventList($ch,0,'local.rule',0,12);
-    $side.='<h3>Отмечено правилами STREOPS</h3>';
+    if ($flagged) $side.='<h3>Отмечено правилами STREOPS</h3>';
     foreach ($flagged as $record) {
         $v=data($record['data']);
         $side.='<div class="rail review"><a data-viewer-link href="/panel/viewer?id='.h($record['actor_id']).'">'.h($record['actor']??'Зритель').'</a><p>'.h($v['text']??'').'</p><small>'.h(RULES[$v['rule']??''][0]??'').'</small></div>';
     }
-    if (!$flagged) $side.=emptyText('Отметок пока нет.');
     $events=sql("SELECT * FROM events WHERE channel_id=? AND (kind IN ('channel.ban','channel.chat.message_delete','automod.decision') OR (kind LIKE 'local.%' AND kind<>'local.rule')) ORDER BY id DESC LIMIT 20",[$ch['id']])->fetchAll();
-    return $side.'<h3>Действия модерации</h3>'.(eventRows($events,$u)?:emptyText('Действий пока нет.'));
+    $side.='<h3 class="mod-history">Действия модерации</h3>';
+    $zone=new DateTimeZone($u['timezone']);
+    $today=new DateTimeImmutable('today',$zone);
+    $previous='';
+    foreach ($events as $entry) {
+        $date=(new DateTimeImmutable($entry['created'],new DateTimeZone('UTC')))->setTimezone($zone)->format('d.m.Y');
+        if ($date!==$previous) {
+            $label=match($date){$today->format('d.m.Y')=>'Сегодня',$today->modify('-1 day')->format('d.m.Y')=>'Вчера',default=>$date};
+            $side.='<small>'.h($label).'</small>';
+            $previous=$date;
+        }
+        $side.=eventRows([$entry],$u);
+    }
+    return $side.($events?'':emptyText('Действий пока нет.'));
 }
 function ruleScreen(array $ch): string {
     $key=query('rule');
     if (!isset(RULES[$key])) throw new UserError('Правило не найдено.');
-    $object=pref($ch,'rule.'.$key);
-    $body='<section class="box content settings-form"><p>Действие: отметить сообщение в ленте модерации.</p>'.actionForm('rule-save',
-        hidden('rule',$key).'<label class="check"><input type="checkbox" name="enabled" value="1" '.(!empty($object['enabled'])?'checked':'').'> Включить правило</label>'.
-        field('Порог для эмоций или капса','threshold','number','min="2" max="100" value="'.h($object['threshold']??($key==='caps'?70:5)).'"').
-        '<label>Исключения: логины Twitch через запятую<textarea name="exceptions" maxlength="1500">'.h($object['exceptions']??'').'</textarea></label>'.
-        ($key==='words'?'<label>Слова и фразы через запятую<textarea name="terms" maxlength="2500">'.h($object['terms']??'').'</textarea></label>':'').
-        btn('Сохранить',true)).'</section>';
-    return paneTitle(RULES[$key][0],RULES[$key][1]).$body;
+    go('/panel/moderation?rule='.$key.'#rule-'.$key);
+}
+function ruleEditor(string $key,array $rule): string {
+    $choice=$rule['action']??'review';
+    $body=hidden('rule',$key).'<div class="mod-options"><fieldset><legend>При нарушении</legend><div class="mod-choices">';
+    foreach (RULE_ACTIONS as $value=>$label) {
+        $body.='<label><input type="radio" name="response" value="'.$value.'" '.($choice===$value?'checked':'').'><span>'.h($label).'</span></label>';
+    }
+    $body.='</div>'.($key==='links'?'<small>Выберите, какие ссылки разрешены.</small>':'').'</fieldset><fieldset><legend>'.($key==='links'?'Разрешённые ссылки':'Параметры правила').'</legend>';
+    if ($key==='links') foreach (LINK_OPTIONS as $value=>$label) {
+        $body.='<label class="check"><input type="checkbox" name="'.$value.'" value="1" '.(in_array($value,$rule['links']??[],true)?'checked':'').'>'.h($label).'</label>';
+    }
+    if ($key==='words') $body.='<label>Слова и фразы через запятую<textarea name="terms" maxlength="2500">'.h($rule['terms']??'').'</textarea></label>';
+    $threshold=$rule['threshold']??($key==='caps'?70:5);
+    $body.=in_array($key,['caps','emotes'],true)?field($key==='caps'?'Доля заглавных букв, %':'Количество эмоций','threshold','number','min="2" max="100" value="'.(int)$threshold.'"'):hidden('threshold',$threshold);
+    $body.='<details><summary>Исключения по логину</summary><label>Логины Twitch через запятую<textarea name="exceptions" maxlength="1500">'.h($rule['exceptions']??'').'</textarea></label></details></fieldset></div><div class="actions"><a class="button" href="/panel/moderation#rule-'.$key.'">Отмена</a>';
+    if (!empty($rule['enabled'])) $body.='<button class="button" name="enabled" value="0">Выключить</button>';
+    return actionForm('rule-save',$body.'<button class="button primary" name="enabled" value="1">'.(!empty($rule['enabled'])?'Сохранить':'Включить правило').'</button></div>','mod-editor');
 }
 function viewerScreen(array $u,array $ch,bool $modal=false): string {
     $target=query('id');
     if (!preg_match('/^\d{1,30}$/D',$target)) throw new UserError('Зритель не найден.');
-    $identity=row("SELECT actor,data,created FROM events WHERE channel_id=? AND actor_id=? AND kind='channel.chat.message' ORDER BY id DESC LIMIT 1",[$ch['id'],$target]);
+    $identity=row("SELECT actor,data,created FROM events WHERE channel_id=? AND actor_id=? AND kind IN ('channel.chat.message','automod.message.hold') ORDER BY id DESC LIMIT 1",[$ch['id'],$target]);
     if (!$identity) throw new UserError('Нет полученных сообщений этого зрителя.');
     $event=data($identity['data']);
     $badges=array_map(static fn($badge)=>match($badge['set_id']??''){

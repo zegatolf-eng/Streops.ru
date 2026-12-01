@@ -116,7 +116,10 @@ function workProviderJobs(float $deadline): void {
         if (!$channel) continue;
         try {
             $payload=data($job['data']);
-            if ($job['kind']==='song') {
+            if ($job['kind']==='rule') {
+                applyRuleJob($channel,$job,$payload);
+                sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
+            } elseif ($job['kind']==='song') {
                 if ($track=validateSong($channel,$job,$payload)) finishSong($channel,$job,$track);
                 else sql("UPDATE provider_jobs SET status='ignored' WHERE id=?",[$job['id']]);
             } else {
@@ -126,7 +129,7 @@ function workProviderJobs(float $deadline): void {
             }
         } catch (UserError $e) {
             atomic(function() use($job,$channel,$e) {
-                notice((int)$channel['owner_id'],$job['kind']==='song'?'Заказ требует внимания':'Анонс не отправлен',$e->getMessage());
+                notice((int)$channel['owner_id'],$job['kind']==='song'?'Заказ требует внимания':($job['kind']==='rule'?'Действие модерации не выполнено':'Анонс не отправлен'),$e->getMessage());
                 sql("UPDATE provider_jobs SET status='failed' WHERE id=?",[$job['id']]);
             });
         } catch (Throwable $e) {

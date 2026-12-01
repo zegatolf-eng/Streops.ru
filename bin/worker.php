@@ -7,6 +7,7 @@ require ROOT.'/app/panel.php';
 require ROOT.'/app/emotes.php';
 require ROOT.'/app/access.php';
 require ROOT.'/app/jobs.php';
+require ROOT.'/app/rules.php';
 if (PHP_SAPI!=='cli') exit(1);
 $lock=fopen(ROOT.'/var/worker.lock','c');
 if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit;

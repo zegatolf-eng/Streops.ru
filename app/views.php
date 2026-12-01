@@ -29,8 +29,8 @@ function figmaGraphic(string $name,string $class=''): string {
 function brand(bool $public=false): string {
     return '<a class="brand" href="/"><span class="brand-icon" aria-hidden="true">'.figmaGraphic($public?'brand.svg':'mark.svg').'</span><strong>streops.ru</strong></a>';
 }
-function htmlPage(string $title,string $body,string $class=''): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v5.css"><script src="/assets/site.v4.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
+function htmlPage(string $title,string $body,string $class='',bool $moderation=false): void {
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v5.css">'.($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<script src="/assets/site.v4.js" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#widgets">Виджеты</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';
@@ -131,21 +131,24 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
         'Обзор канала'=>['/panel'=>['home','Главная'],'/panel/moderation'=>['shield','Модерация'],'/panel/analytics'=>['chart','Аналитика']],
         'Инструменты'=>['/panel/music'=>['music','Музыка'],'/panel/widgets'=>['widgets','Виджеты'],'/panel/ads'=>['ad','Реклама']],
     ];
-    $nav='<aside class="box sidebar"><header>'.brand().'<button id="sidebar-toggle" class="icon-button" type="button" aria-label="Свернуть меню" aria-expanded="true">'.icon('collapse').'</button></header><nav aria-label="Кабинет">';
+    $mod=in_array($path,['/panel/moderation','/panel/rules'],true);
+    $navIcon=static fn(string $name)=>$mod?figmaGraphic('mod/'.$name.'.svg','mod-icon'):icon($name);
+    $logo=$mod?str_replace('figma/mark.svg','figma/mod/mark.svg',brand()):brand();
+    $nav='<aside class="box sidebar"><header>'.$logo.'<button id="sidebar-toggle" class="icon-button" type="button" aria-label="Свернуть меню" aria-expanded="true">'.$navIcon('collapse').'</button></header><nav aria-label="Кабинет">';
     foreach ($groups as $label=>$pages) {
         $nav.='<small class="group-title">'.h($label).'</small>';
         foreach ($pages as $route=>[$ic,$text]) {
             $permission=match($route) { '/panel','/panel/team'=>null, '/panel/moderation'=>'moderation', '/panel/analytics'=>'analytics',default=>'owner' };
             if ($permission && isset($ch) && !allowed($ch,$permission)) continue;
-            $nav.='<a class="nav-link'.($route===$path?' active':'').'" '.($route===$path?'aria-current="page"':'').' title="'.h($text).'" href="'.$route.'">'.icon($ic).'<span>'.h($text).'</span></a>';
+            $nav.='<a class="nav-link'.($route===$path?' active':'').'" '.($route===$path?'aria-current="page"':'').' title="'.h($text).'" href="'.$route.'">'.$navIcon($ic).'<span>'.h($text).'</span></a>';
         }
     }
-    $nav.='</nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.icon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>Мой канал</small></a><a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.icon('settings').'</a></div></div></aside>';
+    $nav.='</nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.$navIcon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>Мой канал</small></a><a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.$navIcon('settings').'</a></div></div></aside>';
     $nav.=notificationPreview($u,$ch??[]);
     if (isset($ch) && allowed($ch,'moderation')) {
         $nav.='<dialog class="box viewer-dialog" id="viewer-dialog" aria-label="Карточка зрителя"><div id="viewer-slot"></div></dialog>';
     }
     $footer=$path==='/panel/settings'?'<footer class="box panel-footer"><a href="/docs">Документация</a><a href="/legal/payment">Условия оплаты</a><a href="/legal/privacy">Конфиденциальность</a><a href="/legal/terms">Пользовательское соглашение</a></footer>':'';
-    $pageClass=match($path){'/panel'=>'dashboard-home','/panel/settings'=>'dashboard-settings','/panel/widgets'=>'dashboard-widgets',default=>''};
-    htmlPage($title,'<div class="dashboard '.h($pageClass).($aside?' has-aside':'').'">'.$nav.'<main class="panel-main">'.noticeFlash().$main.$footer.'</main>'.($aside?'<aside class="panel-aside">'.$aside.'</aside>':'').'</div>','panel');
+    $pageClass=match($path){'/panel'=>'dashboard-home','/panel/settings'=>'dashboard-settings','/panel/moderation','/panel/rules'=>'dashboard-moderation','/panel/widgets'=>'dashboard-widgets',default=>''};
+    htmlPage($title,'<div class="dashboard '.h($pageClass).($aside?' has-aside':'').'">'.$nav.'<main class="panel-main">'.noticeFlash().$main.$footer.'</main>'.($aside?'<aside class="panel-aside">'.$aside.'</aside>':'').'</div>','panel',$mod);
 }

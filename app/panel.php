@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
-    'words'=>['Оскорбления','Слова и фразы из списка канала.'],
-    'repeat'=>['Спам и повтор сообщений','Одинаковые сообщения одного зрителя.'],
+    'words'=>['Оскорбления','Оскорбления и токсичные сообщения.'],
+    'repeat'=>['Спам и повтор сообщений','Одинаковые сообщения, отправленные подряд.'],
     'emotes'=>['Флуд эмоциями','Сообщения с большим количеством эмоций.'],
     'caps'=>['Флуд заглавными буквами','Сообщения, набранные преимущественно капсом.'],
 ];
+const RULE_ACTIONS=['review'=>'На проверку','warning'=>'Предупреждение','timeout'=>'Мут · 10 минут','ban'=>'Бан'];
+const LINK_OPTIONS=['own_clips'=>'Клипы моего канала','other_clips'=>'Клипы других каналов Twitch','channel'=>'Ссылки на мой канал','mods'=>'Ссылки от модераторов и владельца'];
 const WIDGETS=['chat'=>'Чат трансляции','stream'=>'Статус трансляции','track'=>'Текущий трек'];
 function pref(array $ch,string $key): array {
     return data(row('SELECT value FROM preferences WHERE channel_id=? AND name=?',[$ch['id'],$key])['value']??null);
@@ -206,8 +208,12 @@ function panelPost(array $u,array $ch): never {
         if (mb_strlen(post('exceptions'))>1500 || mb_strlen(post('terms'))>2500) throw new UserError('Список слишком длинный.');
         $threshold=filter_var(post('threshold'),FILTER_VALIDATE_INT,['options'=>['min_range'=>2,'max_range'=>100]]);
         if ($threshold===false) throw new UserError('Порог должен составлять от 2 до 100.');
+        $choice=post('response')?:'review';
+        if (!isset(RULE_ACTIONS[$choice])) throw new UserError('Выберите действие.');
+        if ($rule==='words' && post('enabled')==='1' && trim(post('terms')," ,")==='') throw new UserError('Введите слова для проверки.');
+        $links=array_values(array_filter(array_keys(LINK_OPTIONS),static fn($key)=>post($key)==='1'));
         setPref($ch,'rule.'.$rule,['enabled'=>post('enabled')==='1','threshold'=>$threshold,
-            'exceptions'=>post('exceptions'),'terms'=>post('terms'),'action'=>'review']);
+            'exceptions'=>post('exceptions'),'terms'=>post('terms'),'action'=>$choice,'links'=>$links]);
         go('/panel/moderation');
     }
     throw new UserError('Действие недоступно.');
