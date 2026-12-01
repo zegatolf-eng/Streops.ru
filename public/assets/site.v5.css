@@ -95,3 +95,45 @@
 .platform-name{display:flex;align-items:center;gap:9px}.platform-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:#181818}
 .platform-initial{font-size:12px;font-weight:700;color:var(--muted)}.platform-soon{padding:3px 7px;border-radius:5px;background:#202020}
 @media(max-width:430px){.viewer-card{padding:14px}.viewer-summary{gap:7px}.viewer-card h2{font-size:20px}}
+
+/* Keep the miniature dashboard at the same proportions as its desktop canvas. */
+.preview { container-type: inline-size; min-width: 0 }
+@supports (zoom: calc(100cqw / 688px)) {
+.preview .demo {
+  width: 688px;
+  height: 387px;
+  min-height: 0;
+  font-size: 7px;
+  zoom: calc(100cqw / 688px);
+}
+}
+.demo .chat-line { font-size: inherit; line-height: 1.25 }
+.demo-music .cover img { max-width: 100%; height: auto }
+.widget-preview .demo-chat .chat-line { font-size: inherit }
+
+@media (min-width: 651px) {
+  .sidebar { overflow-y: auto }
+}
+@media (min-width: 651px) and (max-width: 1450px) {
+  .sidebar header, .sidebar .brand { gap: 4px }
+  .sidebar .brand { font-size: 16px }
+}
+@media (min-width: 651px) and (max-width: 900px) {
+  .sidebar .brand { font-size: 14px }
+}
+@media (max-width: 650px) {
+  .sidebar .nav-link, .sidebar .notice-link, .sidebar .icon-button { min-height: 44px }
+  .dashboard-settings .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .dashboard-settings .event-row { flex-wrap: wrap; align-items: center }
+  .dashboard-settings .event-row > div:first-child { flex: 1 1 155px }
+  .dashboard-settings .event-row .button { overflow-wrap: normal }
+  .dashboard-widgets .section-head { align-items: flex-start; flex-wrap: wrap }
+  .viewer-actions .button, .chat-send .button, .activity-filters button { min-height: 44px }
+  .hero .actions { gap: 8px }
+}
+@media (max-width: 650px) {
+  .slim { margin-block: 36px }
+  .slim .content { padding: 16px }
+  .slim h1 { font-size: clamp(26px, 7vw, 38px); overflow-wrap: anywhere }
+}
+.widget-preview .metrics small { white-space: normal }
