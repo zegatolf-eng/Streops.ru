@@ -67,7 +67,7 @@ function deliverAnnouncement(array $ch,string $provider,array $payload): bool {
     return true;
 }
 function songOptions(array $ch): array {
-    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1,'duplicates'=>true,'review'=>true];
+    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1,'duplicates'=>true,'review'=>true,'autocheck'=>false];
 }
 function validateSong(array $ch,array $job,array $payload): ?array {
     if ($ch['twitch_id']===null || plan($ch)==='start') return null;
@@ -80,12 +80,22 @@ function validateSong(array $ch,array $job,array $payload): ?array {
     }
     if (!$id && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
     if (!$id) return [$url,null,'Трек Яндекс Музыки'];
+    return (pref($ch,'song')['autocheck']??true)?checkedYoutubeTrack($url,$id,$opts):[$url,$id,'YouTube · '.$id];
+}
+function checkedYoutubeTrack(string $url,string $id,array $opts): array {
     $key=providerCredential('youtube');
-    if ($key==='') throw new UserError('Для проверки заказов YouTube требуется YOUTUBE_API_KEY.');
+    if ($key==='') {
+        try {
+            [$status,$meta]=twitchHttp('https://www.youtube.com/oembed?'.http_build_query(['url'=>$url,'format'=>'json']),'GET');
+        }
+        catch (UserError) { throw new UserError('Не удалось связаться с YouTube для автопроверки. Повторите позже.'); }
+        if ($status!==200 || empty($meta['title'])) throw new UserError('YouTube не подтвердил доступность трека. Проверьте ссылку или повторите позже.');
+        return [$url,$id,mb_substr($meta['title'],0,160)];
+    }
     [$status,$body]=twitchHttp('https://www.googleapis.com/youtube/v3/videos?'.http_build_query([
         'part'=>'snippet,contentDetails,statistics,status','id'=>$id,'key'=>$key,
     ]),'GET');
-    if ($status===429 || $status>=500) throw new RuntimeException('YouTube retry');
+    if ($status===429 || $status>=500) throw new UserError('YouTube временно недоступен. Повторите позже.');
     $item=$body['items'][0]??[];
     if ($status!==200 || empty($item['status']['embeddable']) || !isset($item['contentDetails']['duration'],$item['statistics']['viewCount'])) throw new UserError('YouTube не подтвердил доступность видео для встраивания.');
     $length=new DateInterval($item['contentDetails']['duration']);

@@ -55,6 +55,24 @@ function modifyTrack(array $ch,string $action,int $id): void {
         } else throw new UserError('Действие недоступно для этого заказа.');
     });
 }
+function advanceMusic(array $ch,array $track,array $favorites): void {
+    $cid=$ch['id'];
+    sql("UPDATE tracks SET status='played' WHERE id=?",[$track['id']]);
+    $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
+    if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
+    elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
+        $url=$favorites[array_rand($favorites)];
+        sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
+    }
+}
+function musicOutput(array $ch): array {
+    $widget=row("SELECT hash FROM widgets WHERE channel_id=? AND kind='track'",[$ch['id']]);
+    $seen=pref($ch,'music-widget-seen');
+    $connected=$widget && ($seen['hash']??'')===$widget['hash'] && ($seen['time']??0)>time()-25;
+    $choice=pref($ch,'music-output');
+    $active=$connected && ($choice['hash']??'')===$widget['hash'] && ($choice['client']??'')===($seen['client']??'');
+    return ['connected'=>(bool)$connected,'mode'=>$active?'obs':'browser','hash'=>$widget['hash']??'','client'=>$seen['client']??''];
+}
 function panelPost(array $u,array $ch): never {
     $uid=(int)$u['id']; $cid=$ch['id']; $action=post('action');
     $ip=$_SERVER['REMOTE_ADDR']??'unknown';
@@ -94,7 +112,7 @@ function panelPost(array $u,array $ch): never {
     }
     if ($action==='song-options') {
         if (plan($ch)==='start') throw new UserError('Настройки заказов доступны на тарифах Плюс и Про.');
-        $options=['chat'=>post('chat')==='1','reward'=>post('reward'),'duplicates'=>post('duplicates')==='1','review'=>post('review')==='1'];
+        $options=['chat'=>post('chat')==='1','reward'=>post('reward'),'autocheck'=>post('autocheck')==='1','duplicates'=>post('duplicates')==='1','review'=>post('review')==='1'];
         if ($options['reward']!=='' && !preg_match('/^[a-f0-9-]{36}$/Di',$options['reward'])) throw new UserError('Укажите ID награды из списка.');
         if ($options['reward']!=='') {
             $reward=actHelix($ch,'channel_points/custom_rewards','GET',['broadcaster_id'=>$ch['twitch_id'],'id'=>$options['reward']]);
@@ -137,6 +155,18 @@ function panelPost(array $u,array $ch): never {
         sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,post('kind')]);
         go('/panel/widgets');
     }
+    if ($action==='music-audio') {
+        $level=filter_var(post('volume'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
+        if ($level===false || musicOutput($ch)['mode']!=='obs') jsonOut(['ok'=>false],409);
+        setPref($ch,'music-audio',['volume'=>$level,'quiet'=>post('quiet')==='1']);
+        jsonOut(['ok'=>true]);
+    }
+    if ($action==='music-output') {
+        $state=musicOutput($ch);
+        if (post('mode')==='obs' && !$state['connected']) throw new UserError('Откройте виджет «Текущий трек» этого канала в OBS.');
+        setPref($ch,'music-output',post('mode')==='obs'?['hash'=>$state['hash'],'client'=>$state['client']]:[]);
+        go('/panel/music');
+    }
     if ($action==='song-auto') {
         setPref($ch,'song-auto',['enabled'=>post('enabled')==='1']);
         go('/panel/music');
@@ -153,20 +183,22 @@ function panelPost(array $u,array $ch): never {
                 setPref($ch,'song-favorites',array_values($favorites));
                 return;
             }
-            sql("UPDATE tracks SET status='played' WHERE id=?",[$track['id']]);
-            $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
-            if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
-            elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
-                $url=$favorites[array_rand($favorites)];
-                sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
-            }
+            if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,$favorites);
         });
         go('/panel/music');
     }
     if ($action==='track-add') {
         $title=post('title');
-        if (mb_strlen($title)<1 || mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
+        if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
         [$url,$video]=trackUrl(post('url'));
+        $opts=songOptions($ch);
+        if (!$video && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
+        if ($video && $opts['autocheck']) {
+            try { [,,$detected]=checkedYoutubeTrack($url,$video,$opts); }
+            catch (RuntimeException $e) { throw new UserError($e->getMessage()); }
+            if ($title==='') $title=$detected;
+        }
+        if ($title==='') $title=$video?'YouTube · '.$video:'Яндекс Музыка';
         atomic(function() use($cid,$title,$url,$video) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
@@ -293,19 +325,44 @@ function widgetResponse(string $hash): never {
     $record=row('SELECT w.kind,c.*,u.timezone FROM widgets w JOIN channels c ON c.id=w.channel_id JOIN users u ON u.id=c.owner_id WHERE w.hash=?',[$hash]);
     if (!$record) { http_response_code(404); echo 'Виджет недоступен'; exit; }
     $html='';
+    $client=query('client');
+    $obsClient=preg_match('/^[a-f0-9]{32}$/D',$client)===1;
+    if ($_SERVER['REQUEST_METHOD']==='POST') {
+        if ($record['kind']!=='track' || !$obsClient) jsonOut(['ok'=>false],403);
+        atomic(function() use($record,$client,$hash) {
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);
+            $state=musicOutput($record);
+            if ($state['mode']!=='obs' || $state['client']!==$client || $state['hash']!==$hash) return;
+            $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$record['id'],(int)post('ended')]);
+            if ($track) advanceMusic($record,$track,pref($record,'song-favorites'));
+        });
+        jsonOut(['ok'=>true]);
+    }
     if ($record['kind']==='chat') {
         $emotes=emoteMap($record);
         foreach (array_reverse(visibleChat($record)) as $entry) $html.=chatLine($entry,$record,true,$emotes);
     }
     if ($record['kind']==='track') {
-        $playing=row("SELECT title FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
+        if ($obsClient && query('data')==='1') {
+            atomic(function() use($record,$hash,$client) {
+                row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);
+                $seen=pref($record,'music-widget-seen');
+                if (($seen['hash']??'')===$hash && ($seen['client']??'')!==$client && ($seen['time']??0)>time()-25) return;
+                setPref($record,'music-widget-seen',['hash'=>$hash,'client'=>$client,'time'=>time()]);
+            });
+        }
+        $playing=row("SELECT id,title,video_id FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
         $html='<h2>'.h($playing['title']??'Очередь пуста').'</h2>';
+        $output=musicOutput($record);
+        if ($playing && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
+            $html.='<iframe data-song="'.h($playing['id']).'" title="Музыка YouTube" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'.h($playing['video_id']).'?autoplay=1&amp;enablejsapi=1&amp;origin='.rawurlencode(appUrl()).'"></iframe>';
+        }
     }
     if ($record['kind']==='stream') {
         $stream=data($record['stream_json']);
         $html='<h2>'.h($stream['title']??($record['stream_checked']?'Вне эфира':'Нет данных')).'</h2>';
         if ($stream) $html.='<p>'.h($stream['viewer_count']).' зрителей</p>';
     }
-    if (query('data')==='1') jsonOut(['html'=>$html]);
-    htmlPage(WIDGETS[$record['kind']],'<main id="obs">'.$html.'</main>','widget'); exit;
+    if (query('data')==='1') jsonOut(['html'=>$html,'audio'=>$record['kind']==='track'?pref($record,'music-audio')+['volume'=>75,'quiet'=>false]:null]);
+    htmlPage(WIDGETS[$record['kind']],'<main id="obs">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
 }

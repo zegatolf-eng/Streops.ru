@@ -137,3 +137,4 @@
   .slim h1 { font-size: clamp(26px, 7vw, 38px); overflow-wrap: anywhere }
 }
 .widget-preview .metrics small { white-space: normal }
+#obs iframe[data-song] { width:100%; min-height:200px; aspect-ratio:16/9; border:0 }

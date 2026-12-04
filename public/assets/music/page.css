@@ -32,3 +32,6 @@
 .song-queue .actions { justify-content:flex-end }
 @media(max-width:1250px){.song-player{grid-template-columns:86px minmax(0,1fr);gap:10px}.song-output{margin:0}.song-queue article{grid-template-columns:auto 1fr auto}.song-queue .actions{grid-column:2/-1}}
 @media(max-width:650px){.song-player,.song-queue,.song-side,.song-dialog{padding:14px}.song-player{grid-template-columns:minmax(0,1fr)}.song-cover{width:76px}.song-limits{grid-template-columns:1fr 1fr}.song-transport{flex-wrap:wrap}.song-queue .actions{grid-column:1/-1}.song-deck h2{overflow-wrap:anywhere}}
+.song-output form { margin:0; border:0; padding:0 }
+.song-output .button[aria-pressed=true] { background:#f2f1ed; color:#111 }
+.song-route-note { grid-column:1/-1 }

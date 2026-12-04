@@ -51,6 +51,25 @@ if (chat) chat.scrollTop = chat.scrollHeight;
 const sidebarNotifications = document.querySelector('#unread');
 const moderation = document.querySelector('#mod-live');
 const obs = document.querySelector('#obs');
+const obsClient = obs && window.obsstudio ? Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('') : '';
+let obsSeen=Date.now();
+if (obsClient) {
+  setInterval(()=>{
+    if (Date.now()-obsSeen>22000) {
+      obs.querySelector('iframe[data-song]')?.remove();
+      delete obs.dataset.snapshot;
+    }
+  },1000);
+  window.addEventListener('streops-widget-ended',async event=>{
+    const frame=obs.querySelector('iframe[data-song]');
+    if(!frame || frame.dataset.song!==event.detail || frame.dataset.ended) return;
+    frame.dataset.ended='1';
+    try {
+      const result=await fetch(location.pathname+'?client='+obsClient,{method:'POST',body:new URLSearchParams({ended:event.detail})});
+      if(!result.ok) throw Error();
+    } catch {delete frame.dataset.ended;}
+  });
+}
 const music = document.querySelector('#music-player');
 const notices = document.querySelector('#notice-content');
 let cursor = chat ? Number(chat.querySelector('[data-id]:last-child')?.dataset.id || 0) : 0;
@@ -92,7 +111,7 @@ async function poll() {
   if (!document.hidden || obs) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?data=1&client='+obsClient : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
@@ -103,7 +122,7 @@ async function poll() {
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.json();
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
-      if (obs) replaceIfChanged(obs, data.html);
+      if (obs) { obsSeen=Date.now(); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
       if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
       if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement)) {
         picker.innerHTML = data.picker;
@@ -138,6 +157,10 @@ async function poll() {
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
             if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
+            else for (const selector of ['.song-output','.song-route-note']) {
+              const old=current.querySelector(selector), fresh=next.querySelector(selector);
+              if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
+            }
           } else if (current && next && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
       }

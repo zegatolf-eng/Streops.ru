@@ -16,7 +16,7 @@ require ROOT.'/app/screens.php';
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 header('X-Frame-Options: SAMEORIGIN');
-header("Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; img-src 'self' https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://www.youtube-nocookie.com; form-action 'self' https://id.twitch.tv");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; img-src 'self' https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://www.youtube-nocookie.com; form-action 'self' https://id.twitch.tv");
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 if (str_starts_with(appUrl(),'https://')) header('Strict-Transport-Security: max-age=31536000');
@@ -27,7 +27,7 @@ $auth=['/login','/register','/forgot','/resend','/verify','/reset','/email-confi
 try {
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
-    if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && $method==='GET') widgetResponse(hash('sha256',$matches[1]));
+    if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && in_array($method,['GET','POST'],true)) widgetResponse(hash('sha256',$matches[1]));
     startSession();
     $u=user();
     if ($path==='/') { landing($u); exit; }
