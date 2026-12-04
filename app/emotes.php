@@ -6,7 +6,7 @@ const SEVEN_GLOBAL_CACHE = ROOT.'/var/7tv-global.json';
 function emoteCatalog(array $ch): array {
     $saved=pref($ch,'emotes');
     $global=is_file(SEVEN_GLOBAL_CACHE)?data((string)@file_get_contents(SEVEN_GLOBAL_CACHE)):[];
-    return ['channel'=>$saved['items']??[],'global'=>$global['items']??[]];
+    return ['channel'=>$saved['items']??[],'global'=>$global['items']??data((string)file_get_contents(ROOT.'/public/assets/seven/global.json'))];
 }
 function emoteMap(array $ch): array {
     $catalog=emoteCatalog($ch);
@@ -50,7 +50,9 @@ function refreshEmotes(array $ch): void {
 }
 function sevenImage(array|string $emote,string $name): string {
     $id=is_array($emote)?$emote['id']:$emote;
-    return '<img class="emote seven-emote" loading="lazy" src="https://cdn.7tv.app/emote/'.h($id).'/1x.webp" alt="'.h($name).'" title="'.h($name).'">';
+    $local='/assets/seven/'.$id.'.webp';
+    $src=preg_match('/^[a-zA-Z0-9]{20,35}$/D',$id) && is_file(ROOT.'/public'.$local)?$local:'https://cdn.7tv.app/emote/'.$id.'/1x.webp';
+    return '<img class="emote seven-emote" loading="lazy" '.($src===$local?'':'data-image-fallback="'.h(imageFallback('seven',$id)).'" ').'src="'.h($src).'" alt="'.h($name).'" title="'.h($name).'">';
 }
 function renderPlainEmotes(string $text,array $emotes): string {
     if ($emotes===[]) return h($text);
@@ -93,4 +95,32 @@ function emotePicker(array $catalog): string {
         $html.='<button type="button" data-emote="'.h($name).'" data-set="'.$set.'" title="'.h($name).'" aria-label="'.h($name).'"'.($index++>=32?' hidden':'').'>'.sevenImage($emote,(string)$name).'<span>'.h($name).'</span></button>';
     }
     return $html.'</div><p class="emote-empty" hidden>Эмоции не найдены.</p><button type="button" class="emote-more"'.(count($items)<=32?' hidden':'').'>Показать ещё</button></details>';
+}
+
+function imageFallback(string $provider,string $id): string {
+    $path=$provider.'/'.$id;
+    return '/emote-image/'.$path.'/'.substr(hash_hmac('sha256',$path,keyBytes()),0,24);
+}
+function serveEmoteImage(string $provider,string $id,string $signature): never {
+    if (!hash_equals(imageFallback($provider,$id),'/emote-image/'.$provider.'/'.$id.'/'.$signature)) {
+        http_response_code(404); exit;
+    }
+    limit('emote-image:'.($_SERVER['REMOTE_ADDR']??''),300,60);
+    $url=$provider==='seven'?'https://cdn.7tv.app/emote/'.$id.'/1x.webp':'https://static-cdn.jtvnw.net/emoticons/v2/'.$id.'/default/dark/1.0';
+    $bytes='';
+    $req=curl_init($url);
+    curl_setopt_array($req,[CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>6,
+        CURLOPT_WRITEFUNCTION=>static function($req,$chunk) use(&$bytes) {
+            if (strlen($bytes)+strlen($chunk)>2097152) return 0;
+            $bytes.=$chunk;
+            return strlen($chunk);
+        }]);
+    $ok=curl_exec($req);
+    $type=curl_getinfo($req,CURLINFO_CONTENT_TYPE);
+    if (!$ok || curl_getinfo($req,CURLINFO_RESPONSE_CODE)!==200 || !in_array($type,['image/webp','image/png','image/gif'],true)) {
+        http_response_code(502); exit;
+    }
+    header('Content-Type: '.$type);
+    header('Cache-Control: public, max-age=86400');
+    echo $bytes; exit;
 }

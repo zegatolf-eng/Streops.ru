@@ -107,10 +107,46 @@ function eventCondition(string $kind,string $id): array {
         default=>['broadcaster_user_id'=>$id],
     };
 }
-function subscribe(array $channel,float $deadline): void {
+function remoteSubscription(array $ch,string $kind,float $deadline): ?array {
+    $query=['user_id'=>$ch['twitch_id']];
+    do {
+        [$status,$body]=helix('eventsub/subscriptions',appToken(),'GET',$query);
+        if ($status!==200 || !isset($body['data'])) throw new RuntimeException('EventSub lookup failed');
+        foreach ($body['data'] as $sub) {
+            if ($sub['type']===$kind && $sub['condition']==eventCondition($kind,$ch['twitch_id']) &&
+                ($sub['transport']['callback']??'')===appUrl().'/webhooks/twitch' &&
+                in_array($sub['status'],['enabled','webhook_callback_verification_pending'],true)) return $sub;
+        }
+        $query['after']=$body['pagination']['cursor']??'';
+        if ($query['after'] && microtime(true)>$deadline-7) throw new RuntimeException('EventSub lookup incomplete');
+    } while ($query['after']);
+    return null;
+}
+function repairChatSubscription(array $ch): void {
+    if (!$ch['twitch_id'] || !twitchReady()) return;
+    $kind='channel.chat.message';
+    $local=row("SELECT * FROM subscriptions WHERE channel_id=? AND kind=? ORDER BY (status='enabled') DESC,updated_at DESC LIMIT 1",[$ch['id'],$kind]);
+    if ($local && $local['status']==='enabled' && strtotime($local['updated_at'])>time()-900) return;
+    $key='chat-repair-'.$ch['id'];
+    $claimed=atomic(function() use($key) {
+        sql('INSERT IGNORE INTO rate_limits VALUES (?,0,UTC_TIMESTAMP())',[$key]);
+        return sql('UPDATE rate_limits SET expires_at=? WHERE bucket=? AND expires_at<=UTC_TIMESTAMP()',[future(90),$key])->rowCount();
+    });
+    if (!$claimed) return;
+    if ($local && $local['status']==='enabled') {
+        $sub=remoteSubscription($ch,$kind,microtime(true)+15);
+        if (!$sub || $sub['id']!==$local['subscription_id']) saveSubscription($local['subscription_id'],$ch['id'],$kind,'missing');
+        if ($sub && $sub['status']==='enabled') {
+            saveSubscription($sub['id'],$ch['id'],$kind,'enabled');
+            return;
+        }
+    }
+    subscribe($ch,microtime(true)+30,[$kind=>'1']);
+}
+function subscribe(array $channel,float $deadline,array $events=TW_EVENTS): void {
     if (!$channel['twitch_id'] || !twitchReady()) return;
     $counts=sql("SELECT kind,status FROM subscriptions WHERE channel_id=? AND (status='enabled' OR (status='webhook_callback_verification_pending' AND updated_at>?))",[$channel['id'],future(-900)])->fetchAll(PDO::FETCH_KEY_PAIR);
-    foreach (TW_EVENTS as $kind=>$version) {
+    foreach ($events as $kind=>$version) {
         if (microtime(true)>$deadline-15) break;
         if (isset($counts[$kind])) continue;
         [$status,$body]=helix('eventsub/subscriptions',appToken(),'POST',[],[
@@ -118,16 +154,12 @@ function subscribe(array $channel,float $deadline): void {
             'transport'=>['method'=>'webhook','callback'=>appUrl().'/webhooks/twitch','secret'=>cfg('TWITCH_EVENTSUB_SECRET')],
         ]);
         if ($status===409) {
-            [$readStatus,$list]=helix('eventsub/subscriptions',appToken(),'GET',['user_id'=>$channel['twitch_id'],'type'=>$kind]);
-            if ($readStatus===200) {
-                foreach ($list['data']??[] as $sub) {
-                    if (($sub['transport']['callback']??'')===appUrl().'/webhooks/twitch' && in_array($sub['status'],['enabled','webhook_callback_verification_pending'],true)) {
-                        if ($sub['status']==='webhook_callback_verification_pending' && strtotime($sub['created_at'])<time()-900) {
-                            helix('eventsub/subscriptions',appToken(),'DELETE',['id'=>$sub['id']]);
-                        } else {
-                            saveSubscription($sub['id'],$channel['id'],$kind,$sub['status']);
-                        }
-                    }
+            $sub=remoteSubscription($channel,$kind,$deadline);
+            if ($sub) {
+                if ($sub['status']==='webhook_callback_verification_pending' && strtotime($sub['created_at'])<time()-900) {
+                    helix('eventsub/subscriptions',appToken(),'DELETE',['id'=>$sub['id']]);
+                } else {
+                    saveSubscription($sub['id'],$channel['id'],$kind,$sub['status']);
                 }
             }
         }

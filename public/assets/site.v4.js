@@ -1,5 +1,16 @@
 'use strict';
 
+function retryImage(img) {
+  if (!img.matches?.('img[data-image-fallback]')) return;
+  const fallback = img.dataset.imageFallback;
+  delete img.dataset.imageFallback;
+  img.src = fallback;
+}
+document.addEventListener('error', event => retryImage(event.target), true);
+for (const img of document.querySelectorAll('img[data-image-fallback]')) {
+  if (img.complete && !img.naturalWidth) retryImage(img);
+}
+
 const dashboard = document.querySelector('.dashboard');
 const toggle = document.querySelector('#sidebar-toggle');
 if (dashboard && toggle) {
@@ -82,7 +93,7 @@ async function poll() {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
       const url = obs ? location.pathname + '?data=1' : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
-      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
         if (obs) obs.textContent = 'Виджет недоступен';
@@ -141,6 +152,7 @@ async function poll() {
       if (moderation && !moderation.contains(document.activeElement)) replaceIfChanged(moderation, data.moderation);
       delay = stream === 'stream' || stream === 'mod' || stream === 'music' || obs ? 3500 : 7000;
     } catch {
+      if (chatDelivery) chatDelivery.textContent = 'Связь с сайтом прервана. Повторяем подключение…';
       delay = Math.min(delay * 2, 30000);
     }
   }

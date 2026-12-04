@@ -25,6 +25,7 @@ $path=rtrim(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)?:'/','/')?:'/';
 $method=$_SERVER['REQUEST_METHOD']??'GET';
 $auth=['/login','/register','/forgot','/resend','/verify','/reset','/email-confirm','/two-factor'];
 try {
+    if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
     if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && $method==='GET') widgetResponse(hash('sha256',$matches[1]));
     startSession();
@@ -84,6 +85,9 @@ try {
             $mode=query('mode');
             $result=['unread'=>(int)row('SELECT COUNT(*) c FROM notices WHERE user_id=? AND seen IS NULL',[$u['id']])['c']];
             if ($mode==='stream') {
+                session_write_close();
+                try { repairChatSubscription($ch); }
+                catch (Throwable $e) { error_log('STREOPS: chat subscription check failed'); }
                 $after=max(0,(int)query('after')); $entries=visibleChat($ch,$after);
                 if (!$after) $entries=array_reverse($entries);
                 $catalog=emoteCatalog($ch);

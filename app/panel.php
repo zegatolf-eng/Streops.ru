@@ -249,7 +249,7 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
     foreach ($message['fragments']??[] as $f) {
         $emote=$f['emote']['id']??'';
         if ($f['type']==='emote' && preg_match('/^[\w-]{1,100}$/D',$emote)) {
-            $contents.='<img class="emote" src="https://static-cdn.jtvnw.net/emoticons/v2/'.h($emote).'/default/dark/1.0" alt="'.h($f['text']).'">';
+            $contents.='<img class="emote" data-image-fallback="'.h(imageFallback('twitch',$emote)).'" src="https://static-cdn.jtvnw.net/emoticons/v2/'.h($emote).'/default/dark/1.0" alt="'.h($f['text']).'">';
         } else $contents.=renderPlainEmotes($f['text'],$emotes);
     }
     if ($contents==='') $contents=renderPlainEmotes($message['text']??'',$emotes);
