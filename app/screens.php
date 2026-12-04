@@ -357,7 +357,7 @@ function settingsScreen(array $u,array $ch): string {
         }
     }
     if ($tab==='finance') {
-        $main.='<p>Приём оплаты и выплаты закрыты до подключения утверждённого провайдера и публикации условий.</p><div class="metrics three"><div class="rail"><small>Баланс для оплаты</small><strong>—</strong></div><div class="rail"><small>Доступно к выводу</small><strong>—</strong></div><div class="rail"><small>Бонусы</small><strong>—</strong></div></div><div class="actions"><a class="button" href="/plans">Тарифы</a><a class="button" href="/panel/invites">Промокоды и приглашения</a></div>';
+        $main.='<p>Ваш тариф — <strong>Про</strong>. Сейчас он доступен всем пользователям.</p><p>Приём оплаты и выплаты закрыты до подключения утверждённого провайдера и публикации условий.</p><div class="metrics three"><div class="rail"><small>Баланс для оплаты</small><strong>—</strong></div><div class="rail"><small>Доступно к выводу</small><strong>—</strong></div><div class="rail"><small>Бонусы</small><strong>—</strong></div></div><div class="actions"><a class="button" href="/plans">Тарифы</a><a class="button" href="/panel/invites">Промокоды и приглашения</a></div>';
     }
     if ($tab==='alerts') {
         $main.='<p>Системные уведомления доступны в кабинете. Email используется для операций с аккаунтом.</p><a class="button" href="/panel/notifications">Центр уведомлений</a>';

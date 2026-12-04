@@ -74,8 +74,8 @@ function teamChange(array $u,array $ch,string $action): never {
     go('/panel/team');
 }
 function plan(array $ch): string {
-    $active=row('SELECT plan FROM channel_access WHERE channel_id=? AND expires_at>UTC_TIMESTAMP()',[$ch['id']]);
-    return $active['plan']??'start';
+    // Pro is available to every channel during the public rollout.
+    return 'pro';
 }
 function planPeriod(array $u,array $ch): array {
     $wanted=query('period')?:'week';
