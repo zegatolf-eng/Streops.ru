@@ -94,7 +94,7 @@ function panelPost(array $u,array $ch): never {
     }
     if ($action==='song-options') {
         if (plan($ch)==='start') throw new UserError('Настройки заказов доступны на тарифах Плюс и Про.');
-        $options=['chat'=>post('chat')==='1','reward'=>post('reward')];
+        $options=['chat'=>post('chat')==='1','reward'=>post('reward'),'duplicates'=>post('duplicates')==='1','review'=>post('review')==='1'];
         if ($options['reward']!=='' && !preg_match('/^[a-f0-9-]{36}$/Di',$options['reward'])) throw new UserError('Укажите ID награды из списка.');
         if ($options['reward']!=='') {
             $reward=actHelix($ch,'channel_points/custom_rewards','GET',['broadcaster_id'=>$ch['twitch_id'],'id'=>$options['reward']]);
@@ -137,13 +137,39 @@ function panelPost(array $u,array $ch): never {
         sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,post('kind')]);
         go('/panel/widgets');
     }
+    if ($action==='song-auto') {
+        setPref($ch,'song-auto',['enabled'=>post('enabled')==='1']);
+        go('/panel/music');
+    }
+    if ($action==='song-favorite' || $action==='song-ended') {
+        atomic(function() use($ch,$cid,$action) {
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+            $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$cid,(int)post('id')]);
+            if (!$track) return;
+            $favorites=pref($ch,'song-favorites');
+            if ($action==='song-favorite') {
+                if (in_array($track['url'],$favorites,true)) $favorites=array_diff($favorites,[$track['url']]);
+                else { if (count($favorites)>=100) throw new UserError('В избранном уже 100 треков.'); $favorites[]=$track['url']; }
+                setPref($ch,'song-favorites',array_values($favorites));
+                return;
+            }
+            sql("UPDATE tracks SET status='played' WHERE id=?",[$track['id']]);
+            $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
+            if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
+            elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
+                $url=$favorites[array_rand($favorites)];
+                sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
+            }
+        });
+        go('/panel/music');
+    }
     if ($action==='track-add') {
         $title=post('title');
         if (mb_strlen($title)<1 || mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
         [$url,$video]=trackUrl(post('url'));
         atomic(function() use($cid,$title,$url,$video) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
-            if (row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
+            if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
             if ((int)row("SELECT COUNT(*) AS total FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['total']>=100) throw new UserError('В очереди уже 100 заказов.');
             $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
             sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,?)',[$cid,$title,$url,$video,$position]);

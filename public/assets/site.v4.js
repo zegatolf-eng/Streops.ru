@@ -136,7 +136,9 @@ async function poll() {
         for (const id of ['music-player','music-queue','history']) {
           const current = document.getElementById(id);
           const next = updated.getElementById(id);
-          if (current && next && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
+          if (id === 'music-player' && current && next) {
+            if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
+          } else if (current && next && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
       }
       if (Array.isArray(data.seen)) {

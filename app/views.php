@@ -29,8 +29,8 @@ function figmaGraphic(string $name,string $class=''): string {
 function brand(bool $public=false): string {
     return '<a class="brand" href="/"><span class="brand-icon" aria-hidden="true">'.figmaGraphic($public?'brand.svg':'mark.svg').'</span><strong>streops.ru</strong></a>';
 }
-function htmlPage(string $title,string $body,string $class='',bool $moderation=false): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v5.css">'.($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<script src="/assets/site.v4.js?v=117" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
+function htmlPage(string $title,string $body,string $class='',bool $moderation=false,bool $music=false): void {
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/site.v5.css">'.($music?'<link rel="stylesheet" href="/assets/music/page.css"><script defer src="/assets/music/player.js"></script>':'').($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<script src="/assets/site.v4.js?v=119" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#widgets">Виджеты</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';
@@ -134,6 +134,11 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
     $mod=in_array($path,['/panel/moderation','/panel/rules'],true);
     $navIcon=static fn(string $name)=>$mod?figmaGraphic('mod/'.$name.'.svg','mod-icon'):icon($name);
     $logo=$mod?str_replace('figma/mark.svg','figma/mod/mark.svg',brand()):brand();
+    if ($path==='/panel/music') {
+        $names=['home'=>'img2','shield'=>'imgShield','chart'=>'img3','music'=>'img4','widgets'=>'img5','ad'=>'img6','settings'=>'imgSettings','bell'=>'img9','collapse'=>'imgClose'];
+        $navIcon=static fn(string $name)=>musicGlyph($names[$name]);
+        $logo=str_replace('/assets/figma/mark.svg','/assets/music/imgStreops.svg',brand());
+    }
     $nav='<aside class="box sidebar"><header>'.$logo.'<button id="sidebar-toggle" class="icon-button" type="button" aria-label="Свернуть меню" aria-expanded="true">'.$navIcon('collapse').'</button></header><nav aria-label="Кабинет">';
     foreach ($groups as $label=>$pages) {
         $nav.='<small class="group-title">'.h($label).'</small>';
@@ -149,6 +154,6 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
         $nav.='<dialog class="box viewer-dialog" id="viewer-dialog" aria-label="Карточка зрителя"><div id="viewer-slot"></div></dialog>';
     }
     $footer=$path==='/panel/settings'?'<footer class="box panel-footer"><a href="/docs">Документация</a><a href="/legal/payment">Условия оплаты</a><a href="/legal/privacy">Конфиденциальность</a><a href="/legal/terms">Пользовательское соглашение</a></footer>':'';
-    $pageClass=match($path){'/panel'=>'dashboard-home','/panel/settings'=>'dashboard-settings','/panel/moderation','/panel/rules'=>'dashboard-moderation','/panel/widgets'=>'dashboard-widgets',default=>''};
-    htmlPage($title,'<div class="dashboard '.h($pageClass).($aside?' has-aside':'').'">'.$nav.'<main class="panel-main">'.noticeFlash().$main.$footer.'</main>'.($aside?'<aside class="panel-aside">'.$aside.'</aside>':'').'</div>','panel',$mod);
+    $pageClass=match($path){'/panel'=>'dashboard-home','/panel/settings'=>'dashboard-settings','/panel/moderation','/panel/rules'=>'dashboard-moderation','/panel/music'=>'dashboard-music','/panel/widgets'=>'dashboard-widgets',default=>''};
+    htmlPage($title,'<div class="dashboard '.h($pageClass).($aside?' has-aside':'').'">'.$nav.'<main class="panel-main">'.noticeFlash().$main.$footer.'</main>'.($aside?'<aside class="panel-aside">'.$aside.'</aside>':'').'</div>','panel',$mod,$path==='/panel/music');
 }

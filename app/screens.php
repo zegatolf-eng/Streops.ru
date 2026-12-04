@@ -190,46 +190,7 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
         field('Причина или заметка','reason','text','maxlength="150"').'<label>Срок тайм-аута, секунд<input name="seconds" type="number" min="1" max="1209600"></label>'.btn('Выполнить',true),'','Выполнить выбранное действие?').'</details></article>';
     return $html;
 }
-function musicContent(array $ch): string {
-    $tracks=sql("SELECT * FROM tracks WHERE channel_id=? AND status IN ('queued','playing') ORDER BY position LIMIT 101",[$ch['id']])->fetchAll();
-    $current=null; $queue='';
-    foreach ($tracks as $item) {
-        if ($item['status']==='playing') { $current=$item; continue; }
-        $actions='';
-        foreach (['up'=>'↑','down'=>'↓','skip'=>'Пропустить','play'=>'Воспроизвести'] as $choice=>$label) {
-            if ($choice==='play' && !$item['video_id']) continue;
-            $actions.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$choice).btn($label,$choice==='play'));
-        }
-        $source=$item['video_id']?'YouTube':'<a class="plain-link" href="'.h($item['url']).'" target="_blank" rel="noopener noreferrer">Проверить в Яндекс Музыке ↗</a>';
-        $queue.='<div class="event-row track-row"><div><b>'.h($item['title']).'</b><small>'.$source.'</small></div><div class="actions">'.$actions.'</div></div>';
-    }
-    $main='<section class="box content player" id="music-player"><h2>Сейчас играет</h2>';
-    if ($current && $current['video_id']) {
-        $main.='<h3>'.h($current['title']).'</h3><iframe title="YouTube — '.h($current['title']).'" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'.h($current['video_id']).'"></iframe>'.
-            actionForm('track-change',hidden('id',$current['id']).hidden('operation','skip').btn('Остановить'));
-    } else $main.=emptyText('Выберите трек YouTube в очереди.');
-    $main.='</section><section class="box content" id="music-queue"><h2>Очередь заказов</h2>'.($queue?:emptyText('В очереди пока нет треков.')).'</section><section class="box content" id="history"><h2>История заказов</h2>';
-    $history=sql("SELECT title,status,created FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']])->fetchAll();
-    foreach ($history as $v) $main.='<div class="event-row"><b>'.h($v['title']).'</b><small>'.($v['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';
-    $main.=($history?'':emptyText('История пуста.')).'</section>';
-    return $main;
-}
-function musicScreen(array $ch): array {
-    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').musicContent($ch);
-    $side='<section class="box content"><h2>Заказы зрителей</h2>'.actionForm('track-add',field('Название','title','text','maxlength="160"').field('Ссылка на трек','url','url','maxlength="700"').btn('Добавить заказ',true),'stack').
-        '<a class="button" href="#history">История заказов</a><h3>Проверка источников</h3><p>Видео YouTube воспроизводятся в официальном плеере. Ссылки Яндекс Музыки открываются для проверки вручную.</p>';
-    if (plan($ch)==='start') $side.='<p>Заказы из чата и за баллы доступны на тарифах Плюс и Про.</p>';
-    else {
-        $opts=songOptions($ch);
-        $settings='<label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Принимать команду !song</label>'.
-            '<label>ID награды Twitch<input name="reward" value="'.h($opts['reward']).'" maxlength="36"></label>';
-        foreach (['minutes'=>['Длительность, мин',1,60],'views'=>['Минимум просмотров',0,1000000000],'cooldown'=>['Пауза между заказами, сек',0,3600],'limit'=>['Активных заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) {
-            $settings.=field($label,$key,'number','value="'.h($opts[$key]).'" min="'.$min.'" max="'.$max.'"');
-        }
-        $side.='<details><summary>Настройки заказов</summary><p>Для YouTube требуется ключ API. Принимаются заказы по ссылке. Погашение награды проверяется в Twitch.</p>'.actionForm('song-options',$settings.btn('Сохранить',true)).'</details>';
-    }
-    return [$main,$side.'</section>'];
-}
+require_once __DIR__.'/music_view.php';
 function widgetsScreen(array $ch): string {
     $main=paneTitle('Виджеты','Источники для OBS Studio');
     $once=$_SESSION['widget_once']??null; unset($_SESSION['widget_once']);

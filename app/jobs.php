@@ -67,7 +67,7 @@ function deliverAnnouncement(array $ch,string $provider,array $payload): bool {
     return true;
 }
 function songOptions(array $ch): array {
-    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1];
+    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1,'duplicates'=>true,'review'=>true];
 }
 function validateSong(array $ch,array $job,array $payload): ?array {
     if ($ch['twitch_id']===null || plan($ch)==='start') return null;
@@ -78,6 +78,7 @@ function validateSong(array $ch,array $job,array $payload): ?array {
         if (($payload['input']??'')==='') throw new UserError('Укажите ссылку в запросе.');
         throw new UserError('Запрос по названию требует ручного выбора видео в разделе «Музыка».');
     }
+    if (!$id && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
     if (!$id) return [$url,null,'Трек Яндекс Музыки'];
     $key=providerCredential('youtube');
     if ($key==='') throw new UserError('Для проверки заказов YouTube требуется YOUTUBE_API_KEY.');
@@ -101,7 +102,7 @@ function finishSong(array $ch,array $job,array $track): void {
         $active=(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND requester_id=? AND status IN ('queued','playing')",[$cid,$job['actor_id']])['c'];
         $last=row('SELECT created FROM tracks WHERE channel_id=? AND requester_id=? ORDER BY id DESC LIMIT 1',[$cid,$job['actor_id']]);
         if ($active>=$opts['limit'] || ($last && strtotime($last['created'])>time()-$opts['cooldown'])) throw new UserError('Превышен лимит или пауза между заказами.');
-        if (row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
+        if ($opts['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
         if ((int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['c']>=100) throw new UserError('Очередь заполнена.');
         $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
         sql('INSERT INTO tracks(channel_id,title,url,video_id,position,requester_id) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$job['actor_id']]);
