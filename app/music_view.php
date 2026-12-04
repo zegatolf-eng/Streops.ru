@@ -30,15 +30,20 @@ function musicContent(array $ch): string {
         $main.=actionForm('music-audio',hidden('volume',$audio['volume']).hidden('quiet',$audio['quiet']?'1':'0'),'music-audio');
     }
     if ($browser && $current && $current['video_id']) {
+        $main.='<button type="button" class="button song-start" hidden>▶ Включить трек</button>';
         $main.='<iframe referrerpolicy="strict-origin-when-cross-origin" title="YouTube" allow="autoplay; encrypted-media; fullscreen" src="https://www.youtube-nocookie.com/embed/'.h($current['video_id']).'?enablejsapi=1&amp;autoplay=1&amp;origin='.rawurlencode(appUrl()).'"></iframe>'.actionForm('song-ended',hidden('id',$id),'song-ended');
     }
     $main.='<small class="song-route-note">'.($output['connected']?'Музыкальный виджет на связи.':'Для вывода в OBS откройте <a href="/panel/widgets">виджет «Текущий трек»</a> в источнике «Браузер».').'</small></section><section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
         $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?'YouTube':'Яндекс Музыка').'</small><div class="actions">';
-        if (!$item['video_id']) $main.='<a class="button" href="'.h($item['url']).'" target="_blank" rel="noopener">Проверить</a>';
-        foreach (['up'=>'↑','down'=>'↓','skip'=>'Пропустить','play'=>'▶'] as $op=>$label) {
+        if (!$item['video_id']) {
+            $main.='<details><summary class="button">Проверить</summary><p>Для встроенного плеера добавьте версию трека на YouTube.</p>'.actionForm('track-source',hidden('id',$item['id']).field('Ссылка YouTube','url','url','maxlength="700"').btn('Сохранить источник',true)).'</details>';
+        }
+        foreach (['up'=>'↑','down'=>'↓','skip'=>'Пропустить','play'=>'Включить'] as $op=>$label) {
             if ($op==='play' && !$item['video_id']) continue;
-            $main.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$op).'<button class="button" aria-label="'.h(['up'=>'Поднять','down'=>'Опустить','play'=>'Воспроизвести','skip'=>'Пропустить'][$op].' · '.$item['title']).'"'.(($op==='up' && !$i)||($op==='down' && $i===count($queue)-1)?' disabled':'').'>'.$label.'</button>');
+            $startOnUp=$op==='up' && !$i && !$current && $item['video_id'] && !$item['requester_id'];
+            if ($startOnUp) $label='↑ Запустить';
+            $main.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$op).'<button class="button" aria-label="'.h(($startOnUp?'Запустить':['up'=>'Поднять','down'=>'Опустить','play'=>'Воспроизвести','skip'=>'Пропустить'][$op]).' · '.$item['title']).'"'.(($op==='up' && !$i && !$startOnUp)||($op==='down' && $i===count($queue)-1)?' disabled':'').'>'.$label.'</button>');
         }
         $main.='</div></article>';
     }
@@ -53,7 +58,7 @@ function musicScreen(array $ch): array {
     $side.='</nav><div class="rail"><b>Автовоспроизведение</b><p>Когда очередь пуста, играет музыка из избранного.</p>'.actionForm('song-auto',hidden('enabled',$auto?'0':'1').btn($auto?'Выключить автовоспроизведение':'Включить автовоспроизведение')).'</div>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Донаты'=>'Источник не подключён','Команда в чате'=>$opts['chat']?'!song ссылка на трек':'Выключена'];
     foreach ($methods as $name=>$desc) $side.='<div class="rail"><b>'.$name.'</b><small>'.$desc.'</small></div>';
-    $side.='<h3>Проверка источников</h3><p>YouTube — к воспроизведению после проверки.</p><p>Яндекс Музыка — ручная проверка доступности.</p><h3>Ограничения</h3><p>До '.h($opts['minutes']).' минут · YouTube от '.h($opts['views']).' просмотров · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
+    $side.='<h3>Проверка источников</h3><p>Автопроверка применяется к заказам зрителей. Первый YouTube-трек владельца в пустой очереди запускается сразу.</p><p>Яндекс Музыка — ручная проверка доступности.</p><h3>Ограничения</h3><p>До '.h($opts['minutes']).' минут · YouTube от '.h($opts['views']).' просмотров · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
     $side.=musicDialog('song-add','Добавить заказ',actionForm('track-add',field('Ссылка на трек','url','url','maxlength="700"').'<label>Название (необязательно)<input name="title" maxlength="160"></label>'.btn('Добавить заказ',true),'stack'));
     $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><p>Донаты · источник не подключён</p><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
     foreach (['minutes'=>['Макс. длина, мин',1,60],'views'=>['Мин. просмотров YouTube',0,1000000000],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');

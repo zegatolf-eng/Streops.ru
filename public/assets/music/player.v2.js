@@ -66,12 +66,18 @@
         const quiet=widget?!!latestRemote?.quiet:suspended;
         suspended=false; apply(widget?(latestRemote?.volume??75):volume,quiet);
       },
+      onAutoplayBlocked(){
+        const start=document.querySelector('.song-start');
+        if(start) start.hidden=false;
+      },
       onError(){
         const note=document.querySelector('.song-route-note');
         if(note) note.textContent='YouTube не смог воспроизвести это видео. Проверьте доступность и разрешение на встраивание.';
       },
       onStateChange(e){
         if(e.target!==player || !ready) return;
+        const start=document.querySelector('.song-start');
+        if(start && e.data===1) start.hidden=true;
         if(suspended && e.data===1){player.pauseVideo();return;}
         if(e.data!==0) return;
         if(widget) window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
@@ -104,6 +110,7 @@
     if(ready && e.target.matches('[data-seek]')) player.seekTo(player.getDuration()*Number(e.target.value)/100,true);
   });
   document.addEventListener('click',e=>{
+    if (e.target.closest('.song-start') && ready) { player.playVideo(); return; }
     const button=e.target.closest('[data-player]');
     if(!button) return;
     if(button.dataset.player==='imgSound'){apply(volume,!suspended);clearTimeout(timer);saveRemote();return;}

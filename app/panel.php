@@ -48,7 +48,10 @@ function modifyTrack(array $ch,string $action,int $id): void {
         } elseif (in_array($action,['up','down'],true) && $track['status']==='queued') {
             $op=$action==='up'?'<':'>'; $direction=$action==='up'?'DESC':'ASC';
             $other=row("SELECT id,position FROM tracks WHERE channel_id=? AND status='queued' AND position $op ? ORDER BY position $direction LIMIT 1",[$ch['id'],$track['position']]);
-            if ($other) {
+            if (!$other && $action==='up' && $track['video_id'] && !$track['requester_id'] &&
+                !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']])) {
+                sql("UPDATE tracks SET status='playing' WHERE id=?",[$id]);
+            } elseif ($other) {
                 sql('UPDATE tracks SET position=? WHERE id=?',[$other['position'],$id]);
                 sql('UPDATE tracks SET position=? WHERE id=?',[$track['position'],$other['id']]);
             }
@@ -192,19 +195,36 @@ function panelPost(array $u,array $ch): never {
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
         [$url,$video]=trackUrl(post('url'));
         $opts=songOptions($ch);
-        if (!$video && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
-        if ($video && $opts['autocheck']) {
+        $owner=(int)$ch['owner_id']===$uid;
+        if (!$owner && !$video && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
+        if (!$owner && $video && $opts['autocheck']) {
             try { [,,$detected]=checkedYoutubeTrack($url,$video,$opts); }
             catch (RuntimeException $e) { throw new UserError($e->getMessage()); }
             if ($title==='') $title=$detected;
         }
         if ($title==='') $title=$video?'YouTube · '.$video:'Яндекс Музыка';
-        atomic(function() use($cid,$title,$url,$video) {
+        atomic(function() use($cid,$title,$url,$video,$owner) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
             if ((int)row("SELECT COUNT(*) AS total FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['total']>=100) throw new UserError('В очереди уже 100 заказов.');
             $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
-            sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,?)',[$cid,$title,$url,$video,$position]);
+            $start=$owner && $video && !row("SELECT id FROM tracks WHERE channel_id=? AND status IN ('queued','playing') LIMIT 1",[$cid]);
+            sql('INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$start?'playing':'queued']);
+        });
+        go('/panel/music');
+    }
+    if ($action==='track-source') {
+        [$url,$video]=trackUrl(post('url'));
+        if (!$video) throw new UserError('Укажите ссылку на версию трека в YouTube.');
+        atomic(function() use($cid,$url,$video) {
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+            $id=(int)post('id');
+            $item=row("SELECT id FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid]);
+            if (!$item) throw new UserError('Этот заказ уже изменился.');
+            if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
+            sql("UPDATE tracks SET url=?,video_id=? WHERE id=?",[$url,$video,$id]);
+            $first=row("SELECT id FROM tracks WHERE channel_id=? AND status IN ('playing','queued') ORDER BY (status='playing') DESC,position,id LIMIT 1",[$cid]);
+            if ((int)$first['id']===$id) sql("UPDATE tracks SET status='playing' WHERE id=?",[$id]);
         });
         go('/panel/music');
     }

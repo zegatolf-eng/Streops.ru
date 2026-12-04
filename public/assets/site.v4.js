@@ -161,7 +161,7 @@ async function poll() {
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
               if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
             }
-          } else if (current && next && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
+          } else if (current && next && !current.querySelector('details[open]') && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
       }
       if (Array.isArray(data.seen)) {
