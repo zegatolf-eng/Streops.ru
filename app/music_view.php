@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+function youtubeFrame(string $video,?string $song=null): string {
+    if (!preg_match('/^[a-zA-Z0-9_-]{11}$/D',$video)) return '';
+    return '<iframe title="YouTube" data-youtube="'.h($video).'"'.($song===null?'':' data-song="'.h($song).'"').' referrerpolicy="strict-origin" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe><div class="youtube-status" role="status" hidden></div>';
+}
 function musicGlyph(string $key): string {
     return '<img src="/assets/music/'.$key.'.svg" alt="">';
 }
@@ -31,7 +35,7 @@ function musicContent(array $ch): string {
     }
     if ($browser && $current && $current['video_id']) {
         $main.='<button type="button" class="button song-start" hidden>▶ Включить трек</button>';
-        $main.='<iframe referrerpolicy="strict-origin-when-cross-origin" title="YouTube" allow="autoplay; encrypted-media; fullscreen" src="https://www.youtube-nocookie.com/embed/'.h($current['video_id']).'?enablejsapi=1&amp;autoplay=1&amp;origin='.rawurlencode(appUrl()).'"></iframe>'.actionForm('song-ended',hidden('id',$id),'song-ended');
+        $main.=youtubeFrame($current['video_id']).actionForm('song-ended',hidden('id',$id),'song-ended');
     }
     $main.='<small class="song-route-note">'.($output['connected']?'Музыкальный виджет на связи.':'Для вывода в OBS откройте <a href="/panel/widgets">виджет «Текущий трек»</a> в источнике «Браузер».').'</small></section><section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {

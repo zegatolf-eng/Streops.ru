@@ -347,6 +347,7 @@ function widgetResponse(string $hash): never {
     header('Referrer-Policy: no-referrer');
     $record=row('SELECT w.kind,c.*,u.timezone FROM widgets w JOIN channels c ON c.id=w.channel_id JOIN users u ON u.id=c.owner_id WHERE w.hash=?',[$hash]);
     if (!$record) { http_response_code(404); echo 'Виджет недоступен'; exit; }
+    if ($record['kind']==='track') header('Referrer-Policy: strict-origin');
     $html='';
     $client=query('client');
     $obsClient=preg_match('/^[a-f0-9]{32}$/D',$client)===1;
@@ -378,7 +379,7 @@ function widgetResponse(string $hash): never {
         $html='<h2>'.h($playing['title']??'Очередь пуста').'</h2>';
         $output=musicOutput($record);
         if ($playing && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
-            $html.='<iframe data-song="'.h($playing['id']).'" title="Музыка YouTube" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'.h($playing['video_id']).'?autoplay=1&amp;enablejsapi=1&amp;origin='.rawurlencode(appUrl()).'"></iframe>';
+            $html.=youtubeFrame($playing['video_id'],(string)$playing['id']);
         }
     }
     if ($record['kind']==='stream') {

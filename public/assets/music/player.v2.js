@@ -55,14 +55,49 @@
     apply(e.detail.volume,e.detail.quiet);
   });
   const timestamp=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
+  let started=0, alternate=false, failure=false;
+  function embed(host) {
+    const url=new URL('/embed/'+frame.dataset.youtube,host);
+    url.search=new URLSearchParams({enablejsapi:'1',autoplay:'1',playsinline:'1',origin:location.origin});
+    frame.src=url.href;
+    ready=false; player=null; started=Date.now();
+  }
+  function report(message) {
+    const status=frame?.parentElement?.querySelector('.youtube-status');
+    if (!status) return;
+    const link=document.createElement('a');
+    link.href='https://www.youtube.com/watch?v='+frame.dataset.youtube;
+    link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='Открыть на YouTube';
+    status.replaceChildren(document.createTextNode(message+' '),link);
+    status.hidden=false;
+  }
+  function playbackError(code) {
+    if (!alternate && [5,153,0].includes(code)) {
+      alternate=true;
+      const replacement=frame.cloneNode(false);
+      replacement.removeAttribute('src');
+      frame.replaceWith(replacement); frame=replacement;
+      embed('https://www.youtube.com');
+      return;
+    }
+    failure=true;
+    const reason={2:'Некорректный идентификатор видео.',5:'Браузер не смог запустить видеоплеер.',100:'Видео удалено или доступно только авторизованным зрителям.',101:'Автор запретил встраивание этого видео.',150:'Автор запретил встраивание этого видео.',153:'YouTube не получил подтверждение адреса сайта.'};
+    report(code?'YouTube, ошибка '+code+'. '+(reason[code]||'Воспроизведение недоступно.'):'Плеер не ответил. Проверьте доступ к YouTube в этом браузере.');
+  }
   function mount() {
     const next=document.querySelector('#music-player iframe,#obs iframe[data-song]');
-    if (!next || next!==frame) { ready=false; frame=next; player=null; }
-    if (!frame || player || !window.YT?.Player) return;
-    player=new YT.Player(frame,{events:{
+    if (next!==frame) {
+      frame=next; player=null; ready=false; failure=false; alternate=false;
+      if (frame) embed('https://www.youtube-nocookie.com');
+    }
+    if (frame && !ready && !failure && Date.now()-started>15000) playbackError(0);
+    if (!frame || player || failure || !window.YT?.Player) return;
+    player=new YT.Player(frame,{host:new URL(frame.src).origin,events:{
       onReady(e){
         if (e.target!==player) return;
-        ready=true;
+        ready=true; failure=false;
+        const status=frame.parentElement?.querySelector('.youtube-status');
+        if(status) status.hidden=true;
         const quiet=widget?!!latestRemote?.quiet:suspended;
         suspended=false; apply(widget?(latestRemote?.volume??75):volume,quiet);
       },
@@ -70,9 +105,8 @@
         const start=document.querySelector('.song-start');
         if(start) start.hidden=false;
       },
-      onError(){
-        const note=document.querySelector('.song-route-note');
-        if(note) note.textContent='YouTube не смог воспроизвести это видео. Проверьте доступность и разрешение на встраивание.';
+      onError(e){
+        if (e.target===player) playbackError(Number(e.data));
       },
       onStateChange(e){
         if(e.target!==player || !ready) return;

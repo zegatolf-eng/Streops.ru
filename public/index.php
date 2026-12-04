@@ -16,12 +16,13 @@ require ROOT.'/app/screens.php';
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 header('X-Frame-Options: SAMEORIGIN');
-header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; img-src 'self' https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://www.youtube-nocookie.com; form-action 'self' https://id.twitch.tv");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; img-src 'self' https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://www.youtube-nocookie.com https://www.youtube.com; form-action 'self' https://id.twitch.tv");
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 if (str_starts_with(appUrl(),'https://')) header('Strict-Transport-Security: max-age=31536000');
 
 $path=rtrim(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)?:'/','/')?:'/';
+if ($path==='/panel/music') header('Referrer-Policy: strict-origin');
 $method=$_SERVER['REQUEST_METHOD']??'GET';
 $auth=['/login','/register','/forgot','/resend','/verify','/reset','/email-confirm','/two-factor'];
 try {
