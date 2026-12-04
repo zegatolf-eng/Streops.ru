@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+app="$HOME/Streops.ru-1.0.0"
+web="$HOME/www/streops.ru"
+test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.2.2.tar.gz -o "$tmp/release.tgz"
+tar -xzf "$tmp/release.tgz" -C "$tmp"
+cd "$tmp/Streops.ru-1.2.2"
+for file in app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
+    /opt/php/8.3/bin/php -l "$file" >/dev/null
+done
+for root in "$app/public" "$web"; do
+    mkdir -p "$root/assets/figma/mod" "$root/assets/orbit" "$root/assets/seven"
+    mkdir -p "$root/assets/music"
+    install -m 644 public/assets/music/* "$root/assets/music/"
+    install -m 644 public/assets/orbit/* "$root/assets/orbit/"
+    cp public/assets/figma/mod/*.svg "$root/assets/figma/mod/"
+    install -m 644 public/assets/seven/* "$root/assets/seven/"
+    install -m 644 public/assets/fonts.css public/assets/pixel-signs.v1.woff2 "$root/assets/"
+    install -m 644 public/assets/site.v4.js "$root/assets/"
+    cp public/assets/site.v5.css public/assets/moderation.v1.css "$root/assets/"
+done
+for file in app/song_search.php app/access.php app/music_view.php app/orbit_error.php app/emotes.php app/twitch.php app/rules.php app/jobs.php bin/worker.php app/panel.php app/screens.php app/views.php public/index.php; do
+    stage=$(mktemp "$app/$file.XXXXXX")
+    install -m 644 "$file" "$stage"
+    mv "$stage" "$app/$file"
+done
+echo 'STREOPS 1.2.2 установлен'

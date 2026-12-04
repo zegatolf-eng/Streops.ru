@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/song_search.php';
+
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
     'words'=>['Оскорбления','Оскорбления и токсичные сообщения.'],
@@ -193,7 +195,8 @@ function panelPost(array $u,array $ch): never {
     if ($action==='track-add') {
         $title=post('title');
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
-        [$url,$video]=trackUrl(post('url'));
+        [$url,$video,$resolvedTitle]=resolveSongOrder(post('query')?:post('url'),$title);
+        if ($title==='') $title=$resolvedTitle;
         $opts=songOptions($ch);
         $owner=(int)$ch['owner_id']===$uid;
         if (!$owner && !$video && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
