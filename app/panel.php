@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/song_search.php';
+require_once __DIR__.'/library.php';
 
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
@@ -66,6 +67,8 @@ function advanceMusic(array $ch,array $track,array $favorites): void {
     $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
     if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
     elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
+        if (!empty(pref($ch,'library-mode')['enabled'])) $favorites=array_filter($favorites,fn($url)=>str_starts_with($url,'library:'));
+        if (!$favorites) return;
         $url=$favorites[array_rand($favorites)];
         sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
     }
@@ -160,6 +163,7 @@ function panelPost(array $u,array $ch): never {
         sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,post('kind')]);
         go('/panel/widgets');
     }
+    if ($action==='library') libraryManage($ch);
     if ($action==='music-audio') {
         $level=filter_var(post('volume'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
         if ($level===false || musicOutput($ch)['mode']!=='obs') jsonOut(['ok'=>false],409);
@@ -195,7 +199,7 @@ function panelPost(array $u,array $ch): never {
     if ($action==='track-add') {
         $title=post('title');
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
-        [$url,$video,$resolvedTitle]=resolveSongOrder(post('query')?:post('url'),$title);
+        [$url,$video,$resolvedTitle]=libraryOrder($ch,post('query')?:post('url'),$title);
         if ($title==='') $title=$resolvedTitle;
         $opts=songOptions($ch);
         $owner=(int)$ch['owner_id']===$uid;
@@ -211,7 +215,7 @@ function panelPost(array $u,array $ch): never {
             if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
             if ((int)row("SELECT COUNT(*) AS total FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['total']>=100) throw new UserError('В очереди уже 100 заказов.');
             $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
-            $start=$owner && $video && !row("SELECT id FROM tracks WHERE channel_id=? AND status IN ('queued','playing') LIMIT 1",[$cid]);
+            $start=$owner && $video && !row("SELECT id FROM tracks WHERE channel_id=? AND (status='playing' OR (status='queued' AND video_id IS NOT NULL)) LIMIT 1",[$cid]);
             sql('INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$start?'playing':'queued']);
         });
         go('/panel/music');
@@ -367,6 +371,14 @@ function widgetResponse(string $hash): never {
     $html='';
     $client=query('client');
     $obsClient=preg_match('/^[a-f0-9]{32}$/D',$client)===1;
+    if ($record['kind']==='track' && $obsClient && query('audio')!=='') {
+        $state=musicOutput($record);
+        if ($state['mode']!=='obs' || $state['client']!==$client ||
+            !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing' AND url=?",[$record['id'],'library:'.query('audio')])) {
+            http_response_code(403); exit;
+        }
+        libraryStream($record);
+    }
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         if ($record['kind']!=='track' || !$obsClient) jsonOut(['ok'=>false],403);
         atomic(function() use($record,$client,$hash) {
@@ -391,11 +403,11 @@ function widgetResponse(string $hash): never {
                 setPref($record,'music-widget-seen',['hash'=>$hash,'client'=>$client,'time'=>time()]);
             });
         }
-        $playing=row("SELECT id,title,video_id FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
+        $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
         $html='<h2>'.h($playing['title']??'Очередь пуста').'</h2>';
         $output=musicOutput($record);
         if ($playing && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
-            $html.=youtubeFrame($playing['video_id'],(string)$playing['id']);
+            $html.=songMedia($playing,$client);
         }
     }
     if ($record['kind']==='stream') {

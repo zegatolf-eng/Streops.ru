@@ -56,12 +56,12 @@ let obsSeen=Date.now();
 if (obsClient) {
   setInterval(()=>{
     if (Date.now()-obsSeen>22000) {
-      obs.querySelector('iframe[data-song]')?.remove();
+      obs.querySelector('[data-song]')?.remove();
       delete obs.dataset.snapshot;
     }
   },1000);
   window.addEventListener('streops-widget-ended',async event=>{
-    const frame=obs.querySelector('iframe[data-song]');
+    const frame=obs.querySelector('[data-song]');
     if(!frame || frame.dataset.song!==event.detail || frame.dataset.ended) return;
     frame.dataset.ended='1';
     try {
@@ -70,6 +70,7 @@ if (obsClient) {
     } catch {delete frame.dataset.ended;}
   });
 }
+let musicRevision=0;
 const music = document.querySelector('#music-player');
 const notices = document.querySelector('#notice-content');
 let cursor = chat ? Number(chat.querySelector('[data-id]:last-child')?.dataset.id || 0) : 0;
@@ -108,10 +109,11 @@ function replaceIfChanged(element, html) {
 
 async function poll() {
   if (!active) return;
-  if (!document.hidden || obs) {
+  if (!document.hidden || obs || music) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
       const url = obs ? location.pathname + '?data=1&client='+obsClient : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const revision = musicRevision;
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
@@ -151,14 +153,14 @@ async function poll() {
         updateClock();
       }
       if (notices && !notices.contains(document.activeElement)) replaceIfChanged(notices, data.notices);
-      if (music && typeof data.music === 'string') {
+      if (music && revision===musicRevision && typeof data.music === 'string') {
         const updated = new DOMParser().parseFromString(data.music, 'text/html');
         for (const id of ['music-player','music-queue','history']) {
           const current = document.getElementById(id);
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
             if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
-            else for (const selector of ['.song-output','.song-route-note']) {
+            else for (const selector of ['.song-output','.song-route-note','.song-transport > :nth-child(4)']) {
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
               if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
             }
@@ -182,7 +184,7 @@ async function poll() {
       delay = Math.min(delay * 2, 30000);
     }
   }
-  setTimeout(poll, document.hidden && !obs ? 12000 : delay);
+  setTimeout(poll, document.hidden && !obs && !music ? 12000 : delay);
 }
 if (active) setTimeout(poll, delay);
 
@@ -286,10 +288,59 @@ chatInput?.addEventListener('keydown', (event) => {
   if (suggestion && insertEmote(suggestion.dataset.emote, position - prefix[1].length - 1, position)) event.preventDefault();
 });
 
-for (const opener of document.querySelectorAll('[data-open-dialog]')) {
-  opener.addEventListener('click', () => {
-    const dialog = document.getElementById(opener.dataset.openDialog);
-    if (dialog && !dialog.open) dialog.showModal();
+document.addEventListener('click',event=>{
+  const opener=event.target.closest('[data-open-dialog]');
+  if (!opener) return;
+  const dialog=document.getElementById(opener.dataset.openDialog);
+  if (dialog && !dialog.open) dialog.showModal();
+});
+if (music) {
+  let commands=Promise.resolve();
+  document.addEventListener('submit',event=>{
+    const form=event.target;
+    if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
+    const body=new FormData(form);
+    if(!['track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
+    event.preventDefault();
+    if(form.dataset.sending) return;
+    form.dataset.sending='1';
+    body.set('musicAjax','1');
+    const dialog=form.closest('dialog');
+    const feedback=document.querySelector('#song-feedback');
+    let status=feedback;
+    if(dialog) {
+      status=dialog.querySelector('.music-status')||document.createElement('p');
+      status.className='music-status';status.setAttribute('role','status');form.after(status);
+    }
+    status.textContent='Сохранение…';
+    commands=commands.then(async()=>{
+      try {
+        const response=await fetch(form.getAttribute('action'),{method:'POST',body});
+        if(response.headers.get('content-type')?.includes('application/json')) {
+          const data=await response.json();status.textContent=data.error||'Проверьте заказ.';return;
+        }
+        const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+        const fresh=doc.getElementById('music-player');
+        if(!response.ok || !fresh) throw Error();
+        musicRevision++;
+        const current=document.getElementById('music-player');
+        if(current.dataset.track!==fresh.dataset.track) current.replaceWith(fresh);
+        else {
+          const deck=current.querySelector('.song-deck');
+          if(deck) deck.replaceWith(fresh.querySelector('.song-deck'));
+          window.dispatchEvent(new Event('streops-redraw'));
+        }
+        document.getElementById('music-queue').replaceWith(doc.getElementById('music-queue'));
+        if(dialog?.open) dialog.close();
+        for(const selector of ['.library-bar','#library-dialog','.panel-aside']) {
+          const old=document.querySelector(selector), replacement=doc.querySelector(selector);
+          if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
+        }
+        feedback.textContent=body.get('op')==='upload'?'MP3 сохранён. Откройте фонотеку и нажмите «В очередь».':body.get('action')==='track-add'?'Заказ принят.':'';
+      } catch {
+        status.textContent='Не удалось подтвердить действие. Проверьте очередь, подключение и лимит загрузки.';
+      } finally {delete form.dataset.sending;}
+    });
   });
 }
 for (const [id, cssClass] of [['show-chat-time', 'hide-chat-time'], ['show-chat-7tv', 'hide-chat-7tv']]) {

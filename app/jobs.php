@@ -73,14 +73,16 @@ function validateSong(array $ch,array $job,array $payload): ?array {
     if ($ch['twitch_id']===null || plan($ch)==='start') return null;
     $opts=songOptions($ch);
     if (($payload['source']==='chat' && !$opts['chat']) || ($payload['source']==='points' && $opts['reward']!==$payload['reward'])) return null;
-    try { [$url,$id]=trackUrl($payload['input']); }
-    catch (UserError) {
-        if (($payload['input']??'')==='') throw new UserError('Укажите ссылку в запросе.');
-        throw new UserError('Запрос по названию требует ручного выбора видео в разделе «Музыка».');
+    $input=trim($payload['input']??'');
+    if (str_starts_with($input,'library:') && empty(pref($ch,'library-mode')['enabled'])) throw new UserError('Фонотека не выбрана для заказов.');
+    if (empty(pref($ch,'library-mode')['enabled']) && $opts['review'] &&
+        preg_match('~^https://music\.yandex\.(?:ru|com)/~i',$input)) {
+        [$url]=trackUrl($input);
+        return [$url,null,'Трек Яндекс Музыки'];
     }
-    if (!$id && !$opts['review']) throw new UserError('Принимаются только ссылки YouTube.');
-    if (!$id) return [$url,null,'Трек Яндекс Музыки'];
-    return (pref($ch,'song')['autocheck']??true)?checkedYoutubeTrack($url,$id,$opts):[$url,$id,'YouTube · '.$id];
+    [$url,$id,$title]=libraryOrder($ch,$input);
+    if (str_starts_with($url,'library:')) return [$url,$id,$title];
+    return $opts['autocheck']?checkedYoutubeTrack($url,$id,$opts):[$url,$id,$title];
 }
 function checkedYoutubeTrack(string $url,string $id,array $opts): array {
     $key=providerCredential('youtube');
@@ -116,6 +118,10 @@ function finishSong(array $ch,array $job,array $track): void {
         if ((int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['c']>=100) throw new UserError('Очередь заполнена.');
         $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
         sql('INSERT INTO tracks(channel_id,title,url,video_id,position,requester_id) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$job['actor_id']]);
+        if (($opts['autocheck'] || str_starts_with($url,'library:')) &&
+            !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) {
+            sql("UPDATE tracks SET status='playing' WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
+        }
         sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
     });
 }

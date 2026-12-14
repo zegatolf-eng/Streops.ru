@@ -35,3 +35,14 @@
 .song-output form { margin:0; border:0; padding:0 }
 .song-output .button[aria-pressed=true] { background:#f2f1ed; color:#111 }
 .song-route-note { grid-column:1/-1 }
+.library-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px 20px}
+.library-bar>div{flex:1 1 190px}
+.library-bar p,.audio-status,.music-status,#song-feedback{font-size:13px;color:var(--muted);margin:4px 0}
+#song-feedback:empty,.audio-status:empty{display:none}
+.audio-status{grid-column:1/-1}
+.song-icon.is-paused img{display:none}
+.song-icon.is-paused:after{content:"▶";font-size:16px}
+#library-dialog .event-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#library-dialog .event-row b{flex:1 1 150px;overflow-wrap:anywhere}
+#library-dialog input{max-width:100%}
+.song-deck{min-width:0;overflow-wrap:anywhere}

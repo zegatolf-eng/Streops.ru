@@ -25,7 +25,7 @@ function musicContent(array $ch): string {
     $title=$current['title']??'Очередь пуста';
     $main='<section id="music-player" class="box song-player" data-route="'.$output['mode'].'" data-track="'.h($id).'-'.$output['mode'].'"><div class="song-cover">'.musicGlyph('imgNightDrive').'</div><div class="song-deck"><small>Сейчас играет</small><header><h2>'.h($title).'</h2>';
     if ($current) $main.=actionForm('song-favorite',hidden('id',$id).'<button class="button song-icon" aria-label="Избранное" aria-pressed="'.(in_array($current['url'],pref($ch,'song-favorites'),true)?'true':'false').'">'.musicGlyph('img7').'</button>');
-    $main.='<div class="song-output">'.actionForm('music-output',hidden('mode','browser').'<button class="button" aria-pressed="'.($browser?'true':'false').'">Браузер</button>').actionForm('music-output',hidden('mode','obs').'<button class="button" aria-pressed="'.($browser?'false':'true').'"'.($output['connected']?'':' disabled').'>В эфир · OBS</button>').'</div></header><small>'.($current?'YouTube':'Добавьте трек или выберите его в очереди').'</small><div class="song-seek">'.$control('imgBack','Назад на 10 секунд',!$id || !$browser).'<output data-clock>0:00</output><input type="range" min="0" max="100" value="0" aria-label="Позиция трека" data-seek disabled><output data-length>0:00</output>'.$control('imgForward','Вперёд на 10 секунд',!$id || !$browser).'</div><div class="song-transport">'.$control('imgPrev','В начало трека',!$id || !$browser).$control('imgPause','Воспроизведение или пауза',!$id || !$browser);
+    $main.='<div class="song-output">'.actionForm('music-output',hidden('mode','browser').'<button class="button" aria-pressed="'.($browser?'true':'false').'">Браузер</button>').actionForm('music-output',hidden('mode','obs').'<button class="button" aria-pressed="'.($browser?'false':'true').'"'.($output['connected']?'':' disabled').'>В эфир · OBS</button>').'</div></header><small>'.($current?(str_starts_with($current['url'],'library:')?'MP3 · Фонотека':'YouTube'):'Добавьте трек или выберите его в очереди').'</small><div class="song-seek">'.$control('imgBack','Назад на 10 секунд',!$id || !$browser).'<output data-clock>0:00</output><input type="range" min="0" max="100" value="0" aria-label="Позиция трека" data-seek disabled><output data-length>0:00</output>'.$control('imgForward','Вперёд на 10 секунд',!$id || !$browser).'</div><div class="song-transport">'.$control('imgPrev','В начало трека',!$id || !$browser).$control('imgPause','Воспроизведение или пауза',!$id || !$browser);
     $main.=$id?actionForm('track-change',hidden('id',$id).hidden('operation','skip').'<button class="button song-icon" aria-label="Остановить">'.musicGlyph('imgStop').'</button>'):$control('imgStop','Остановить',true);
     $main.=$next?actionForm('track-change',hidden('id',$next['id']).hidden('operation','play').'<button class="button song-icon" aria-label="Следующий трек">'.musicGlyph('imgNext').'</button>'):$control('imgNext','Следующий трек',true);
     $main.='<div class="song-volume">'.$control('imgSound','Включить или выключить звук',!$id).'<input type="range" min="0" max="100" value="75" aria-label="Громкость" data-volume'.(!$id?' disabled':'').'></div></div></div>';
@@ -35,11 +35,11 @@ function musicContent(array $ch): string {
     }
     if ($browser && $current && $current['video_id']) {
         $main.='<button type="button" class="button song-start" hidden>▶ Включить трек</button>';
-        $main.=youtubeFrame($current['video_id']).actionForm('song-ended',hidden('id',$id),'song-ended');
+        $main.=songMedia($current).actionForm('song-ended',hidden('id',$id),'song-ended');
     }
     $main.='<small class="song-route-note">'.($output['connected']?'Музыкальный виджет на связи.':'Для вывода в OBS откройте <a href="/panel/widgets">виджет «Текущий трек»</a> в источнике «Браузер».').'</small></section><section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
-        $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?'YouTube':'Яндекс Музыка').'</small><div class="actions">';
+        $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?(str_starts_with($item['url'],'library:')?'MP3':'YouTube'):'Яндекс Музыка').'</small><div class="actions">';
         if (!$item['video_id']) {
             $main.='<details><summary class="button">Проверить</summary><p>Для встроенного плеера добавьте версию трека на YouTube.</p>'.actionForm('track-source',hidden('id',$item['id']).field('Ссылка YouTube','url','url','maxlength="700"').btn('Сохранить источник',true)).'</details>';
         }
@@ -54,23 +54,24 @@ function musicContent(array $ch): string {
     return $main.($queue?'':emptyText('В очереди пока нет треков.')).'</section>';
 }
 function musicScreen(array $ch): array {
+    if (query('audio')!=='') libraryStream($ch);
     $opts=songOptions($ch);
-    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').musicContent($ch);
+    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').libraryControls($ch).'<div id="song-feedback" role="status"></div>'.musicContent($ch);
     $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav>';
     foreach (['song-add'=>'Добавить заказ','song-settings'=>'Настройки заказов','song-history'=>'История заказов','song-favorites'=>'Избранные треки'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $auto=!empty(pref($ch,'song-auto')['enabled']);
     $side.='</nav><div class="rail"><b>Автовоспроизведение</b><p>Когда очередь пуста, играет музыка из избранного.</p>'.actionForm('song-auto',hidden('enabled',$auto?'0':'1').btn($auto?'Выключить автовоспроизведение':'Включить автовоспроизведение')).'</div>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Донаты'=>'Источник не подключён','Команда в чате'=>$opts['chat']?'!song ссылка на трек':'Выключена'];
     foreach ($methods as $name=>$desc) $side.='<div class="rail"><b>'.$name.'</b><small>'.$desc.'</small></div>';
-    $side.='<h3>Проверка источников</h3><p>Автопроверка применяется к заказам зрителей. Первый YouTube-трек владельца в пустой очереди запускается сразу.</p><p>Яндекс Музыка — ручная проверка доступности.</p><h3>Ограничения</h3><p>До '.h($opts['minutes']).' минут · YouTube от '.h($opts['views']).' просмотров · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
-    $side.=musicDialog('song-add','Добавить заказ',actionForm('track-add',field('Название или ссылка на трек','query','text','maxlength="700" placeholder="Исполнитель — название или ссылка"').'<p>По названию найдём первый подходящий трек на YouTube. В пустой очереди заказ владельца включится сразу.</p>'.btn('Добавить заказ',true),'stack'));
+    $side.='<h3>Музыка с компьютера</h3><p>Показывайте название песни из Яндекс Музыки через текстовый источник OBS.</p><a class="button" href="https://github.com/zegatolf-eng/Streops.ru/releases/tag/v1.4.0" target="_blank" rel="noopener noreferrer">Помощник Windows</a><h3>Проверка источников</h3><p>Автопроверка применяется к заказам зрителей. Первый трек владельца в пустой очереди запускается сразу.</p><p>Фонотека принимает заказы только из загруженных MP3. Лимиты YouTube к ним не применяются.</p><h3>Ограничения</h3><p>До '.h($opts['minutes']).' минут · YouTube от '.h($opts['views']).' просмотров · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
+    $side.=musicDialog('song-add','Добавить заказ',actionForm('track-add',field('Название или ссылка на трек','query','text','maxlength="700" placeholder="Исполнитель — название или ссылка"').'<p>В режиме «Без YouTube» введите название из фонотеки. Для поиска на YouTube нужен ключ API. В пустой очереди заказ владельца включится сразу.</p>'.btn('Добавить заказ',true),'stack'));
     $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><p>Донаты · источник не подключён</p><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
     foreach (['minutes'=>['Макс. длина, мин',1,60],'views'=>['Мин. просмотров YouTube',0,1000000000],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
     $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автопроверка YouTube при добавлении</label><p>Проверяет доступность и название. С ключом YouTube API также проверяет длительность, просмотры и разрешение на встраивание.</p>';
-    foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Отправлять ссылки Яндекс Музыки на ручную проверку'] as $name=>$label) {
+    foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
-    $settings.='<h3>Источники и вывод звука</h3><p>YouTube воспроизводится в браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
+    $settings.='<h3>Источники и вывод звука</h3><p>MP3 и YouTube воспроизводятся в браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
     $history='';
     foreach (sql("SELECT title,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row"><b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';

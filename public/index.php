@@ -115,6 +115,7 @@ try {
     }
     missingPage((bool)$u);
 } catch (UserError $e) {
+    if ($path==='/panel/action' && post('musicAjax')==='1') jsonOut(['error'=>$e->getMessage()],422);
     if ($path==='/panel/action' && post('quick')==='1') jsonOut(['error'=>$e->getMessage()],422);
     if ($path==='/panel/viewer' && query('fragment')==='1') jsonOut(['error'=>$e->getMessage()],422);
     http_response_code(422);
