@@ -115,6 +115,7 @@ async function poll() {
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
+        if (chatDelivery) chatDelivery.textContent='Сессия истекла. Войдите снова.';
         if (obs) obs.textContent = 'Виджет недоступен';
         else if (sidebarNotifications) sidebarNotifications.textContent = '—';
         return;

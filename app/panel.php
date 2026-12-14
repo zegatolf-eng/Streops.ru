@@ -334,7 +334,7 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
         } else $contents.=renderPlainEmotes($f['text'],$emotes);
     }
     if ($contents==='') $contents=renderPlainEmotes($message['text']??'',$emotes);
-    return '<div class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.($role?'<small class="chat-role" title="'.h($role).'">'.h($role).'</small> ':'').'<b>'.$author.'</b><p>'.$contents.'</p></div>';
+    return '<div class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-twitch-user="'.h($entry['actor_id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.($role?'<small class="chat-role" title="'.h($role).'">'.h($role).'</small> ':'').'<b>'.$author.'</b><p>'.$contents.'</p></div>';
 }
 function visibleChat(array $ch,int $after=0): array {
     $order=$after?'ASC':'DESC';
@@ -388,5 +388,5 @@ function widgetResponse(string $hash): never {
         if ($stream) $html.='<p>'.h($stream['viewer_count']).' зрителей</p>';
     }
     if (query('data')==='1') jsonOut(['html'=>$html,'audio'=>$record['kind']==='track'?pref($record,'music-audio')+['volume'=>75,'quiet'=>false]:null]);
-    htmlPage(WIDGETS[$record['kind']],'<main id="obs">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
+    htmlPage(WIDGETS[$record['kind']],'<main id="obs" data-kind="'.h($record['kind']).'">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
 }
