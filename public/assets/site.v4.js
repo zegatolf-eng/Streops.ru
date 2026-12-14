@@ -1,13 +1,14 @@
 'use strict';
 
 function retryImage(img) {
+  if(img.matches?.('.artist-record img')){img.hidden=true;return;}
   if (!img.matches?.('img[data-image-fallback]')) return;
   const fallback = img.dataset.imageFallback;
   delete img.dataset.imageFallback;
   img.src = fallback;
 }
 document.addEventListener('error', event => retryImage(event.target), true);
-for (const img of document.querySelectorAll('img[data-image-fallback]')) {
+for (const img of document.querySelectorAll('img[data-image-fallback],.artist-record img')) {
   if (img.complete && !img.naturalWidth) retryImage(img);
 }
 
@@ -124,7 +125,7 @@ async function poll() {
   if (!document.hidden || obs || music) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
@@ -312,6 +313,102 @@ document.addEventListener('click',event=>{
 });
 if (music) {
   let commands=Promise.resolve();
+  const artistKey=value=>value.trim().toLowerCase();
+  function filterArtists(picker,group,reset=true){
+    const cards=[...picker.querySelectorAll('.artist-card')];
+    const query=artistKey(picker.querySelector('input[type=search]').value);
+    const tabs=picker.querySelectorAll('[data-artists]');
+    const current=group||picker.querySelector('[aria-pressed=true]')?.dataset.artists||'ru';
+    const grid=picker.querySelector('.artist-grid');
+    let visible=0,selected=0;
+    for(const tab of tabs) {
+      tab.setAttribute('aria-pressed',String(tab.dataset.artists===current));
+      if(tab.dataset.artists===current) picker.querySelector('.artist-caption').textContent=query?'Поиск по всем спискам':tab.dataset.caption;
+    }
+    for(const card of cards) {
+      const field=card.querySelector('input');
+      if(field.checked) selected++;
+      const groups=card.dataset.groups.split(' ');
+      card.hidden=query?!artistKey(field.value).includes(query):current==='mine'?!field.checked:!groups.includes(current);
+      if(card.hidden) continue;
+      visible++;
+      const region=groups.includes(current)?current:groups[0];
+      for(const row of card.querySelectorAll('[data-region]')) row.hidden=row.dataset.region!==region;
+    }
+    if(reset && !query && (current==='us'||current==='ru')){
+      const rank=card=>Number(card.querySelector('.artist-record:not([hidden]) .artist-rank')?.textContent.slice(1))||999;
+      const ordered=cards.filter(card=>!card.hidden).sort((a,b)=>rank(a)-rank(b));
+      grid.prepend(...ordered);
+    }
+    picker.querySelector('[data-artist-count]').textContent=selected;
+    picker.closest('form').querySelector('[data-artist-summary]').textContent='Выбрано '+selected+' из 20';
+    picker.querySelector('[data-artist-add]').hidden=!query;
+    const empty=picker.querySelector('.artist-empty');
+    empty.hidden=visible!==0;
+    empty.textContent=query?'Такого имени пока нет. Нажмите «Добавить», чтобы сохранить его.':'Выберите артистов из чартов или добавьте свои имена через поиск.';
+    grid.hidden=!visible;
+    if(reset)grid.scrollTop=0;
+  }
+  function addArtists(picker){
+    const search=picker.querySelector('input[type=search]');
+    const entries=new Map([...picker.querySelectorAll('.artist-card input')].map(field=>[artistKey(field.value),field]));
+    const names=search.value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+    const notice=picker.querySelector('.artist-notice');
+    const chosen=new Set([...entries].filter(([,field])=>field.checked).map(([key])=>key));
+    for(const name of names) chosen.add(artistKey(name));
+    if(names.some(name=>[...name].length>64 || name.includes('://')) || chosen.size>20){
+      notice.textContent=chosen.size>20?'Можно выбрать до 20 артистов.':'Укажите имя до 64 символов без ссылок.';
+      search.focus();
+      return false;
+    }
+    for(const name of names){
+      const key=artistKey(name);
+      if(!entries.has(key)){
+        const card=picker.querySelector('.artist-card').cloneNode(true);
+        card.dataset.groups='mine';
+        card.title=name;
+        card.querySelectorAll('.artist-record,.artist-label [data-region]').forEach(node=>node.remove());
+        card.querySelector('i').textContent=[...name][0].toUpperCase();
+        card.querySelector('b').textContent=name;
+        const field=card.querySelector('input');
+        field.value=name;
+        entries.set(key,field);
+        picker.querySelector('.artist-grid').prepend(card);
+      }
+      entries.get(key).checked=true;
+    }
+    search.value='';
+    notice.textContent='';
+    filterArtists(picker,'mine');
+    return true;
+  }
+  document.addEventListener('input',event=>{
+    if(event.target.matches('.artist-find input')) filterArtists(event.target.closest('fieldset'));
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.target.matches('.artist-find input') && event.key==='Enter' && !event.isComposing){
+      event.preventDefault();
+      if(event.target.value.trim())addArtists(event.target.closest('fieldset'));
+    }
+  });
+  document.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-artists]');
+    if(tab){
+      const picker=tab.closest('fieldset');
+      picker.querySelector('input[type=search]').value='';
+      filterArtists(picker,tab.dataset.artists);
+    }
+    if(event.target.closest('[data-artist-add]'))addArtists(event.target.closest('fieldset'));
+    if(event.target.closest('[data-show-ai]'))document.querySelector('[data-artists="ai"]')?.click();
+  });
+  document.addEventListener('change',event=>{
+    if(!event.target.matches('.artist-card input'))return;
+    const picker=event.target.closest('fieldset');
+    const tooMany=picker.querySelectorAll('input:checked').length>20;
+    if(tooMany)event.target.checked=false;
+    picker.querySelector('.artist-notice').textContent=tooMany?'Можно выбрать до 20 артистов.':'';
+    filterArtists(picker,null,false);
+  });
   const welcome=document.querySelector('#mix-dialog[data-welcome]');
   if(welcome){
     welcome.addEventListener('cancel',event=>{
@@ -324,9 +421,22 @@ if (music) {
     const form=event.target;
     if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
     const body=new FormData(form);
-    if(!['mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
+    if(!['mix-ai','mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
+    if(['mix-next','mix-hide'].includes(body.get('action'))){
+      const player=document.getElementById('music-player');
+      const elapsed=player.querySelector('[data-listened]')?.dataset.listened;
+      if(player.dataset.track.startsWith(body.get('id')+'-') && elapsed)body.set('listened',elapsed);
+    }
+    if(body.get('action')==='mix-profile'){
+      const picker=form.querySelector('.artist-picker');
+      const search=picker.querySelector('[name=extra]');
+      if(search.value.trim() && !picker.querySelector('.artist-card:not([hidden])')) {
+        if(!addArtists(picker))return;
+        body.set('extra',body.get('extra').trim());
+      } else body.delete('extra');
+    }
     form.dataset.sending='1';
     body.set('musicAjax','1');
     const dialog=form.closest('dialog');
@@ -335,6 +445,12 @@ if (music) {
     if(dialog) {
       status=dialog.querySelector('.music-status')||document.createElement('p');
       status.className='music-status';status.setAttribute('role','status');form.after(status);
+    }
+    if(body.get('action')==='mix-ai'){
+      status=document.createElement('span');
+      status.setAttribute('role','status');
+      form.after(status);
+      form.querySelector('button').disabled=true;
     }
     status.textContent=body.get('action').startsWith('mix-')||body.get('action')==='song-auto'?'Обновляем подборку…':'Сохранение…';
     commands=commands.then(async()=>{
@@ -346,7 +462,13 @@ if (music) {
       try {
         const response=await fetch(form.getAttribute('action'),{method:'POST',body});
         if(response.headers.get('content-type')?.includes('application/json')) {
-          const data=await response.json();status.textContent=data.error||'Проверьте заказ.';return;
+          const data=await response.json();status.textContent=data.error||'Проверьте заказ.';
+          if(body.get('action')==='mix-ai'){
+            const block=form.closest('.artist-ai');
+            await refreshMixPicks(musicRevision);
+            if(!block.isConnected)document.querySelector('.artist-ai')?.append(status);
+          }
+          return;
         }
         const doc=new DOMParser().parseFromString(await response.text(),'text/html');
         const fresh=doc.getElementById('music-player');
@@ -372,7 +494,7 @@ if (music) {
         feedback.textContent=body.get('op')==='upload'?'MP3 сохранён. Откройте фонотеку и нажмите «В очередь».':body.get('action')==='track-add'?'Заказ принят.':'';
       } catch {
         status.textContent='Не удалось подтвердить действие. Проверьте очередь, подключение и лимит загрузки.';
-      } finally {delete form.dataset.sending;}
+      } finally {delete form.dataset.sending;if(body.get('action')==='mix-ai') form.querySelector('button').disabled=false;}
     });
   });
 }
@@ -602,3 +724,16 @@ if(checkBlock){
     catch{input.select();copy.textContent='Скопируйте выделенную команду';}
   };
 }
+
+// Switching services always requires another credential. Never carry a typed key across providers.
+const aiProvider=document.querySelector('#mix-ai [name=provider]');
+aiProvider?.addEventListener('change',()=>{
+  const form=aiProvider.form;
+  for(const block of form.querySelectorAll('[data-provider-for]')) block.hidden=block.dataset.providerFor!==aiProvider.value;
+  form.elements.folder.required=aiProvider.value==='yandex';
+  const keep=aiProvider.value===aiProvider.dataset.activeProvider && aiProvider.dataset.configured==='1';
+  const field=form.elements.api_key;
+  field.value='';
+  field.required=!keep;
+  field.placeholder=keep?'Оставьте пустым, чтобы сохранить ключ':'Введите ключ проекта';
+});

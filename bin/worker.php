@@ -46,6 +46,8 @@ if ($channel && microtime(true)<$deadline-16) {
 }
 workProviderJobs($deadline);
 mixWorker($deadline);
+try { refreshArtistCharts($deadline); }
+catch (Throwable $e) { error_log('STREOPS: artist chart unavailable'); }
 if ($channel && twitchReady()) {
     foreach (['',(string)$channel['twitch_id']] as $owner) {
         if (microtime(true)>$deadline-8) break;

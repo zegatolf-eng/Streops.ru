@@ -251,13 +251,31 @@
       }
     }});
   }
+  // Accumulate time only while media advances. A seek or a paused player is not a listen.
+  let measuredFrame=null, previousPosition=0, measuredAt=0, listened=0;
+  function sampleListening(){
+    if(!frame || !player || failure)return;
+    const pos=player.getCurrentTime()||0, now=performance.now();
+    if(measuredFrame!==frame){
+      measuredFrame=frame;
+      listened=0;
+    }else if(player.getPlayerState()===1){
+      const seconds=(now-measuredAt)/1000, delta=pos-previousPosition;
+      if(delta>0 && delta<seconds+1.5)listened+=Math.min(delta,seconds+0.5);
+    }
+    previousPosition=pos;
+    measuredAt=now;
+    frame.dataset.listened=String(Math.floor(listened));
+  }
   const api=document.createElement('script');
   api.src='https://www.youtube.com/iframe_api';
   let loaded=false;
   setInterval(()=>{
     if(!loaded && document.querySelector('iframe[data-youtube]')) {loaded=true;document.head.append(api);}
     mount();
-    if (!ready || !panel) return;
+    if (!ready) return;
+    sampleListening();
+    if(!panel) return;
     if(player.getPlayerState()===1 && !failure && frame?.tagName!=='AUDIO') playback('playing');
     const pause=document.querySelector('[data-player="imgPause"]');
     if(pause) {

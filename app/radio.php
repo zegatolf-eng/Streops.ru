@@ -56,7 +56,12 @@ function mixAffinity(array $history,array $favorites): array {
         if ($name==='') continue;
         $favorite=in_array($row['url'],$favorites,true);
         if (!$favorite && !empty($row['requester_id'])) continue;
-        $weight=$favorite?5:($row['status']==='skipped'?-3:1);
+        $seconds=$row['listened']??null;
+        $weight=$favorite?5:1;
+        if (!$favorite && $row['status']==='skipped') {
+            if ($seconds===-1 || $seconds===0) continue; // Failed media or playback never started.
+            $weight=$seconds===null?-3:($seconds<15?-4:($seconds<60?-2:-0.5));
+        }
         $scores[$name]=max(-6,min(9,($scores[$name]??0)+$weight/(1+$i/30)));
     }
     arsort($scores);
@@ -66,14 +71,30 @@ function mixTopics(array $profile,array $affinity): array {
     $learned=array_keys(array_filter($affinity,fn($score)=>$score>0));
     $topics=[];
     for ($i=0;$i<20;$i++) {
-        foreach ([$profile['artists'][$i]??'', $profile['genres'][$i]??'', $learned[$i]??''] as $term) {
+        foreach ([$profile['artists'][$i]??'', $profile['genres'][$i]??'', $learned[$i]??'', $profile['similar'][$i]??''] as $term) {
             if ($term!=='') $topics[]=(string)$term;
         }
     }
     return array_values(array_unique($topics));
 }
 function mixHistory(array $ch): array {
-    return sql("SELECT url,title,video_id,status,requester_id,created FROM tracks WHERE channel_id=? AND status IN ('played','skipped') AND video_id IS NOT NULL ORDER BY id DESC LIMIT 200",[$ch['id']])->fetchAll();
+    $items=sql("SELECT id,url,title,video_id,status,requester_id,created FROM tracks WHERE channel_id=? AND status IN ('played','skipped') AND video_id IS NOT NULL ORDER BY id DESC LIMIT 200",[$ch['id']])->fetchAll();
+    $skips=pref($ch,'mix-skips');
+    foreach ($items as $i=>$item) {
+        $items[$i]['listened']=$skips['t'.$item['id']]??null;
+    }
+    return $items;
+}
+function mixRecordSkip(array $ch,int $id,bool $failed): void {
+    $value=post('listened');
+    if (!$failed && $value==='') {
+        $widget=pref($ch,'music-widget-seen');
+        if ((int)($widget['song']??0)===$id && musicOutput($ch)['mode']==='obs') $value=(string)($widget['listened']??'');
+    }
+    if (!$failed && !preg_match('/^[0-9]{1,5}$/D',$value)) return;
+    $skips=pref($ch,'mix-skips');
+    $skips['t'.$id]=$failed?-1:min((int)$value,86400);
+    setPref($ch,'mix-skips',array_slice($skips,-200,null,true));
 }
 function mixRemember(array $ch,array $track): void {
     if (empty($track['url'])) return;
@@ -118,6 +139,13 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
             if (str_contains($haystack,' '.mixText((string)$name).' ')) {
                 $weight=max(.15,$weight+$score);
                 if ($score>0) $why='Вы слушали · '.$name;
+                break;
+            }
+        }
+        foreach ($profile['similar']??[] as $name) {
+            if (str_contains($haystack,' '.mixText($name).' ')) {
+                $item['match']=max(1,$item['match']);
+                $weight+=4; $why='Похожий исполнитель · '.$name;
                 break;
             }
         }
@@ -173,7 +201,9 @@ function mixWeighted(array $ch): array {
     $favorites=pref($ch,'song-favorites');
     $blocked=pref($ch,'mix-hidden');
     foreach (sql("SELECT url FROM tracks WHERE channel_id=? AND status IN ('playing','queued')",[$ch['id']]) as $row) $blocked[]=$row['url'];
-    return mixWeights(mixCandidates($ch,$history,$favorites),mixProfile($ch),$history,
+    $profile=mixProfile($ch);
+    $profile['similar']=similarArtists($ch,$profile);
+    return mixWeights(mixCandidates($ch,$history,$favorites),$profile,$history,
         pref($ch,'mix-recent'),$favorites,$blocked,time());
 }
 function mixEmpty(array $ch): string {
@@ -230,6 +260,7 @@ function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false
     }
     setPref($ch,'song-auto',$state);
     $skip=$skip || $failed;
+    if ($skip) mixRecordSkip($ch,(int)$track['id'],$failed);
     sql("UPDATE tracks SET status=? WHERE id=? AND channel_id=? AND status='playing'",[$skip?'skipped':'played',$track['id'],$ch['id']]);
     mixRemember($ch,$track);
     playNextSong($ch);

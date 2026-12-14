@@ -340,6 +340,7 @@ function settingsScreen(array $u,array $ch): string {
         foreach (['YouTube'=>'Воспроизведение через встроенный плеер','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
             $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='YouTube'?'Встроенный плеер доступен':'Подключение недоступно').'</small></div>';
         }
+        $main.=mixAiSettings($ch);
     }
     if ($tab==='finance') {
         $main.='<p>Ваш тариф — <strong>Про</strong>. Сейчас он доступен всем пользователям.</p><p>Приём оплаты и выплаты закрыты до подключения утверждённого провайдера и публикации условий.</p><div class="metrics three"><div class="rail"><small>Баланс для оплаты</small><strong>—</strong></div><div class="rail"><small>Доступно к выводу</small><strong>—</strong></div><div class="rail"><small>Бонусы</small><strong>—</strong></div></div><div class="actions"><a class="button" href="/plans">Тарифы</a><a class="button" href="/panel/invites">Промокоды и приглашения</a></div>';

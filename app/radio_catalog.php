@@ -96,7 +96,7 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
     }
     return $items;
 }
-function mixFetch(array $ch): void {
+function mixFetch(array $ch,bool $preferSimilar=false): void {
     $mode=sourceMode($ch);
     if (!mixOnline($mode)) return;
     // One request batch per channel at a time, independent of active browser tabs.
@@ -108,8 +108,12 @@ function mixFetch(array $ch): void {
         if (($pool['key']??'')!==$key) $pool=['key'=>$key,'items'=>[],'cursor'=>0,'times'=>[]];
         if (($pool['attempt']??0)>time()-45) return;
         $profile=mixProfile($ch);
+        $profile['similar']=similarArtists($ch,$profile);
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));
         if ($profile['style']!=='close' || !$topics) array_splice($topics,min(1,count($topics)),0,['']);
+        if ($preferSimilar && $profile['similar']) {
+            $pool['cursor']=array_search($profile['similar'][0],$topics,true)?:0;
+        }
         $topic=null;
         for ($i=0;$i<count($topics);$i++) {
             $term=$topics[$pool['cursor']++%count($topics)];

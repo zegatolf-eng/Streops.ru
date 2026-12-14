@@ -129,3 +129,68 @@
 .song-start[hidden]{display:none!important}
 .song-player .song-icon img{filter:brightness(0) invert(1)}
 .mix-form:has(.music-status) .music-status{color:#f7ceab}
+
+/* Artist picker */
+#mix-dialog{--pad:clamp(16px,3vw,26px);width:min(920px,calc(100vw - 24px));padding:var(--pad) var(--pad) 0;background:radial-gradient(ellipse at 92% 0,#30221c,transparent 36%),#141312;scroll-padding-bottom:84px}
+#mix-dialog p{max-width:none;margin:5px 0}
+#mix-dialog .mix-form{grid-template-columns:minmax(0,1fr)}
+.artist-picker [hidden]{display:none!important}
+.artist-picker legend{position:absolute;clip-path:inset(100%)}
+.artist-toolbar,.artist-toolbar>div,.artist-save,.artist-ai,.artist-results{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.artist-toolbar,.artist-save,.artist-ai,.artist-results{justify-content:space-between}
+.artist-toolbar button{min-height:36px;font:600 13px/1.2 var(--ui);border-radius:24px;padding:8px 14px;background:#282624;border:0;color:#e4dfd9;cursor:pointer}
+.artist-toolbar button:is(:hover,:focus-visible){background:#46382d}
+.artist-toolbar button[aria-pressed=true]{color:#211510;background:var(--mix)}
+.artist-find{position:relative;min-width:0;flex:0 1 270px}
+#mix-dialog .artist-find input{width:100%;margin:0;min-height:38px;border-radius:20px;padding:8px 90px 8px 14px;background:#201e1c;border:1px solid #49433f;font:14px var(--ui)}
+.artist-find button{position:absolute;right:4px;top:3px;min-height:32px;padding:6px 11px;background:var(--mix);color:#251812}
+.artist-find button:hover{color:white}
+.artist-caption,.artist-empty,.artist-save>span,.artist-notice{color:#bab2ac;font-size:12px}
+.artist-caption{margin:12px 0 9px}
+.artist-empty{padding:24px;text-align:center;border-radius:10px;background:#201e1c}
+.artist-notice:not(:empty){margin-top:8px;color:var(--mix)}
+.artist-grid{--cols:6;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px;max-height:clamp(234px,35dvh,302px);overflow-y:auto;scrollbar-color:#786960 transparent;scrollbar-width:thin;padding-right:4px;scroll-padding:4px}
+#mix-dialog .artist-card{display:block;position:relative;margin:0;aspect-ratio:1;min-width:0;min-height:0;isolation:isolate;border-radius:11px;overflow:hidden;cursor:pointer}
+#mix-dialog .artist-card input{position:absolute;inset:0;z-index:3;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}
+.artist-poster,.artist-record,.artist-record img,.artist-poster:before{display:block;position:absolute;inset:0;width:100%;height:100%}
+.artist-poster{--ink:#ffb6db;--base:#843ae8;background:radial-gradient(ellipse 75% 48% at 90% 30%,var(--ink) 4%,transparent 99%),linear-gradient(135deg,var(--base) 40%,var(--ink));color:white}
+.artist-card:nth-child(6n+2) .artist-poster{--ink:#fcfaa4;--base:#f4512c}
+.artist-card:nth-child(6n+3) .artist-poster{--ink:#9bffce;--base:#006bb8}
+.artist-card:nth-child(6n+4) .artist-poster{--ink:#b8fb58;--base:#0a8462}
+.artist-card:nth-child(6n+5) .artist-poster{--ink:#ffad6e;--base:#a71578}
+.artist-card:nth-child(6n) .artist-poster{--ink:#7afcfe;--base:#403dba}
+.artist-poster i{position:absolute;inset:0;display:grid;place-items:center;transform:translateY(-8%) rotate(-12deg);color:var(--ink);font:950 italic 82px/1 var(--ui);text-shadow:3px 4px #141312,6px 8px var(--ink),9px 12px #141312}
+.artist-record img{object-fit:cover;transition:transform .25s ease}
+.artist-card:hover img{transform:scale(1.05)}
+.artist-rank,.artist-poster:after{position:absolute;top:8px;background:#101014aa;backdrop-filter:blur(8px);color:white;line-height:20px;text-align:center}
+.artist-rank{left:7px;min-width:23px;border-radius:6px;font-size:11px;padding:0 5px;font-weight:700}
+.artist-poster:after{content:'+';right:7px;font-size:18px;border-radius:50%;width:21px;height:21px;border:1px solid #ffffff73}
+.artist-poster:before{content:'';z-index:1;box-sizing:border-box;border-radius:11px;background:linear-gradient(0deg,#070608f5,#08070aa1 28%,transparent 68%)}
+.artist-label{position:absolute;z-index:2;bottom:9px;left:9px;right:9px;line-height:1.13;text-shadow:0 1px 5px #000b}
+.artist-label b{font-size:clamp(13px,1.3vw,16px);font-weight:760;letter-spacing:-.03em;display:-webkit-box;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.artist-label span{display:block;font-size:11px;margin-top:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#ede9e8}
+.artist-card input:checked+.artist-poster:after{content:'✓';color:#161310;font-weight:700;background:var(--mix);border-color:transparent;font-size:14px}
+.artist-card input:checked+.artist-poster:before{box-shadow:inset 0 0 0 3px var(--mix)}
+.artist-card input:focus-visible+.artist-poster:before{outline:2px solid white;outline-offset:-5px}
+.artist-save{position:sticky;bottom:0;z-index:5;gap:4px;padding:12px 0 16px;background:#141312;border-top:1px solid #393635}
+.artist-save .button{background:var(--mix);color:#1e1109;border:0;font-weight:650;min-height:42px}
+.artist-save .button:hover{background:#ffdfc8}
+.artist-ai{margin-bottom:13px;border-top:1px solid #3c3734;padding-top:12px}
+.artist-ai a{color:var(--mix);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.artist-ai small{display:block}
+.artist-results{width:100%;color:#e2d4c9;font-size:13px}
+@media(max-width:835px){.artist-grid{--cols:5}.artist-find{flex-grow:1}}
+@media(max-width:680px){.artist-grid{--cols:4}.artist-find{flex-basis:100%}.artist-toolbar>div{gap:5px}.artist-toolbar button{font-size:12px;padding:7px 11px}}
+@media(max-width:545px){.artist-grid{--cols:3;gap:6px}.artist-label{bottom:7px;left:6px;right:6px}.artist-rank,.artist-poster:after{top:5px}.artist-poster:after{right:5px}.artist-label b{font-size:12px;-webkit-line-clamp:2}.artist-label span{font-size:10px}.artist-save .button{padding:8px 12px;font-size:13px}.artist-save>span{font-size:11px}.artist-poster i{font-size:58px}.artist-toolbar>div{gap:4px}.artist-toolbar button{padding:6px 9px}}
+@media(max-width:380px){.artist-grid{--cols:2}.artist-label b{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.artist-record img{transition:none}.artist-card:hover img{transform:none}}
+.artist-save label{cursor:pointer;line-height:1.2}
+.artist-save label input{accent-color:var(--mix)}
+.artist-save>span{margin:0 12px 0 auto}
+@media(max-width:600px){
+  .artist-save>span{display:none}
+  .artist-save .check{font-size:12px;flex:1}
+  .artist-save .button{padding-inline:10px}
+  .artist-grid{max-height:clamp(215px,32dvh,270px)}
+}
+@media(max-width:355px){.artist-save .button{width:100%}}

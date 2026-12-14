@@ -1,19 +1,76 @@
 <?php
 declare(strict_types=1);
 
+function artistPicker(array $ch,array $profile): string {
+    $charts=artistCharts();
+    $ai=similarArtists($ch,$profile);
+    $artists=[];
+    $add=function(string $group,array $item) use (&$artists) {
+        $key=mb_strtolower($item['name']);
+        $artists[$key]??=['name'=>$item['name'],'groups'=>[],'selected'=>false];
+        $artists[$key]['groups'][$group]=$item;
+        if ($group==='mine') $artists[$key]['selected']=true;
+    };
+    foreach ($charts as $id=>$list) foreach ($list['items'] as $item) $add($id,$item);
+    foreach (MIX_ARTISTS as $name) $add('more',['name'=>$name]);
+    foreach ($ai as $name) $add('ai',['name'=>$name]);
+    foreach ($profile['artists'] as $name) $add('mine',['name'=>$name]);
+    $tabs=['ru'=>'Россия','us'=>'США','more'=>'Ещё'];
+    if ($ai) $tabs['ai']='От ИИ';
+    $tabs['mine']='Мои';
+    $out='<fieldset class="artist-picker"><legend>Исполнители</legend><div class="artist-toolbar"><div role="group" aria-label="Список исполнителей">';
+    foreach ($tabs as $id=>$tab) {
+        $caption=isset($charts[$id])?ARTIST_FEEDS[$id][1].' · Топ песен · '.gmdate('d.m.Y',$charts[$id]['updated']).' · Номер на карточке — место песни':
+            ['more'=>'Ещё исполнители для вашей подборки','ai'=>'Похожие исполнители из вашей ИИ-подборки','mine'=>'Вы выбрали этих исполнителей'][$id];
+        $out.='<button data-artists="'.$id.'" data-caption="'.h($caption).'" type="button" aria-pressed="'.($id==='ru'?'true':'false').'">'.h($tab).
+            ($id==='mine'?' <span data-artist-count>'.count($profile['artists']).'</span>':'').'</button>';
+    }
+    $out.='</div><div class="artist-find"><input type="search" aria-label="Поиск и добавление исполнителя" name="extra" autocomplete="off" maxlength="1320" placeholder="Найти или добавить…"><button type="button" data-artist-add hidden>Добавить</button></div></div>'.
+        '<div class="artist-caption" aria-live="polite">'.h(ARTIST_FEEDS['ru'][1]).' · Топ песен · '.gmdate('d.m.Y',$charts['ru']['updated']).' · Номер на карточке — место песни</div>'.
+        '<div class="artist-grid">';
+    foreach ($artists as $entry) {
+        $groups=$entry['groups'];
+        $first=reset($groups);
+        $name=$entry['name'];
+        $out.='<label class="artist-card" data-groups="'.h(implode(' ',array_keys($groups))).'"'.(isset($groups['ru'])?'':' hidden').
+            ' title="'.h($name).'"><input type="checkbox" name="artists[]" value="'.h($name).'"'.($entry['selected']?' checked':'').'>'.
+            '<span class="artist-poster"><i aria-hidden="true">'.h(mb_strtoupper(mb_substr($name,0,1))).'</i>';
+        foreach ($groups as $region=>$item) {
+            if (!isset($item['track'])) continue;
+            $out.='<span class="artist-record" data-region="'.$region.'"'.($item===$first?'':' hidden').'>';
+            if (!empty($item['cover'])) $out.='<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" width="300" height="300" src="'.h($item['cover']).'">';
+            $out.='<span class="artist-rank">#'.(int)$item['rank'].'</span></span>';
+        }
+        $out.='<span class="artist-label"><b>'.h($name).'</b>';
+        foreach ($groups as $region=>$item) {
+            if (isset($item['track'])) $out.='<span data-region="'.$region.'"'.($item===$first?'':' hidden').'>'.h($item['track']).'</span>';
+        }
+        $out.='</span></span></label>';
+    }
+    return $out.'</div><div class="artist-empty" hidden></div><div class="artist-notice" role="status"></div></fieldset>';
+}
+function mixAiPanel(array $ch,array $profile): string {
+    $opt=pref($ch,'mix-ai');
+    $names=similarArtists($ch,$profile);
+    $link='<a href="/panel/settings?tab=integrations#mix-ai">'.($opt?'Настройки ИИ':'Подключить ИИ').'</a>';
+    if (!$opt) return '<div class="artist-ai"><small>Найти похожих исполнителей с помощью ИИ</small>'.$link.'</div>';
+    $used=mixAiUsed($ch);
+    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).' · '.$used.' из '.$opt['limit'].' попыток сегодня · '.$link.'</small></div>';
+    if (!$profile['artists'] && !$profile['genres']) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
+    elseif ($used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn('Подобрать с ИИ'),'','Отправить артистов, жанры и режим подбора в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
+    if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
+    return $out.'</div>';
+}
+
 function mixDialog(array $ch): string {
     $p=mixProfile($ch);
     $first=!$p['onboarded'];
     $dialog='<dialog class="box song-dialog" id="mix-dialog" aria-labelledby="mix-title"'.($first?' data-welcome':'').'>';
     $dialog.='<header><div><span class="mix-kicker">STREOPS / МУЗЫКА</span><h2 id="mix-title">Что вам нравится?</h2></div>'.
         ($first?actionForm('mix-later',btn('Позже')):'<form method="dialog">'.btn('Закрыть').'</form>').'</header>';
-    $dialog.='<p>Отметьте артистов и жанры. Нажимайте на сердце в плеере, чтобы чаще слышать похожую музыку.</p>';
-    $form='<fieldset><legend>Исполнители</legend><div class="mix-chips">';
-    foreach (MIX_ARTISTS as $artist) {
-        $form.='<label><input type="checkbox" name="artists[]" value="'.h($artist).'"'.(in_array($artist,$p['artists'],true)?' checked':'').'><span>'.h($artist).'</span></label>';
-    }
-    $extra=implode(', ',array_diff($p['artists'],MIX_ARTISTS));
-    $form.='</div><label class="mix-extra">Другие исполнители через запятую<input name="extra" maxlength="1320" placeholder="Например, Сплин, Daft Punk" value="'.h($extra).'"></label></fieldset>';
+    $dialog.='<p>Выберите до 20 артистов и любые жанры. Своих можно добавить через поиск.</p>';
+    $form=artistPicker($ch,$p);
     $form.='<fieldset><legend>Жанры</legend><div class="mix-chips">';
     foreach (MIX_GENRES as $id=>$name) {
         $form.='<label><input type="checkbox" name="genres[]" value="'.h($id).'"'.(in_array($id,$p['genres'],true)?' checked':'').'><span>'.h($name).'</span></label>';
@@ -29,8 +86,9 @@ function mixDialog(array $ch): string {
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
-    $form.='<label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автовоспроизведение после заказов</label>'.
-        '<small>Если очередь пуста, при включении музыка начнётся сразу. Для поиска выбранному сервису передаётся имя исполнителя или жанр.</small>'.btn('Сохранить выбор',true);
+    $form.='<small>Для поиска передаём музыкальному сервису исполнителя или жанр. При пустой очереди автоподбор начнёт воспроизведение сразу.</small>'.
+        '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
+        '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
     return $dialog.actionForm('mix-profile',$form,'mix-form').'</dialog>';
 }
 function mixBar(array $ch,array $state,?array $current): string {
@@ -52,7 +110,7 @@ function mixSuggestions(array $ch): string {
     $profile=mixProfile($ch);
     $msg=MIX_STYLES[$profile['style']].' · без повторов '.$profile['hours'].' ч';
     $out='<section id="mix-picks" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
-        actionForm('mix-preview',btn('Обновить подборку')).'</header>';
+        actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
     if (!$items) {
         $msg=!$profile['onboarded']?'Отметьте любимых исполнителей в разделе «Мои вкусы».':mixEmpty($ch);
         return $out.'<p>'.h($msg).'</p></section>';

@@ -5,6 +5,8 @@ require_once __DIR__.'/song_search.php';
 require_once __DIR__.'/library.php';
 require_once __DIR__.'/radio.php';
 require_once __DIR__.'/radio_catalog.php';
+require_once __DIR__.'/artists.php';
+require_once __DIR__.'/mix_ai.php';
 
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
@@ -93,6 +95,7 @@ function panelPost(array $u,array $ch): never {
         $_SESSION=[]; session_destroy(); go('/login');
     }
     if ($action==='channel-switch') switchChannel($u);
+    if (in_array($action,['mix-ai-settings','mix-ai'],true)) mixAiAction($ch,$action);
     if (in_array($action,['team-add','team-remove'],true)) teamChange($u,$ch,$action);
     if ($action==='faceit') {
         $nickname=post('nickname');
@@ -419,7 +422,7 @@ function widgetResponse(string $hash): never {
                 row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);
                 $seen=pref($record,'music-widget-seen');
                 if (($seen['hash']??'')===$hash && ($seen['client']??'')!==$client && ($seen['time']??0)>time()-25) return;
-                setPref($record,'music-widget-seen',['state'=>substr(query('state'),0,12),'song'=>substr(query('song'),0,22),'hash'=>$hash,'client'=>$client,'time'=>time()]);
+                setPref($record,'music-widget-seen',['state'=>substr(query('state'),0,12),'song'=>substr(query('song'),0,22),'listened'=>substr(query('listened'),0,5),'hash'=>$hash,'client'=>$client,'time'=>time()]);
             });
         }
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);

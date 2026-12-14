@@ -1,0 +1,444 @@
+{
+    "ru": {
+        "updated": 1797250480,
+        "items": [
+            {
+                "name": "Emma Louise",
+                "track": "Jungle",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/7b/ff/6e/7bff6eaa-af1f-c13d-f817-2c7a4f6c3d69/9324690083305_1.jpg/300x300bb.jpg",
+                "rank": 1
+            },
+            {
+                "name": "Miyagi & Andy Panda",
+                "track": "Marmalade (feat. Mav-d)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/82/3e/bc/823ebccc-0414-23a1-9f5e-41d77cd0644c/cover.jpg/300x300bb.jpg",
+                "rank": 2
+            },
+            {
+                "name": "Labrinth & Zendaya",
+                "track": "All for Us (From the HBO Original Series Euphoria)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/34/fc/1d/34fc1d8d-62ad-4676-afe6-a85491cb88ff/19UMGIM70965.rgb.jpg/300x300bb.jpg",
+                "rank": 3
+            },
+            {
+                "name": "CKay",
+                "track": "Love Nwantiti (ah ah ah) [feat. Joeboy & Kuami Eugene] [Remix]",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/47/75/a4/4775a4de-e5bd-e553-7dec-5a3911718276/795152501603.jpg/300x300bb.jpg",
+                "rank": 4
+            },
+            {
+                "name": "Oliver Tree",
+                "track": "Life Goes On",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/b0/b5/17/b0b517a1-b03c-534d-b634-7166aaac869d/075679780621.jpg/300x300bb.jpg",
+                "rank": 5
+            },
+            {
+                "name": "А'Студио & M'Dee",
+                "track": "Мосты",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/a3/b8/b3/a3b8b348-f004-ddd7-a5e1-0cb6d2955514/0.jpg/300x300bb.jpg",
+                "rank": 6
+            },
+            {
+                "name": "Chaël",
+                "track": "Don't Speak (feat. Kaii)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/b3/d0/0f/b3d00f84-93ea-f3bd-6d06-4ba4c4a74aff/cover.jpg/300x300bb.jpg",
+                "rank": 7
+            },
+            {
+                "name": "Ed Sheeran",
+                "track": "Bad Habits",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/63/45/cc/6345cc98-aa83-ad6e-e3c9-1a36ff9838a4/190296614316.jpg/300x300bb.jpg",
+                "rank": 8
+            },
+            {
+                "name": "Minelli",
+                "track": "Rampampam",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/04/fd/85/04fd8570-35bb-c2cc-9f8f-83668416386c/cover.jpg/300x300bb.jpg",
+                "rank": 9
+            },
+            {
+                "name": "JONY",
+                "track": "На сиреневой луне (Леонид Агутин Cover)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/5f/3e/03/5f3e0359-1049-d0f4-419f-528b09b3cf1d/190296314667.jpg/300x300bb.jpg",
+                "rank": 10
+            },
+            {
+                "name": "Ray Charles",
+                "track": "Hit the Road Jack",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/e3/be/4e/e3be4e3c-f351-f1ff-66a8-5f322b1660cd/cover.jpg/300x300bb.jpg",
+                "rank": 12
+            },
+            {
+                "name": "Justice, Tame Impala, SZA & King Gizzard & The Lizard Wizard",
+                "track": "Flower In A Hurricane [From GTAVI: Original Score]",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/af/23/54/af235448-23b3-a3bf-0738-87f6c44a4bbc/5056556187486_cover.jpg/300x300bb.jpg",
+                "rank": 13
+            },
+            {
+                "name": "Öwnboss & SEVEK",
+                "track": "Move Your Body",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/31/8a/22/318a228d-1095-77c5-2a83-d6c3a49acfcf/190296407383.jpg/300x300bb.jpg",
+                "rank": 14
+            },
+            {
+                "name": "Tiësto",
+                "track": "The Business",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/cf/81/b8/cf81b800-bc37-cb1e-008e-a1211ce21d19/075679803429.jpg/300x300bb.jpg",
+                "rank": 15
+            },
+            {
+                "name": "Frank Sinatra",
+                "track": "Let It Snow! Let It Snow! Let It Snow! (Remastered)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/25/20/75/252075c8-edde-6af6-1fc5-bf66f0b6d91e/cover.jpg/300x300bb.jpg",
+                "rank": 16
+            },
+            {
+                "name": "CODE KUNST & Jung Kook",
+                "track": "Love is Blind",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5b/7d/f8/5b7df8d8-091e-748c-f992-5994f9650738/FrontCoverImage_1.jpg/300x300bb.jpg",
+                "rank": 17
+            },
+            {
+                "name": "JONY & HAMMALI",
+                "track": "Наверно, ты меня не помнишь",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/a1/a7/99/a1a7995e-d0e3-9de6-cbd8-f8a612efbde6/190296386923.jpg/300x300bb.jpg",
+                "rank": 18
+            },
+            {
+                "name": "Kimo Sounds",
+                "track": "Rise Slow",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/23/27/8a/23278a46-aa21-30f3-9e68-213772c53ea7/825181567094.jpg/300x300bb.jpg",
+                "rank": 19
+            },
+            {
+                "name": "DjElynzoo",
+                "track": "My life, My rules",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f5/31/6d/f5316d37-57d2-1512-5f41-b9b7b513c2ad/artwork.jpg/300x300bb.jpg",
+                "rank": 20
+            },
+            {
+                "name": "ERA",
+                "track": "Ameno",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/47/77/73/4777732a-e863-eabc-6375-a4c7be18e7e6/06UMGIM54770.rgb.jpg/300x300bb.jpg",
+                "rank": 21
+            },
+            {
+                "name": "LYRIQ",
+                "track": "Однажды",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/ae/45/27/ae4527d0-acd0-6a29-50b4-60f7bddb7530/cover.jpg/300x300bb.jpg",
+                "rank": 22
+            },
+            {
+                "name": "Мари Краймбрери",
+                "track": "Если устал",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/c0/fc/a1/c0fca128-f430-92c5-f5dd-cfcbed3e8954/cover.jpg/300x300bb.jpg",
+                "rank": 23
+            },
+            {
+                "name": "eneshka soul",
+                "track": "Позывной Келин",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5e/4c/a6/5e4ca6af-6afc-d014-5c6e-e481770c1253/0.jpg/300x300bb.jpg",
+                "rank": 24
+            },
+            {
+                "name": "Егор Крид & МакSим",
+                "track": "Отпускаю",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/86/1a/40/861a4029-b8be-a9a2-76c9-344ffe9ad776/190296236617.jpg/300x300bb.jpg",
+                "rank": 25
+            },
+            {
+                "name": "Adele",
+                "track": "Hello",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/62/bc/87/62bc8791-2a12-4b01-8928-d601684a951c/634904074005.png/300x300bb.jpg",
+                "rank": 26
+            },
+            {
+                "name": "Чёрный капитал & Елена Народная",
+                "track": "Нравишься",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/11/1f/03/111f03ac-bc22-9fa2-b90e-bea60d147881/0.jpg/300x300bb.jpg",
+                "rank": 27
+            },
+            {
+                "name": "Koss & ПЛУТТО",
+                "track": "Земляк",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/43/8c/34/438c34f5-d859-bb13-c99c-0468296db210/cover.jpg/300x300bb.jpg",
+                "rank": 28
+            },
+            {
+                "name": "Elton John & Dua Lipa",
+                "track": "Cold Heart (PNAU Remix)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ec/2f/92/ec2f929f-e7ea-b291-42d7-75081bd808a1/21UMGIM68484.rgb.jpg/300x300bb.jpg",
+                "rank": 29
+            },
+            {
+                "name": "Микаэл Таривердиев",
+                "track": "Снег над Ленинградом",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/d9/5a/f0/d95af062-2365-3655-8f5f-663375ed895a/cover.jpg/300x300bb.jpg",
+                "rank": 31
+            },
+            {
+                "name": "Modern Talking",
+                "track": "You're My Heart, You're My Soul",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/b0/99/e8/b099e8f1-370d-7814-c75f-ae2e5313aaf6/mzi.ghqlcxdt.jpg/300x300bb.jpg",
+                "rank": 32
+            },
+            {
+                "name": "Аркадий Хоралов & Ирина Ортман",
+                "track": "Новогодние игрушки",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/72/6c/93/726c938f-767f-0988-f874-a8c036694442/cover.jpg/300x300bb.jpg",
+                "rank": 33
+            },
+            {
+                "name": "ARTIK & ASTI",
+                "track": "Гармония",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/95/a5/e0/95a5e0dd-9861-8e90-044a-5eaa31d5297e/190296293276.jpg/300x300bb.jpg",
+                "rank": 34
+            },
+            {
+                "name": "AC/DC",
+                "track": "Highway to Hell",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/bb/a2/f0/bba2f0d7-4d9e-c617-d49e-3ae02fd5d440/dj.xbkfgllk.jpg/300x300bb.jpg",
+                "rank": 35
+            },
+            {
+                "name": "The Neighbourhood",
+                "track": "Softcore",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/fc/d0/89/fcd0899c-2236-a726-9ce2-ebb110e2204d/886447414545.jpg/300x300bb.jpg",
+                "rank": 36
+            },
+            {
+                "name": "Jax Jones & MNEK",
+                "track": "Where Did You Go?",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/75/39/0b/75390bbc-2dff-f39d-e3d5-95851a98f31a/21UM1IM53248.rgb.jpg/300x300bb.jpg",
+                "rank": 38
+            },
+            {
+                "name": "VIILLAR",
+                "track": "Detroit and Square's Mod (Radio Edit)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/4e/b1/d3/4eb1d3c1-a000-5798-5132-14e52d60db70/0.jpg/300x300bb.jpg",
+                "rank": 39
+            }
+        ]
+    },
+    "us": {
+        "updated": 1797244190,
+        "items": [
+            {
+                "name": "Mariah Carey",
+                "track": "All I Want for Christmas Is You",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/c6/b7/27/c6b727f7-3a32-6b43-cee2-05bb71daf1cf/dj.itfmdeif.jpg/300x300bb.jpg",
+                "rank": 1
+            },
+            {
+                "name": "Bobby Helms",
+                "track": "Jingle Bell Rock",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/e8/18/6b/e8186bf9-5696-e721-b273-a5f173caf8c1/18UMGIM07062.rgb.jpg/300x300bb.jpg",
+                "rank": 2
+            },
+            {
+                "name": "Kelly Clarkson",
+                "track": "Underneath the Tree",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/d8/e3/a5/d8e3a5f3-9296-07cc-9714-26069c01fd44/886448741190.jpg/300x300bb.jpg",
+                "rank": 3
+            },
+            {
+                "name": "The Ronettes",
+                "track": "Sleigh Ride",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2e/92/5f/2e925fa4-6a4e-a15e-7cfc-bb3f13f053e1/mzi.ermvbetx.jpg/300x300bb.jpg",
+                "rank": 4
+            },
+            {
+                "name": "Brenda Lee",
+                "track": "Rockin' Around the Christmas Tree (Single)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d4/ea/6b/d4ea6b89-f9ac-f476-270d-66931315bc4c/06UMGIM02727.rgb.jpg/300x300bb.jpg",
+                "rank": 5
+            },
+            {
+                "name": "Nat \"King\" Cole",
+                "track": "The Christmas Song (Merry Christmas to You)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/0f/19/eb/0f19eb0e-1d72-9b00-6e3b-4a8a6fca817d/18UMGIM52342.rgb.jpg/300x300bb.jpg",
+                "rank": 6
+            },
+            {
+                "name": "Gene Autry",
+                "track": "Rudolph the Red-Nosed Reindeer",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/9a/20/2a/9a202ab8-bbdd-7df5-dfd7-7157c489bfb7/mzi.jjfufjvk.jpg/300x300bb.jpg",
+                "rank": 7
+            },
+            {
+                "name": "Dean Martin",
+                "track": "Let It Snow! Let It Snow! Let It Snow!",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/87/ee/3a/87ee3ae8-dc96-e287-6f1e-2332d4ae4c1d/13UAEIM07388.rgb.jpg/300x300bb.jpg",
+                "rank": 8
+            },
+            {
+                "name": "Andy Williams",
+                "track": "It's the Most Wonderful Time of the Year",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/d9/84/16/d98416a4-d960-4602-8f2c-4f03165d434d/mzi.hohpjzfa.jpg/300x300bb.jpg",
+                "rank": 9
+            },
+            {
+                "name": "Don Toliver",
+                "track": "VOGUE (feat. Tame Impala & FKA twigs)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/87/aa/a387aaf2-367f-5445-1196-5ae316b7eba4/075679547279.jpg/300x300bb.jpg",
+                "rank": 10
+            },
+            {
+                "name": "Wham!",
+                "track": "Last Christmas (Single Version)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/eb/4a/f9/eb4af984-fc68-56ab-7b89-1d070c04e1dd/5099765318524.jpg/300x300bb.jpg",
+                "rank": 11
+            },
+            {
+                "name": "Jonas Brothers",
+                "track": "Like It's Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/27/9d/df/279ddfe1-74db-1929-b48e-8faade18e3a1/19UMGIM98457.rgb.jpg/300x300bb.jpg",
+                "rank": 12
+            },
+            {
+                "name": "Ella Langley",
+                "track": "Choosin' Texas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e2/91/4d/e2914d0a-7f1d-f04c-fbf4-c50b38548838/196873638690.jpg/300x300bb.jpg",
+                "rank": 13
+            },
+            {
+                "name": "Ariana Grande",
+                "track": "Santa Tell Me",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/60/c8/2b/60c82b22-cd58-cdcd-5b51-6fad7a8b7055/14UMGIM55455.rgb.jpg/300x300bb.jpg",
+                "rank": 14
+            },
+            {
+                "name": "Darlene Love",
+                "track": "Christmas (Baby Please Come Home)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2e/92/5f/2e925fa4-6a4e-a15e-7cfc-bb3f13f053e1/mzi.ermvbetx.jpg/300x300bb.jpg",
+                "rank": 15
+            },
+            {
+                "name": "Michael Bublé",
+                "track": "It's Beginning To Look a Lot Like Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/37/2d/6e/372d6e16-7a32-91f0-1a03-0f2d9dbe389e/093624942788.jpg/300x300bb.jpg",
+                "rank": 16
+            },
+            {
+                "name": "Justin Bieber",
+                "track": "Mistletoe",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/71/b9/49/71b9493c-57d3-c2dc-0ef0-d38417d7e937/11UMGIM34123.rgb.jpg/300x300bb.jpg",
+                "rank": 17
+            },
+            {
+                "name": "Elton John",
+                "track": "Step into Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/dc/02/ee/dc02ee4a-ff56-75df-64d4-9afcf8c0885d/18UMGIM35649.rgb.jpg/300x300bb.jpg",
+                "rank": 18
+            },
+            {
+                "name": "Burl Ives",
+                "track": "A Holly Jolly Christmas (Single Version)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/56/af/6a/56af6a9b-6c5c-5ce2-ca5e-76ea29bb5feb/06UMGIM17860.rgb.jpg/300x300bb.jpg",
+                "rank": 19
+            },
+            {
+                "name": "Eagles",
+                "track": "Please Come Home for Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music2/v4/b7/b1/5a/b7b15a8e-bf61-11be-4a64-cde4904c5daa/603497214266.jpg/300x300bb.jpg",
+                "rank": 20
+            },
+            {
+                "name": "Eartha Kitt",
+                "track": "Santa Baby",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a4/4c/02/a44c02d8-1b39-2b9e-525b-b9febd4685dc/196872062465.jpg/300x300bb.jpg",
+                "rank": 23
+            },
+            {
+                "name": "Katy Perry",
+                "track": "Cozy Little Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/7e/bb/cc/7ebbcc2c-0f40-aad8-b598-8d4c5d8b38c9/18UMGIM75340.rgb.jpg/300x300bb.jpg",
+                "rank": 24
+            },
+            {
+                "name": "Lil Baby",
+                "track": "In A Minute",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/9f/c0/99/9fc09958-180d-e66a-bbf7-9462289435f6/22UM1IM13098.rgb.jpg/300x300bb.jpg",
+                "rank": 25
+            },
+            {
+                "name": "José Feliciano",
+                "track": "Feliz Navidad",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/cf/a7/f8/cfa7f807-e9a6-758d-97e0-f1cd843b5a20/mzi.vcbwvmqu.jpg/300x300bb.jpg",
+                "rank": 26
+            },
+            {
+                "name": "Drake",
+                "track": "Janice STFU",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/35/b9/06/35b90629-a873-14f8-4789-ffc324960038/26UMGIM63614.rgb.jpg/300x300bb.jpg",
+                "rank": 27
+            },
+            {
+                "name": "Chuck Berry",
+                "track": "Run Rudolph Run",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/3a/7a/1b/3a7a1ba9-cbbb-8c92-11c9-a29934045529/06UMGIM18712.rgb.jpg/300x300bb.jpg",
+                "rank": 29
+            },
+            {
+                "name": "KAROL G, Judeline & rusowsky",
+                "track": "BbY WOW",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2b/66/b2/2b66b26c-ab23-faa1-c4ee-06fa2cce8f76/26UM1IM00558.rgb.jpg/300x300bb.jpg",
+                "rank": 30
+            },
+            {
+                "name": "Stevie Wonder",
+                "track": "What Christmas Means To Me",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/48/38/75/4838752f-752a-524a-7621-5011c99c202d/24UMGIM56142.rgb.jpg/300x300bb.jpg",
+                "rank": 31
+            },
+            {
+                "name": "Doris Day",
+                "track": "Here Comes Santa Claus (Down Santa Claus Lane)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music/80/fb/0a/mzi.xfsqwzrx.jpg/300x300bb.jpg",
+                "rank": 32
+            },
+            {
+                "name": "Jackson 5",
+                "track": "Santa Claus Is Coming To Town",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/89/c0/56/89c05699-ce9c-05f0-bda9-fcb090e27075/19UMGIM10617.rgb.jpg/300x300bb.jpg",
+                "rank": 33
+            },
+            {
+                "name": "Morgan Wallen",
+                "track": "Last Thing You Need",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/d3/1c/5dd31c9c-1e1c-0bbc-104f-4a42e2bb4c59/075679556424.jpg/300x300bb.jpg",
+                "rank": 34
+            },
+            {
+                "name": "Donny Hathaway",
+                "track": "This Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/50/f8/64/50f86432-2051-dcb6-c80c-26751db6c88a/mzi.nsvpouqk.jpg/300x300bb.jpg",
+                "rank": 35
+            },
+            {
+                "name": "Bing Crosby",
+                "track": "White Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/9f/05/d3/9f05d3bb-c85c-3d87-af68-a82129e86f1f/06UMGIM06377.rgb.jpg/300x300bb.jpg",
+                "rank": 37
+            },
+            {
+                "name": "Dan + Shay",
+                "track": "Officially Christmas",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/3a/bd/73/3abd7307-f07d-4ac9-0100-d35bf05f061c/054391911902.jpg/300x300bb.jpg",
+                "rank": 38
+            },
+            {
+                "name": "Future",
+                "track": "WAIT FOR U (feat. Drake & Tems)",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/65/f2/06/65f2067b-a8ea-239c-c219-8e0f0282dcea/196589073693.jpg/300x300bb.jpg",
+                "rank": 40
+            },
+            {
+                "name": "Taylor Swift",
+                "track": "Christmas Tree Farm",
+                "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ca/55/5a/ca555a0e-c360-26e6-437d-098b0089482a/19UM1IM09492.rgb.jpg/300x300bb.jpg",
+                "rank": 44
+            }
+        ]
+    }
+}
