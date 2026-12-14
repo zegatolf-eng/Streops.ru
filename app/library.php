@@ -32,7 +32,10 @@ function libraryOrder(array $ch,string $query,string $hint='',?array $limits=nul
 function libraryManage(array $ch): never {
     $op=post('op');
     if ($op==='mode') {
+        if (!in_array(post('source'),['library','youtube','soundcloud'],true)) throw new UserError('Выберите источник музыки.');
         setPref($ch,'library-mode',['enabled'=>post('source')==='library','source'=>post('source')]);
+        $auto=mixOptions($ch);
+        if ($auto['enabled'] && $auto['activeUntil']>time()) mixRefill($ch,true);
         go('/panel/music');
     }
     if ($op==='upload') {

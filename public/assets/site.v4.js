@@ -65,7 +65,7 @@ if (obsClient) {
     if(!frame || frame.dataset.song!==event.detail || frame.dataset.ended) return;
     frame.dataset.ended='1';
     try {
-      const result=await fetch(location.pathname+'?client='+obsClient,{method:'POST',body:new URLSearchParams({ended:event.detail})});
+      const result=await fetch(location.pathname+'?client='+obsClient,{method:'POST',body:new URLSearchParams({ended:event.detail,failed:obs.dataset.state==='failed'?'1':'0'})});
       if(!result.ok) throw Error();
     } catch {delete frame.dataset.ended;}
   });
@@ -107,6 +107,18 @@ function replaceIfChanged(element, html) {
   }
 }
 
+async function refreshMixPicks(revision) {
+  const target=document.getElementById('mix-picks');
+  if(!target) return;
+  try {
+    const response=await fetch('/panel/music?picks=1',{cache:'no-store'});
+    if(!response.ok) return;
+    const data=await response.json();
+    if(revision===musicRevision && data.channel===document.getElementById('music-player')?.dataset.channel && data.html) {
+      target.outerHTML=data.html;
+    }
+  } catch { /* The manual refresh remains available. */ }
+}
 async function poll() {
   if (!active) return;
   if (!document.hidden || obs || music) {
@@ -125,7 +137,7 @@ async function poll() {
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.json();
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
-      if (obs) { obsSeen=Date.now(); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
+      if (obs) { obsSeen=Date.now(); obs.dataset.autoSong=String(!!data.autoSong); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
       if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
       if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement) && !picker.querySelector('details[open]')) {
         picker.innerHTML = data.picker;
@@ -156,7 +168,8 @@ async function poll() {
       if (notices && !notices.contains(document.activeElement)) replaceIfChanged(notices, data.notices);
       if (music && revision===musicRevision && typeof data.music === 'string') {
         const updated = new DOMParser().parseFromString(data.music, 'text/html');
-        for (const id of ['music-player','music-queue','history']) {
+        const switched=document.getElementById('music-player')?.dataset.track!==updated.getElementById('music-player')?.dataset.track;
+        for (const id of ['music-player','music-queue','mix-strip','history']) {
           const current = document.getElementById(id);
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
@@ -168,6 +181,7 @@ async function poll() {
             }
           } else if (current && next && !current.querySelector('details[open]') && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
+        if (switched) refreshMixPicks(revision);
       }
       if (Array.isArray(data.seen)) {
         const seen = new Set(data.seen);
@@ -298,11 +312,19 @@ document.addEventListener('click',event=>{
 });
 if (music) {
   let commands=Promise.resolve();
+  const welcome=document.querySelector('#mix-dialog[data-welcome]');
+  if(welcome){
+    welcome.addEventListener('cancel',event=>{
+      event.preventDefault();
+      welcome.querySelector('header form').requestSubmit();
+    });
+    welcome.showModal();
+  }
   document.addEventListener('submit',event=>{
     const form=event.target;
     if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
     const body=new FormData(form);
-    if(!['sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
+    if(!['mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
     form.dataset.sending='1';
@@ -314,7 +336,7 @@ if (music) {
       status=dialog.querySelector('.music-status')||document.createElement('p');
       status.className='music-status';status.setAttribute('role','status');form.after(status);
     }
-    status.textContent='Сохранение…';
+    status.textContent=body.get('action').startsWith('mix-')||body.get('action')==='song-auto'?'Обновляем подборку…':'Сохранение…';
     commands=commands.then(async()=>{
       if(body.get('action')==='music-output' && body.get('mode')==='obs' && document.querySelector('#music-player[data-route=browser]')){
         document.querySelector('#music-player audio')?.pause();
@@ -341,7 +363,8 @@ if (music) {
         }
         document.getElementById('music-queue').replaceWith(doc.getElementById('music-queue'));
         if(dialog?.open) dialog.close();
-        for(const selector of ['.library-bar','#library-dialog','.panel-aside']) {
+        for(const selector of ['#mix-strip','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
+          if(selector==='#mix-picks' && !doc.querySelector('#mix-picks'))continue;
           if(selector==='.library-bar' && !form.closest('.library-bar') && body.get('action')!=='library')continue;
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);

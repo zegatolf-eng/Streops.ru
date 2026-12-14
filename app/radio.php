@@ -1,0 +1,318 @@
+<?php
+declare(strict_types=1);
+
+// All state belongs to the selected channel, including the choice made in OBS.
+const MIX_GENRES=[
+    'pop'=>'Поп','rock'=>'Рок','hip hop'=>'Хип-хоп','electronic'=>'Электроника',
+    'indie'=>'Инди','phonk'=>'Фонк','lofi'=>'Lo-Fi','soundtrack'=>'Игры и OST',
+    'metal'=>'Метал','jazz'=>'Джаз','ambient'=>'Эмбиент','classical'=>'Классика',
+];
+const MIX_ARTISTS=['Кино','Моя Мишель','Баста','Земфира','The Weeknd','Daft Punk','Linkin Park','Billie Eilish','Imagine Dragons','Kendrick Lamar','Hans Zimmer','C418'];
+const MIX_STYLES=['close'=>'Ближе к любимому','balanced'=>'Баланс','explore'=>'Больше открытий'];
+const MIX_HOURS=[6,12,24,72];
+
+function mixProfile(array $ch): array {
+    return pref($ch,'song-taste')+['artists'=>[],'genres'=>[],'style'=>'balanced','hours'=>24,'onboarded'=>false];
+}
+function mixInput(array $input): array {
+    $selected=$input['artists']??[];
+    $genres=$input['genres']??[];
+    if (!is_array($selected) || !is_array($genres) || !is_string($input['extra']??'')) throw new UserError('Проверьте выбор музыки.');
+    $artists=[];
+    foreach (array_merge($selected,preg_split('/[,;\r\n]+/u',$input['extra']??'')) as $name) {
+        if (!is_string($name)) throw new UserError('Проверьте имя исполнителя.');
+        $name=trim($name);
+        if ($name==='') continue;
+        if (mb_strlen($name)>64 || preg_match('~://|[\x00-\x1f]~',$name)) throw new UserError('Укажите имена исполнителей до 64 символов, без ссылок.');
+        $artists[mb_strtolower($name)]??=$name;
+    }
+    if (count($artists)>20) throw new UserError('Выберите до 20 исполнителей.');
+    $tags=[];
+    foreach ($genres as $genre) if (is_string($genre) && isset(MIX_GENRES[$genre])) $tags[$genre]=true;
+    $hours=(int)($input['hours']??24);
+    $style=$input['style']??'balanced';
+    if (!is_string($style) || !isset(MIX_STYLES[$style]) || !in_array($hours,MIX_HOURS,true)) throw new UserError('Проверьте параметры подбора.');
+    return ['artists'=>array_values($artists),'genres'=>array_keys($tags),'style'=>$style,'hours'=>$hours,'onboarded'=>true];
+}
+function mixText(string $s): string {
+    return trim(preg_replace('/[^\pL\pN]+/u',' ',mb_strtolower($s)));
+}
+function mixIdentity(string $title): string {
+    return mixText(preg_replace('~[\[(](?:official |music |official music )?(?:audio|video|lyrics?|visualizer|клип|remaster(?:ed)?)[^\])]*[\])]~iu','',$title));
+}
+function mixArtist(string $title): string {
+    $bits=preg_split('/\s+[—–-]\s+/u',$title,2);
+    return count($bits)===2 && mb_strlen($bits[0])<=64?trim($bits[0]):'';
+}
+function mixSource(string $url): string {
+    if (str_starts_with($url,'library:')) return 'library';
+    return str_starts_with($url,'https://soundcloud.com/')?'soundcloud':'youtube';
+}
+// Explicit choices dominate. A viewer request alone does not teach the channel a preference.
+function mixAffinity(array $history,array $favorites): array {
+    $scores=[];
+    foreach ($history as $i=>$row) {
+        $name=mixArtist($row['title']);
+        if ($name==='') continue;
+        $favorite=in_array($row['url'],$favorites,true);
+        if (!$favorite && !empty($row['requester_id'])) continue;
+        $weight=$favorite?5:($row['status']==='skipped'?-3:1);
+        $scores[$name]=max(-6,min(9,($scores[$name]??0)+$weight/(1+$i/30)));
+    }
+    arsort($scores);
+    return array_slice($scores,0,40,true);
+}
+function mixTopics(array $profile,array $affinity): array {
+    $learned=array_keys(array_filter($affinity,fn($score)=>$score>0));
+    $topics=[];
+    for ($i=0;$i<20;$i++) {
+        foreach ([$profile['artists'][$i]??'', $profile['genres'][$i]??'', $learned[$i]??''] as $term) {
+            if ($term!=='') $topics[]=(string)$term;
+        }
+    }
+    return array_values(array_unique($topics));
+}
+function mixHistory(array $ch): array {
+    return sql("SELECT url,title,video_id,status,requester_id,created FROM tracks WHERE channel_id=? AND status IN ('played','skipped') AND video_id IS NOT NULL ORDER BY id DESC LIMIT 200",[$ch['id']])->fetchAll();
+}
+function mixRemember(array $ch,array $track): void {
+    if (empty($track['url'])) return;
+    $recent=pref($ch,'mix-recent');
+    $recent[]=[$track['url'],mixIdentity($track['title']),time()];
+    setPref($ch,'mix-recent',array_values(array_filter($recent,fn($r)=>$r[2]>time()-72*3600)));
+}
+function mixWeights(array $items,array $profile,array $history,array $recent,array $favorites,array $hidden,int $now): array {
+    $until=$now-$profile['hours']*3600;
+    $blocked=array_fill_keys($hidden,true); $titles=[]; $heard=[];
+    $affinity=mixAffinity($history,$favorites);
+    $lastArtist=mixText(mixArtist($history[0]['title']??''));
+    foreach ($history as $h) {
+        $heard[$h['url']]=true;
+        if (strtotime($h['created'])>$until) $recent[]=[$h['url'],mixIdentity($h['title']),strtotime($h['created'])];
+    }
+    foreach ($recent as [$url,$title,$time]) {
+        if ($time<=$until) continue;
+        $blocked[$url]=true;
+        if ($title!=='') $titles[$title]=true;
+    }
+    $style=$profile['style'];
+    $out=[];
+    foreach ($items as $item) {
+        $url=$item['url'];
+        if (isset($blocked[$url]) || isset($titles[mixIdentity($item['title'])])) continue;
+        $artist=mixText($item['artist']??mixArtist($item['title']));
+        $haystack=' '.mixText($artist.' '.$item['title'].' '.($item['tags']??'')).' ';
+        $favorite=in_array($url,$favorites,true);
+        $weight=1.0;
+        $item['match']=$favorite?2:0;
+        $why='Новое для вас';
+        if (isset($heard[$url])) { $weight*=0.65; $why='Из истории канала'; }
+        foreach ($profile['genres'] as $g) {
+            if (str_contains($haystack,' '.mixText($g).' ') || str_contains($haystack,' '.mixText(MIX_GENRES[$g]).' ') ||
+                ($g==='soundtrack' && preg_match('/\b(?:ost|bgm|саундтрек)\b/iu',$haystack))) {
+                $item['match']=max(1,$item['match']);
+                $weight+=5; $why='Жанр · '.MIX_GENRES[$g]; break;
+            }
+        }
+        foreach ($affinity as $name=>$score) {
+            if (str_contains($haystack,' '.mixText((string)$name).' ')) {
+                $weight=max(.15,$weight+$score);
+                if ($score>0) $why='Вы слушали · '.$name;
+                break;
+            }
+        }
+        foreach ($profile['artists'] as $name) {
+            if (str_contains($haystack,' '.mixText($name).' ')) {
+                $item['match']=3;
+                $weight+=12; $why='Любимый исполнитель · '.$name; break;
+            }
+        }
+        if ($favorite) { $weight+=9; $why='Из избранного'; }
+        $known=$weight>=4 || $favorite;
+        if ($style==='close') $weight*=$known?2.0:.35;
+        if ($style==='explore' && !$known && !isset($heard[$url])) $weight*=4;
+        if (!empty($item['chart'])) {
+            $weight+=($style==='explore'?3:1);
+            if (!$known) $why='Популярное на YouTube';
+        }
+        if ($artist!=='' && $artist===$lastArtist) $weight*=.22;
+        $item['why']=$why; $item['weight']=$weight;
+        $out[$url]=$item;
+    }
+    // Normalise artist exposure when a search returns many versions by one artist.
+    $counts=[];
+    foreach ($out as $item) {
+        $key=mixText($item['artist']??mixArtist($item['title']));
+        if ($key!=='') $counts[$key]=($counts[$key]??0)+1;
+    }
+    foreach ($out as $url=>$item) {
+        $key=mixText($item['artist']??mixArtist($item['title']));
+        $out[$url]['weight']/=sqrt($counts[$key]??1);
+    }
+    return $out;
+}
+function mixDraw(array $weighted,bool $first=false): ?array {
+    if (!$weighted) return null;
+    if ($first) {
+        $best=max(array_column($weighted,'match'));
+        $weighted=array_filter($weighted,fn($item)=>$item['match']===$best);
+    }
+    $pick=random_int(0,999999)/1000000*array_sum(array_column($weighted,'weight'));
+    foreach ($weighted as $item) {
+        $pick-=$item['weight'];
+        if ($pick<=0) return $item;
+    }
+    return $item;
+}
+
+function mixOptions(array $ch): array {
+    return pref($ch,'song-auto')+['enabled'=>false,'song'=>0,'why'=>'','waiting'=>false,'message'=>'','due'=>0,'activeUntil'=>0];
+}
+function mixWeighted(array $ch): array {
+    $history=mixHistory($ch);
+    $favorites=pref($ch,'song-favorites');
+    $blocked=pref($ch,'mix-hidden');
+    foreach (sql("SELECT url FROM tracks WHERE channel_id=? AND status IN ('playing','queued')",[$ch['id']]) as $row) $blocked[]=$row['url'];
+    return mixWeights(mixCandidates($ch,$history,$favorites),mixProfile($ch),$history,
+        pref($ch,'mix-recent'),$favorites,$blocked,time());
+}
+function mixEmpty(array $ch): string {
+    $mode=sourceMode($ch);
+    if ($mode==='library' && !pref($ch,'library')) return 'В фонотеке нет MP3. Загрузите песни или смените источник.';
+    if ($mode!=='library' && !mixOnline($mode)) return 'Нет доступных песен из избранного. Подключите поиск выбранного сервиса или выберите «Мои MP3».';
+    $error=$mode==='library'?'':(pref($ch,'mix-'.$mode)['error']??'');
+    return $error?:'Все подходящие треки недавно звучали или скрыты. Измените вкусы, интервал повторов или добавьте музыку.';
+}
+// Caller holds the channel lock. Never put generated tracks in front of real requests.
+function playNextSong(array $ch): void {
+    $cid=$ch['id'];
+    if (row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) return;
+    $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
+    $state=mixOptions($ch);
+    $wasWaiting=$state['waiting'];
+    $state['waiting']=false;
+    if (($state['failures']??0)<3) $state['message']='';
+    $state['song']=0;
+    $state['why']='';
+    if ($state['enabled']) {
+        if (!$wasWaiting) $state['activeUntil']=time()+3600;
+        if (!$state['due']) $state['due']=time();
+    }
+    if ($next) {
+        sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
+    } elseif ($state['enabled']) {
+        $options=mixWeighted($ch);
+        $pick=mixDraw($options,!empty($state['first']));
+        if ($pick) {
+            $pos=(int)row('SELECT COALESCE(MAX(position),0)+1 AS pos FROM tracks WHERE channel_id=?',[$cid])['pos'];
+            sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,'playing')",
+                [$cid,$pick['title'],$pick['url'],$pick['video_id'],$pos]);
+            $state['activeUntil']=time()+3600;
+            $state['first']=false;
+            $state['song']=(int)db()->lastInsertId();
+            $state['why']=$pick['why'];
+            if (count($options)<6) $state['due']=time();
+        } else {
+            $state['waiting']=mixOnline(sourceMode($ch));
+            $state['message']=mixEmpty($ch);
+            $state['due']=time();
+        }
+    }
+    setPref($ch,'song-auto',$state);
+}
+function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false): void {
+    $state=mixOptions($ch);
+    if ($failed && (!$state['enabled'] || (int)$state['song']!==(int)$track['id'])) return;
+    $state['failures']=$failed?($state['failures']??0)+1:0;
+    if ($state['failures']>=3) {
+        $state['enabled']=false;
+        $state['message']='Три трека подряд недоступны. Автоподбор выключен. Проверьте источник.';
+    }
+    setPref($ch,'song-auto',$state);
+    $skip=$skip || $failed;
+    sql("UPDATE tracks SET status=? WHERE id=? AND channel_id=? AND status='playing'",[$skip?'skipped':'played',$track['id'],$ch['id']]);
+    mixRemember($ch,$track);
+    playNextSong($ch);
+}
+// Start only on an explicit request, or when a previously requested refill was pending.
+function mixRefill(array $ch,bool $explicit=false): void {
+    mixFetch($ch);
+    atomic(function() use($ch,$explicit) {
+        $cid=$ch['id'];
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+        $state=mixOptions($ch);
+        if (!$state['enabled'] || (!$explicit && !$state['activeUntil'])) return;
+        if (($explicit || $state['waiting']) && !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) {
+            playNextSong($ch);
+            $state=mixOptions($ch);
+        }
+        if ($explicit) $state['activeUntil']=time()+3600;
+        $state['due']=time()+($state['waiting']?180:($explicit?60:300));
+        setPref($ch,'song-auto',$state);
+    });
+}
+function mixWorker(float $deadline): void {
+    if (microtime(true)>$deadline-16) return;
+    $ch=row("SELECT c.id FROM preferences p JOIN channels c ON c.id=p.channel_id
+        WHERE p.name='song-auto' AND JSON_EXTRACT(p.value,'$.enabled')=true
+        AND JSON_EXTRACT(p.value,'$.activeUntil')>UNIX_TIMESTAMP()
+        AND JSON_EXTRACT(p.value,'$.due')<=UNIX_TIMESTAMP()
+        ORDER BY CAST(JSON_EXTRACT(p.value,'$.due') AS UNSIGNED) LIMIT 1");
+    if (!$ch) return;
+    try { mixRefill($ch); }
+    catch (Throwable $e) { error_log('STREOPS: recommendation refresh failed'); }
+}
+function mixAction(array $ch,string $action): never {
+    $cid=$ch['id'];
+    $refresh=false;
+    atomic(function() use($ch,$cid,$action,&$refresh) {
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+        $state=mixOptions($ch);
+        if ($action==='mix-profile') {
+            $profile=mixInput($_POST);
+            setPref($ch,'song-taste',$profile);
+            if (post('restore')==='1') setPref($ch,'mix-hidden',[]);
+            $refresh=true;
+        }
+        if ($action==='mix-later') {
+            $profile=mixProfile($ch); $profile['onboarded']=true;
+            setPref($ch,'song-taste',$profile);
+            return;
+        }
+        if ($action==='mix-next' || $action==='mix-hide') {
+            $track=row("SELECT * FROM tracks WHERE id=? AND channel_id=? AND status='playing'",[(int)post('id'),$cid]);
+            if (!$track) return;
+            if ($action==='mix-hide') {
+                $hidden=pref($ch,'mix-hidden');
+                $hidden[]=$track['url'];
+                setPref($ch,'mix-hidden',array_values(array_unique($hidden)));
+            }
+            advanceMusic($ch,$track,true);
+            $refresh=mixOptions($ch)['waiting'];
+            return;
+        }
+        if ($action==='mix-refresh' || $action==='mix-preview') {
+            $refresh=true;
+            return;
+        }
+        $state['failures']=0;
+        $state['enabled']=post('enabled')==='1';
+        $state['first']=$state['enabled'];
+        $state['waiting']=false; $state['message']='';
+        $state['due']=$state['enabled']?time()+60:0;
+        $state['activeUntil']=$state['enabled']?time()+3600:0;
+        setPref($ch,'song-auto',$state);
+        $refresh=$refresh || $state['enabled'];
+        if ($state['enabled'] && !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) {
+            playNextSong($ch);
+            $refresh=mixOptions($ch)['waiting'];
+        }
+    });
+    if ($refresh) {
+        if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
+        limit('mix-refresh:'.$cid,12,60);
+        if ($action==='mix-preview') mixFetch($ch);
+        else mixRefill($ch,true);
+    }
+    go('/panel/music');
+}

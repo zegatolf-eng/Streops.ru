@@ -45,6 +45,7 @@ if ($channel && microtime(true)<$deadline-16) {
     file_put_contents($file,(string)$channel['id'],LOCK_EX);
 }
 workProviderJobs($deadline);
+mixWorker($deadline);
 if ($channel && twitchReady()) {
     foreach (['',(string)$channel['twitch_id']] as $owner) {
         if (microtime(true)>$deadline-8) break;

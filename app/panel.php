@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__.'/song_search.php';
 require_once __DIR__.'/library.php';
+require_once __DIR__.'/radio.php';
+require_once __DIR__.'/radio_catalog.php';
 
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
@@ -44,9 +46,19 @@ function modifyTrack(array $ch,string $action,int $id): void {
         $track=row('SELECT * FROM tracks WHERE channel_id=? AND id=?',[$ch['id'],$id]);
         if (!$track) throw new UserError('Заказ не найден.');
         if ($action==='play' && $track['status']==='queued' && $track['video_id']) {
+            $prior=row("SELECT title,url FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
+            if ($prior) mixRemember($ch,$prior);
             sql("UPDATE tracks SET status='played' WHERE channel_id=? AND status='playing'",[$ch['id']]);
             sql("UPDATE tracks SET status='playing' WHERE channel_id=? AND id=?",[$ch['id'],$id]);
         } elseif ($action==='skip' && in_array($track['status'],['queued','playing'],true)) {
+            if ($track['status']==='playing') {
+                mixRemember($ch,$track);
+                $state=mixOptions($ch);
+                $state['waiting']=false;
+                $state['activeUntil']=0;
+                $state['message']='Воспроизведение остановлено.';
+                setPref($ch,'song-auto',$state);
+            }
             sql("UPDATE tracks SET status='skipped' WHERE channel_id=? AND id=?",[$ch['id'],$id]);
         } elseif (in_array($action,['up','down'],true) && $track['status']==='queued') {
             $op=$action==='up'?'<':'>'; $direction=$action==='up'?'DESC':'ASC';
@@ -60,19 +72,6 @@ function modifyTrack(array $ch,string $action,int $id): void {
             }
         } else throw new UserError('Действие недоступно для этого заказа.');
     });
-}
-function advanceMusic(array $ch,array $track,array $favorites): void {
-    $cid=$ch['id'];
-    sql("UPDATE tracks SET status='played' WHERE id=?",[$track['id']]);
-    $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
-    if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
-    elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
-        $mode=sourceMode($ch);
-        if ($mode!=='youtube') $favorites=array_filter($favorites,fn($url)=>str_starts_with($url,$mode==='library'?'library:':'https://soundcloud.com/'));
-        if (!$favorites) return;
-        $url=$favorites[array_rand($favorites)];
-        sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
-    }
 }
 function musicOutput(array $ch): array {
     $widget=row("SELECT hash FROM widgets WHERE channel_id=? AND kind='track'",[$ch['id']]);
@@ -196,10 +195,7 @@ function panelPost(array $u,array $ch): never {
         }
         go('/panel/music');
     }
-    if ($action==='song-auto') {
-        setPref($ch,'song-auto',['enabled'=>post('enabled')==='1']);
-        go('/panel/music');
-    }
+    if (in_array($action,['song-auto','mix-profile','mix-later','mix-next','mix-hide','mix-refresh','mix-preview'],true)) mixAction($ch,$action);
     if ($action==='song-favorite' || $action==='song-ended') {
         atomic(function() use($ch,$cid,$action) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
@@ -212,7 +208,7 @@ function panelPost(array $u,array $ch): never {
                 setPref($ch,'song-favorites',array_values($favorites));
                 return;
             }
-            if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,$favorites);
+            if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,false,post('failed')==='1');
         });
         go('/panel/music');
     }
@@ -409,7 +405,7 @@ function widgetResponse(string $hash): never {
             $state=musicOutput($record);
             if ($state['mode']!=='obs' || $state['client']!==$client || $state['hash']!==$hash) return;
             $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$record['id'],(int)post('ended')]);
-            if ($track) advanceMusic($record,$track,pref($record,'song-favorites'));
+            if ($track) advanceMusic($record,$track,false,post('failed')==='1');
         });
         jsonOut(['ok'=>true]);
     }
@@ -430,6 +426,8 @@ function widgetResponse(string $hash): never {
         $html='<h2>'.h($playing['title']??'Очередь пуста').'</h2>';
         $output=musicOutput($record);
         if ($playing && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
+            $auto=mixOptions($record);
+            $autoSong=$auto['enabled'] && (int)$auto['song']===(int)$playing['id'];
             $html.=songMedia($playing,$client);
         }
     }
@@ -438,6 +436,6 @@ function widgetResponse(string $hash): never {
         $html='<h2>'.h($stream['title']??($record['stream_checked']?'Вне эфира':'Нет данных')).'</h2>';
         if ($stream) $html.='<p>'.h($stream['viewer_count']).' зрителей</p>';
     }
-    if (query('data')==='1') jsonOut(['html'=>$html,'audio'=>$record['kind']==='track'?pref($record,'music-audio')+['volume'=>75,'quiet'=>false]:null]);
+    if (query('data')==='1') jsonOut(['html'=>$html,'autoSong'=>$autoSong??false,'audio'=>$record['kind']==='track'?pref($record,'music-audio')+['volume'=>75,'quiet'=>false]:null]);
     htmlPage(WIDGETS[$record['kind']],'<main id="obs" data-kind="'.h($record['kind']).'">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
 }

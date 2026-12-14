@@ -84,7 +84,21 @@
     const reason={2:'Некорректный идентификатор видео.',5:'Браузер не смог запустить видеоплеер.',100:'Видео удалено или доступно только авторизованным зрителям.',101:'Автор запретил встраивание этого видео.',150:'Автор запретил встраивание этого видео.',153:'YouTube не получил подтверждение адреса сайта.'};
     report(code?'YouTube, ошибка '+code+'. '+(reason[code]||'Воспроизведение недоступно.'):'Плеер не ответил. Проверьте доступ к YouTube в этом браузере.');
   }
+  let failedTimer;
   function playback(state) {
+    if (state==='failed'){
+      clearTimeout(failedTimer);
+      const failedFrame=frame;
+      failedTimer=setTimeout(()=>{
+        if(!failedFrame?.isConnected || frame!==failedFrame)return;
+        if(widget){
+          if(widget.dataset.autoSong==='true') window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
+        }else if(document.querySelector('#mix-strip.mix-on input[value="mix-hide"]')){
+          const form=failedFrame.parentElement.querySelector('.song-ended');
+          if(form){form.elements.failed.value='1';form.requestSubmit();}
+        }
+      },2300);
+    }else if(state==='playing' || state==='blocked') clearTimeout(failedTimer);
     const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите «Включить трек»',failed:'Ошибка воспроизведения'};
     if(widget) widget.dataset.state=state;
     const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
