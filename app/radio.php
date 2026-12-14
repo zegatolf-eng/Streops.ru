@@ -49,7 +49,7 @@ function mixArtist(string $title): string {
 }
 function mixSource(string $url): string {
     if (str_starts_with($url,'library:')) return 'library';
-    return str_starts_with($url,'https://soundcloud.com/')?'soundcloud':'youtube';
+    return str_starts_with($url,'https://soundcloud.com/')?'soundcloud':'legacy';
 }
 // Explicit choices dominate. A viewer request alone does not teach the channel a preference.
 function mixAffinity(array $history,array $favorites): array {
@@ -171,7 +171,7 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
         if ($style==='explore' && !$known && !isset($heard[$url])) $weight*=4;
         if (!empty($item['chart'])) {
             $weight+=($style==='explore'?3:1);
-            if (!$known) $why='Популярное на YouTube';
+            if (!$known) $why='Популярная музыка';
         }
         if ($artist!=='' && $artist===$lastArtist) $weight*=.22;
         $item['why']=$why; $item['weight']=$weight;
@@ -226,6 +226,7 @@ function mixEmpty(array $ch): string {
 // Caller holds the channel lock. Never put generated tracks in front of real requests.
 function playNextSong(array $ch): void {
     $cid=$ch['id'];
+    reviewVideoOrders($ch);
     if (row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) return;
     $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
     $state=mixOptions($ch);

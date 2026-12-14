@@ -138,3 +138,5 @@
 }
 .widget-preview .metrics small { white-space: normal }
 #obs iframe[data-song] { width:100%; min-height:200px; aspect-ratio:16/9; border:0 }
+.home-playing .cover .track-art,.queue-preview-row .track-art{display:block;width:100%;height:100%;object-fit:cover;border-radius:8px}
+.queue-preview-row .track-art{width:26px;height:26px;border-radius:5px}

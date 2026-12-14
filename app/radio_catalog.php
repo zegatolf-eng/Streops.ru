@@ -2,39 +2,6 @@
 declare(strict_types=1);
 
 // Discovery runs outside channel transactions. Never request provider data during a live poll.
-function mixYoutube(string $topic,array $limits): array {
-    $key=cfg('YOUTUBE_API_KEY');
-    $params=['part'=>'snippet,status,contentDetails,statistics','key'=>$key];
-    if ($topic==='') {
-        $params+=['chart'=>'mostPopular','videoCategoryId'=>10,'maxResults'=>40];
-    } else {
-        [$status,$search]=songLookup('https://www.googleapis.com/youtube/v3/search',[
-            'part'=>'snippet','type'=>'video','videoEmbeddable'=>'true','videoSyndicated'=>'true',
-            'q'=>songSearchText($topic),'maxResults'=>24,'safeSearch'=>'strict','key'=>$key,
-        ]);
-        if ($status!==200) throw new UserError('Поиск YouTube недоступен. Проверьте ключ и квоту.');
-        $ids=array_column(array_column($search['items']??[],'id'),'videoId');
-        if (!$ids) return [];
-        $params['id']=implode(',',$ids);
-    }
-    [$status,$body]=songLookup('https://www.googleapis.com/youtube/v3/videos',$params);
-    if ($status!==200) throw new UserError('YouTube не вернул список треков. Проверьте ключ и квоту.');
-    $items=[];
-    foreach ($body['items']??[] as $v) {
-        $id=$v['id']??'';
-        if (!preg_match('/^[a-zA-Z0-9_-]{11}$/D',$id) || !youtubeMusicEligible($v,$limits)) continue;
-        $meta=$v['snippet']??[];
-        if (musicScore($meta,$topic)<=0) continue;
-        $artist=preg_replace('/ - Topic$/i','',$meta['channelTitle']??'');
-        $title=mb_substr($meta['title'],0,160);
-        if (!$title) continue;
-        $url='https://www.youtube.com/watch?v='.$id;
-        $items[$url]=['url'=>$url,'title'=>$title,'video_id'=>$id,'artist'=>mixArtist($title)?:$artist,
-            'tags'=>mb_substr(implode(' ',array_slice($meta['tags']??[],0,8)),0,140).' '.$topic,
-            'chart'=>$topic==='','fetched'=>time()];
-    }
-    return $items;
-}
 function mixSoundcloud(string $topic,array $limits): array {
     $params=['q'=>$topic===''?'popular music':(gameRequest($topic)?songSearchText($topic):$topic),
         'limit'=>32,'access'=>'playable','linked_partitioning'=>'true','duration[to]'=>$limits['minutes']*60000];
@@ -51,6 +18,7 @@ function mixSoundcloud(string $topic,array $limits): array {
         if (($item['access']??'')!=='playable' || ($item['embeddable_by']??'all')!=='all' ||
             empty($item['duration']) || $item['duration']>$limits['minutes']*60000 || musicScore($item,$topic)<=0) continue;
         try { $url=soundUrl($item['permalink_url']??''); } catch (UserError) {continue;}
+        cacheSoundCover($url,$item['artwork_url']??'');
         $artist=$item['user']['username']??'';
         $items[$url]=['url'=>$url,'video_id'=>'sc'.substr(hash('sha256',$url),0,10),
             'title'=>mb_substr(trim($artist.' — '.$item['title']),0,160),'artist'=>mb_substr($artist,0,80),
@@ -59,7 +27,7 @@ function mixSoundcloud(string $topic,array $limits): array {
     return $items;
 }
 function mixOnline(string $mode): bool {
-    return match ($mode) {'youtube'=>cfg('YOUTUBE_API_KEY')!=='','soundcloud'=>soundReady(),default=>false};
+    return $mode==='soundcloud' && soundReady();
 }
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
@@ -122,7 +90,7 @@ function mixFetch(array $ch,bool $preferSimilar=false): void {
         if ($topic===null) return;
         $pool['attempt']=time();
         try {
-            $found=$mode==='youtube'?mixYoutube($topic,songOptions($ch)):mixSoundcloud($topic,songOptions($ch));
+            $found=mixSoundcloud($topic,songOptions($ch));
             $pool['times'][$topic]=time();
             $pool['times']=array_filter($pool['times'],fn($time)=>$time>time()-21600);
             $pool['items']=array_slice($found+array_filter($pool['items'],fn($t)=>$t['fetched']>time()-86400),0,140,true);

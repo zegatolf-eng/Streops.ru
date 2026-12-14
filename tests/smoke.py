@@ -115,7 +115,7 @@ for _ in range(2):
     assert webhook("notification", "channel.chat.message", suffix + "-event", body)[0] == 204
 assert 'fixture_viewer' in http("/panel/viewer?id=12345")
 live = json.loads(http("/api/live?mode=stream"))
-assert live["chat"].count("&lt;script&gt;hello") == 1 and "<script>hello" not in live["chat"]
+assert live["chat"].count("<p>&lt;script&gt;hello") == 1 and "<script>hello" not in live["chat"]
 assert json.loads(http("/api/live?mode=stream&after=" + str(live["cursor"])))["chat"] == ""
 assert webhook("notification", "channel.chat.message_delete", suffix + "-deleted", {"message_id": body["message_id"]})[0] == 204
 assert json.loads(http("/api/live?mode=stream"))["chat"] == ""
@@ -150,16 +150,19 @@ assert "Нет данных" in http(path)
 post("/panel/action", http("/panel/widgets"), action="widget-revoke", kind="stream")
 assert "Виджет недоступен" in http(path, accepted=(404,))
 
-music = post("/panel/action", http("/panel/music"), action="track-add", title="Тестовый трек",
-             url="https://www.youtube.com/watch?v=abcdef12345")
+# Seed one approved audio order without contacting a third-party service.
+db_php("$owner=row('SELECT c.id FROM channels c JOIN twitch_accounts t ON c.owner_id=t.user_id WHERE t.twitch_id=?',[$argv[1]]); sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,1)',[$owner['id'],'Тестовый трек','https://soundcloud.com/test/fixture','sc0123456789']);", broadcaster)
+music = http("/panel/music")
 assert "Тестовый трек" in music
 track = re.search(r'name="id" value="(\d+)"', music).group(1)
-assert "/embed/abcdef12345" in post("/panel/action", music, action="track-change", id=track, operation="play")
+playing = post("/panel/action", music, action="track-change", id=track, operation="play")
+assert 'data-sc="https://soundcloud.com/test/fixture"' in playing and 'class="track-art"' in playing
+assert "youtube.com" not in playing and 'data-seek' in playing
 assert "История заказов" in post("/panel/action", http("/panel/music"), action="track-change", id=track, operation="skip")
 
 db_php("sql('UPDATE channels SET twitch_id=NULL,credentials=NULL WHERE twitch_id=?',[$argv[1]]);", broadcaster)
-assert "Выбранный период доступен" in http("/panel/analytics?period=quarter", accepted=(422,))
-post("/panel/action", http("/panel/settings"), action="logout")
+assert "Аналитика" in http("/panel/analytics?period=quarter")
+post("/panel/action", http("/panel/settings?tab=security"), action="logout")
 assert "Войти через Twitch" in http("/panel")
 
 member = str(int(broadcaster) + 1000000000)
@@ -171,4 +174,4 @@ assert "Чат трансляции" in post("/panel/action", team, action="chan
 assert "Режимы автомодерации" in http("/panel/moderation")
 assert "не предоставил доступ" in http("/panel/settings", accepted=(422,))
 assert "не предоставил доступ" in http("/panel/analytics", accepted=(422,))
-print("PASS: routing, Twitch OAuth redirect, callback state, Twitch identity fixtures, CSRF, disabled local auth, signed EventSub, acknowledged send, dedup, 7TV rendering, chat deletion, OBS link revocation, YouTube queue, plan guard, channel permissions")
+print("PASS: routing, Twitch OAuth redirect, callback state, Twitch identity fixtures, CSRF, disabled local auth, signed EventSub, acknowledged send, dedup, 7TV rendering, chat deletion, OBS link revocation, audio queue, Pro analytics, channel permissions")

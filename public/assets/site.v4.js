@@ -4,7 +4,8 @@ function retryImage(img) {
   if(img.matches?.('.artist-record img')){img.hidden=true;return;}
   if (!img.matches?.('img[data-image-fallback]')) return;
   const fallback = img.dataset.imageFallback;
-  delete img.dataset.imageFallback;
+  if(img.matches('.track-art') && fallback!=='/assets/music/record.svg')img.dataset.imageFallback='/assets/music/record.svg';
+  else delete img.dataset.imageFallback;
   img.src = fallback;
 }
 document.addEventListener('error', event => retryImage(event.target), true);
@@ -103,6 +104,17 @@ if (document.querySelector('#stream-status')) {
 
 function replaceIfChanged(element, html) {
   if (element && typeof html === 'string' && element.dataset.snapshot !== html) {
+    // A changed cover or title must never remount the same playing OBS source.
+    const activeMedia=element===obs && element.querySelector('[data-song]');
+    if(activeMedia){
+      const updated=new DOMParser().parseFromString(html,'text/html');
+      const info=updated.querySelector('.obs-track');
+      if(info && activeMedia.dataset.song===updated.querySelector('[data-song]')?.dataset.song){
+        element.querySelector('.obs-track')?.replaceWith(info);
+        element.dataset.snapshot=html;
+        return;
+      }
+    }
     element.innerHTML = html;
     element.dataset.snapshot = html;
   }
@@ -125,7 +137,7 @@ async function poll() {
   if (!document.hidden || obs || music) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
@@ -175,10 +187,10 @@ async function poll() {
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
             if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
-            else for (const selector of ['[data-playback]','.song-output','.song-route-note','.song-transport > :nth-child(4)']) {
-              if(selector==='[data-playback]' && current.dataset.route==='browser')continue;
+            else for (const selector of ['.deck-state','.song-output','.song-route-note','.deck-next']) {
+              if(selector==='.deck-state' && current.dataset.route==='browser')continue;
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
-              if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
+              if (old && fresh && old.outerHTML!==fresh.outerHTML) old.replaceWith(fresh);
             }
           } else if (current && next && !current.querySelector('details[open]') && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
@@ -195,7 +207,7 @@ async function poll() {
         }
       }
       if (moderation && !moderation.contains(document.activeElement)) replaceIfChanged(moderation, data.moderation);
-      delay = stream === 'stream' || stream === 'mod' || stream === 'music' || obs ? 3500 : 7000;
+      delay = obs?.dataset.kind==='track' || document.querySelector('#music-player[data-route=obs]') ? 1600 : stream === 'stream' || stream === 'mod' || stream === 'music' || obs ? 3500 : 7000;
     } catch {
       if (chatDelivery) chatDelivery.textContent = 'Связь с сайтом прервана. Повторяем подключение…';
       delay = Math.min(delay * 2, 30000);
@@ -328,7 +340,7 @@ if (music) {
     const form=event.target;
     if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
     const body=new FormData(form);
-    if(!['mix-ai','mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
+    if(!['mix-ai','mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
     if(['mix-next','mix-hide'].includes(body.get('action'))){
@@ -394,7 +406,20 @@ if (music) {
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
         }
-        feedback.textContent=body.get('op')==='upload'?'MP3 сохранён. Откройте фонотеку и нажмите «В очередь».':body.get('action')==='track-add'?'Заказ принят.':'';
+        feedback.textContent=body.get('op')==='cover'?'Обложка обновлена.':body.get('action')==='track-add'?'Заказ принят.':'';
+        if(body.get('op')==='upload'){
+          const library=document.getElementById('library-dialog');
+          const row=library.querySelector('.event-row');
+          if(row){
+            const saved=document.createElement('p');
+            saved.textContent='Трек сохранён. Нажмите «В очередь», чтобы добавить его в плеер.';
+            saved.setAttribute('role','status');
+            row.before(saved);
+            library.showModal();
+            row.querySelector('button')?.focus();
+            row.scrollIntoView({block:'center'});
+          }
+        }
       } catch {
         status.textContent='Не удалось подтвердить действие. Проверьте очередь, подключение и лимит загрузки.';
       } finally {delete form.dataset.sending;if(body.get('action')==='mix-ai') form.querySelector('button').disabled=false;}

@@ -62,9 +62,9 @@ function homeScreen(array $u,array $ch): array {
 function homeMusic(array $ch): string {
     $playing=row("SELECT title,video_id,url FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
     $next=sql("SELECT title,video_id,url FROM tracks WHERE channel_id=? AND status='queued' ORDER BY position,id LIMIT 3",[$ch['id']])->fetchAll();
-    $main='<div class="rail home-playing"><div class="cover" aria-hidden="true">'.icon('music').'</div><div><small>В плеере</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$ch['id']])['c'].'</small></div>';
+    $main='<div class="rail home-playing"><div class="cover" aria-hidden="true">'.($playing?coverTag($ch,$playing):icon('music')).'</div><div><small>В плеере</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$ch['id']])['c'].'</small></div>';
     foreach ($next as $i=>$track) {
-        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?songLabel($track):'На проверке').'</small></div></div>';
+        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.coverTag($ch,$track).'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?songLabel($track):'На проверке').'</small></div></div>';
     }
     $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div>';
     return $main;
@@ -337,8 +337,8 @@ function settingsScreen(array $u,array $ch): string {
         $main.='<div class="event-row"><div><b>FACEIT</b><small>'.h($faceit['nickname']??'Профиль игрока и статистика матчей').'</small></div><small>'.h(providerCredential('faceit')===''?'Требуется ключ API':(isset($faceit['nickname'])?'Elo '.($faceit['elo']??'—').' · Матчи '.($faceit['matches']??'—'):'Готов к настройке')).'</small></div>';
         if (providerCredential('faceit')!=='') $main.='<details><summary>Настроить FACEIT</summary>'.actionForm('faceit',
             '<label>Никнейм<input name="nickname" value="'.h($faceit['nickname']??'').'" maxlength="32"></label><p>Пустой никнейм отключает профиль.</p>'.btn('Проверить и сохранить',true),'stack').'</details>';
-        foreach (['YouTube'=>'Воспроизведение через встроенный плеер','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
-            $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='YouTube'?'Встроенный плеер доступен':'Подключение недоступно').'</small></div>';
+        foreach (['SoundCloud'=>'Воспроизведение по ссылке','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
+            $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='SoundCloud'?(soundReady()?'Поиск настроен':'По ссылке'):'Подключение недоступно').'</small></div>';
         }
         $main.=mixAiSettings($ch);
     }

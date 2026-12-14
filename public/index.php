@@ -16,7 +16,7 @@ require ROOT.'/app/screens.php';
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 header('X-Frame-Options: SAMEORIGIN');
-header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com https://w.soundcloud.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; connect-src 'self' https://chat.eblo.id; img-src 'self' https://*.mzstatic.com https://cdn.betterttv.net https://cdn.frankerfacez.com https://chat.eblo.id https://ws.chat.eblo.id https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://w.soundcloud.com https://www.youtube-nocookie.com https://www.youtube.com; form-action 'self' https://id.twitch.tv");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' https://w.soundcloud.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; connect-src 'self' https://chat.eblo.id; img-src 'self' https://*.sndcdn.com https://*.mzstatic.com https://cdn.betterttv.net https://cdn.frankerfacez.com https://chat.eblo.id https://ws.chat.eblo.id https://static-cdn.jtvnw.net https://cdn.7tv.app; frame-src https://w.soundcloud.com; form-action 'self' https://id.twitch.tv");
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 if (str_starts_with(appUrl(),'https://')) header('Strict-Transport-Security: max-age=31536000');

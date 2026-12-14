@@ -29,7 +29,7 @@ function eventJobs(array $ch,string $type,string $eventId,array $event): void {
 }
 function providerCredential(string $provider): string {
     return cfg(match($provider) {
-        'telegram'=>'TELEGRAM_BOT_TOKEN', 'discord'=>'DISCORD_BOT_TOKEN', 'faceit'=>'FACEIT_API_KEY', default=>'YOUTUBE_API_KEY',
+        'telegram'=>'TELEGRAM_BOT_TOKEN', 'discord'=>'DISCORD_BOT_TOKEN', 'faceit'=>'FACEIT_API_KEY', default=>throw new UserError('Неизвестный сервис.'),
     });
 }
 function announceTarget(string $provider,string $id): array {
@@ -81,21 +81,14 @@ function validateSong(array $ch,array $job,array $payload): ?array {
     checkViewerQuota($ch['id'],$job,$opts);
     limit('song-search:'.$ch['id'].':'.$job['actor_id'],5,60);
     $input=trim($payload['input']??'');
-    if (str_starts_with($input,'library:') && empty(pref($ch,'library-mode')['enabled'])) throw new UserError('Фонотека не выбрана для заказов.');
-    if (sourceMode($ch)==='youtube' && $opts['review'] &&
+    if (str_starts_with($input,'library:') && sourceMode($ch)!=='library') throw new UserError('Фонотека не выбрана для заказов.');
+    if ($opts['review'] &&
         preg_match('~^https://music\.yandex\.(?:ru|com)/~i',$input)) {
         [$url]=trackUrl($input);
         return [$url,null,'Трек Яндекс Музыки'];
     }
     if (sourceMode($ch)==='library' && preg_match('~^(?:https?://|(?:m\.|www\.)?soundcloud\.com/)~i',$input)) throw new UserError('Закажите трек из фонотеки.');
     return libraryOrder($ch,$input,'',$opts);
-}
-function checkedYoutubeTrack(string $url,string $id,array $opts): array {
-    $key=providerCredential('youtube');
-    if ($key==='') return [$url,null,'YouTube · '.$id];
-    $track=youtubeCandidates([$id],$key,'',$opts);
-    if (!$track) throw new UserError('Видео не прошло музыкальный фильтр, проверку доступности или ограничения канала.');
-    return $track;
 }
 function finishSong(array $ch,array $job,array $track): void {
     [$url,$video,$title]=$track;
@@ -104,6 +97,7 @@ function finishSong(array $ch,array $job,array $track): void {
         $cid=$ch['id'];
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
         checkViewerQuota($cid,$job,$opts);
+        reviewVideoOrders($ch);
         if (!$opts['autocheck'] && !str_starts_with($url,'library:')) $video=null;
         if ($opts['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
         if ((int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['c']>=100) throw new UserError('Очередь заполнена.');

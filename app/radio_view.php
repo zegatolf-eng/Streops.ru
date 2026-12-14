@@ -94,7 +94,7 @@ function mixSuggestions(array $ch): string {
     $out.='<div class="mix-cards">';
     for ($i=0;$i<3 && $items;$i++) {
         $pick=mixDraw($items);
-        $out.='<article><small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
+        $out.='<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
             actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
         unset($items[$pick['url']]);
         $artist=mixArtist($pick['title']);

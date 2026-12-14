@@ -3,63 +3,105 @@ declare(strict_types=1);
 
 require_once __DIR__.'/radio_view.php';
 
-function youtubeFrame(string $video,?string $song=null): string {
-    if (!preg_match('/^[a-zA-Z0-9_-]{11}$/D',$video)) return '';
-    return '<iframe title="YouTube" data-youtube="'.h($video).'"'.($song===null?'':' data-song="'.h($song).'"').' referrerpolicy="strict-origin" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe><div class="youtube-status" role="status" hidden></div>';
-}
 function musicGlyph(string $key): string {
     return '<img src="/assets/music/'.$key.'.svg" alt="">';
+}
+function playerIcon(string $key): string {
+    $paths=[
+        'imgPrev'=>'<path d="M5 5v14"/><path fill="currentColor" stroke="none" d="M19 4 7 12l12 8z"/>',
+        'imgNext'=>'<path d="M19 5v14"/><path fill="currentColor" stroke="none" d="m5 4 12 8-12 8z"/>',
+        'imgBack'=>'<path d="M4 10a8.6 8.6 0 1 1 .8 6M4 4v6h6"/>',
+        'imgForward'=>'<path d="M20 10a8.6 8.6 0 1 0-.8 6M20 4v6h-6"/>',
+        'imgPause'=>'<path class="a-play" fill="currentColor" stroke="none" d="M6 3.9a1 1 0 0 1 1.55-.84L21 11.16a1 1 0 0 1 0 1.68L7.55 20.94A1 1 0 0 1 6 20z"/><path class="a-pause" stroke-width="4" d="M8 5v14M16 5v14"/>',
+        'imgSound'=>'<path d="M3 9h4l5-4v14l-5-4H3z"/><path class="a-loud" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5a10 10 0 0 1 0 14"/><path class="a-muted" d="m16 10 5 5m0-5-5 5"/>',
+        'imgStop'=>'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
+        'love'=>'<path d="M20.5 5.8a5.4 5.4 0 0 0-7.7 0l-.8.8-.8-.8a5.45 5.45 0 0 0-7.7 7.7L12 21l8.5-7.5a5.4 5.4 0 0 0 0-7.7Z"/>',
+    ];
+    $seconds=in_array($key,['imgBack','imgForward'],true)?'<text x="12" y="16" stroke="none" fill="currentColor" font-size="8" text-anchor="middle" font-weight="700">10</text>':'';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$paths[$key].$seconds.'</svg>';
 }
 function musicDialog(string $id,string $title,string $content): string {
     return '<dialog class="box song-dialog" id="'.$id.'" aria-label="'.h($title).'"><header><h2>'.h($title).'</h2><form method="dialog"><button class="button">Закрыть</button></form></header>'.$content.'</dialog>';
 }
-function musicContent(array $ch): string {
+function deckButton(string $key,string $label,bool $off=false,bool $submit=false,string $attrs=''): string {
+    return '<button type="'.($submit?'submit':'button').'" class="button song-icon" '.($submit?'':'data-player="'.$key.'" ').'aria-label="'.h($label).'" title="'.h($label).'"'.($off?' disabled':'').$attrs.'>'.playerIcon($key).'</button>';
+}
+function audioDeck(array $ch,?array $current,?array $next,array $mix): string {
+    $output=musicOutput($ch);
+    $mode=$output['mode'];
+    $browser=$mode==='browser';
+    $id=(int)($current['id']??0);
+    $usable=$id && ($browser || $mode==='obs');
+    $seen=$mode==='obs'?pref($ch,'music-widget-seen'):[];
+    if ((int)($seen['song']??0)!==$id) $seen=[];
+    $title='Выберите трек'; $artist='Добавьте заказ или включите микс';
+    if ($current) [$title,$artist]=trackParts($current);
+    elseif ($next) { $title='Очередь готова'; $artist='Далее · '.$next['title']; }
+    $status=match($mode) {
+        'handoff'=>'Переключение…','offline'=>'Нет связи с OBS',
+        'obs'=>$id?($seen?$output['report']:'Ожидание OBS'):'Нет трека',
+        default=>$id?'Загрузка':'Нет трека',
+    };
+    $main='<section id="music-player" aria-label="Аудиоплеер" data-channel="'.h($ch['id']).'" class="box song-player" data-route="'.$mode.'" data-track="'.$id.'-'.h($current['video_id']??($next['id']??'')).'-'.$mode.'" data-id="'.$id.'"><div class="song-deck">'.
+        '<header class="deck-top"><div class="deck-state" data-position="'.h($seen['position']??0).'" data-duration="'.h($seen['duration']??0).'" data-state="'.h($seen['state']??'').'"><span data-playback>'.h($status).'</span>'.($id?'<span class="deck-source">'.songLabel($current).'</span>':'').'</div>'.
+        '<div class="song-output" role="group" aria-label="Куда выводить звук">'.actionForm('music-output',hidden('mode','browser').'<button class="button" aria-pressed="'.($browser?'true':'false').'">Браузер</button>').
+        actionForm('music-output',hidden('mode','obs').'<button class="button" aria-pressed="'.($mode==='obs'?'true':'false').'"'.($output['connected']?'':' disabled title="Подключите виджет «Текущий трек»"').'>В эфир · OBS</button>').'</div></header>'.
+        '<div class="deck-art">'.coverTag($ch,$current??$next??[],'',true).'</div>'.
+        '<div class="deck-meta"><div><h2>'.h($title).'</h2><p>'.h($artist?:($current?songLabel($current):'')).'</p></div>';
+    if ($id) $main.=actionForm('song-favorite',hidden('id',$id).deckButton('love','Избранное',false,true,' aria-pressed="'.(in_array($current['url'],pref($ch,'song-favorites'),true)?'true':'false').'"'));
+    $main.='</div><div class="song-seek"><output data-clock>0:00</output><input type="range" min="0" max="100" step="0.1" value="0" aria-label="Позиция трека" data-seek disabled><output data-length>–:––</output></div><div class="song-transport">'.
+        deckButton('imgPrev','В начало трека',!$usable).deckButton('imgBack','Назад на 10 секунд',!$usable);
+    if (!$id && $next) {
+        $main.=actionForm('track-change',hidden('id',$next['id']).hidden('operation','play').deckButton('imgPause','Начать очередь',false,true,' data-start-queue'));
+    } else $main.=deckButton('imgPause','Воспроизвести',!$usable);
+    $main.=deckButton('imgForward','Вперёд на 10 секунд',!$usable);
+    $main.='<div class="deck-next">'.($id && ($next || $mix['enabled'])?
+        actionForm('mix-next',hidden('id',$id).deckButton('imgNext','Следующий трек',false,true)):
+        deckButton('imgNext','Следующий трек',true)).'</div>';
+    $main.=$id?actionForm('track-change',hidden('id',$id).hidden('operation','skip').deckButton('imgStop','Остановить',false,true)):deckButton('imgStop','Остановить',true);
+    $main.='</div><div class="song-volume">'.deckButton('imgSound','Выключить звук',!$usable).'<input type="range" min="0" max="100" value="75" aria-label="Громкость" data-volume'.(!$usable?' disabled':'').'><output data-percent>75%</output></div></div>';
+    if ($mode==='obs') {
+        $audio=pref($ch,'music-audio')+['volume'=>75,'quiet'=>false];
+        $main.=actionForm('music-audio',hidden('volume',$audio['volume']).hidden('quiet',$audio['quiet']?'1':'0').hidden('id',$id),'music-audio');
+    }
+    if ($browser && $id) {
+        $main.='<button type="button" class="button song-start" hidden>Включить трек</button>'.
+            songMedia($current).actionForm('song-ended',hidden('id',$id).hidden('failed',0),'song-ended');
+    }
+    $note=match($mode) {
+        'handoff'=>'Ожидаем остановки OBS…','offline'=>'Виджет отключился. Выберите браузер или заново подключите OBS.',
+        'obs'=>'Звук идёт только в OBS. Команды могут занимать несколько секунд.',
+        default=>$output['connected']?'OBS подключён. Сейчас звук идёт в браузере.':'Для эфира подключите <a href="/panel/widgets">виджет «Текущий трек»</a> в OBS.',
+    };
+    return $main.'<small class="song-route-note">'.$note.'</small></section>';
+}
+function musicContent(array $ch,bool $withLibrary=false): string {
     $items=sql("SELECT * FROM tracks WHERE channel_id=? AND status IN ('queued','playing') ORDER BY position,id LIMIT 101",[$ch['id']])->fetchAll();
     $current=null; $queue=[]; $next=null;
     foreach ($items as $item) {
-        if ($item['status']==='playing') $current=$item;
-        else { $queue[]=$item; if (!$next && $item['video_id']) $next=$item; }
+        if ($item['status']==='playing' && audioTrack($item)) $current=$item;
+        else { $queue[]=$item; if (!$next && $item['video_id'] && audioTrack($item)) $next=$item; }
     }
-    $output=musicOutput($ch);
     $mix=mixOptions($ch);
-    $browser=$output['mode']==='browser';
-    $id=$current['id']??0;
-    if ($output['mode']==='handoff') $output['report']='Переключение…';
-    $control=static fn($key,$label,$off=false)=>'<button type="button" class="button song-icon" data-player="'.$key.'" aria-label="'.$label.'" title="'.$label.'"'.($off?' disabled':'').'>'.musicGlyph($key).'</button>';
-    $title=$current['title']??'Очередь пуста';
-    $main='<section id="music-player" data-channel="'.h($ch['id']).'" class="box song-player" data-route="'.$output['mode'].'" data-track="'.h($id).'-'.h($current['video_id']??'').'-'.$output['mode'].'"><div class="song-cover"><span aria-hidden="true">♫</span><b>'.($current?songLabel($current):'STREOPS').'</b></div><div class="song-deck"><small data-playback>'.(!$id?'Нет трека':($browser?'Загрузка':($output['mode']==='offline'?'Вывод остановлен':((string)$output['song']===(string)$id?h($output['report']):'Ожидание OBS')))).'</small><header><h2>'.h($title).'</h2>';
-    if ($current) $main.=actionForm('song-favorite',hidden('id',$id).'<button class="button song-icon" aria-label="Избранное" aria-pressed="'.(in_array($current['url'],pref($ch,'song-favorites'),true)?'true':'false').'">'.musicGlyph('img7').'</button>');
-    $main.='<div class="song-output">'.actionForm('music-output',hidden('mode','browser').'<button class="button" aria-pressed="'.($browser?'true':'false').'">Браузер</button>').actionForm('music-output',hidden('mode','obs').'<button class="button" aria-pressed="'.($output['mode']==='obs'?'true':'false').'"'.($output['connected']?'':' disabled').'>В эфир · OBS</button>').'</div></header><small>'.($current?songLabel($current):'Добавьте трек или выберите его в очереди').'</small><div class="song-seek">'.$control('imgBack','Назад на 10 секунд',!$id || !$browser).'<output data-clock>0:00</output><input type="range" min="0" max="100" value="0" aria-label="Позиция трека" data-seek disabled><output data-length>0:00</output>'.$control('imgForward','Вперёд на 10 секунд',!$id || !$browser).'</div><div class="song-transport">'.$control('imgPrev','В начало трека',!$id || !$browser).$control('imgPause','Воспроизведение или пауза',!$id || !$browser);
-    $main.=$id?actionForm('track-change',hidden('id',$id).hidden('operation','skip').'<button class="button song-icon" aria-label="Остановить">'.musicGlyph('imgStop').'</button>'):$control('imgStop','Остановить',true);
-    if ($id && ($next || $mix['enabled'])) {
-        $main.=actionForm('mix-next',hidden('id',$id).'<button class="button song-icon" aria-label="Следующий трек">'.musicGlyph('imgNext').'</button>');
-    } elseif ($next) {
-        $main.=actionForm('track-change',hidden('id',$next['id']).hidden('operation','play').'<button class="button song-icon" aria-label="Начать очередь">'.musicGlyph('imgNext').'</button>');
-    } else $main.=$control('imgNext','Следующий трек',true);
-    $main.='<div class="song-volume">'.$control('imgSound','Включить или выключить звук',!$id).'<input type="range" min="0" max="100" value="75" aria-label="Громкость" data-volume'.(!$id?' disabled':'').'></div></div></div>';
-    if ($output['mode']==='obs') {
-        $audio=pref($ch,'music-audio')+['volume'=>75,'quiet'=>false];
-        $main.=actionForm('music-audio',hidden('volume',$audio['volume']).hidden('quiet',$audio['quiet']?'1':'0'),'music-audio');
-    }
-    if ($browser && $current && $current['video_id']) {
-        $main.='<button type="button" class="button song-start" hidden>▶ Включить трек</button>';
-        $main.=songMedia($current).actionForm('song-ended',hidden('id',$id).hidden('failed',0),'song-ended');
-    }
-    if ($current && songLabel($current)==='YouTube') {
-        $query=soundReady() && !str_starts_with($title,'YouTube · ')?$title:'';
-        $main.='<details class="switch-sc"><summary>Не работает YouTube? Перейти на SoundCloud</summary>'.actionForm('sound-replace',hidden('id',$id).'<input required name="query" aria-label="Замена на SoundCloud" placeholder="Ссылка SoundCloud или название" value="'.h($query).'">'.btn('Заменить трек'),'studio-search').'</details>';
-    }
-    $main.='<small class="song-route-note">'.($output['mode']==='handoff'?'Ожидаем остановки OBS. ': '').($output['mode']==='offline'?'Связь с OBS потеряна. Выберите браузер или подключите виджет заново. ':'').($output['connected']?'Виджет OBS подключён.':'Для вывода в OBS откройте <a href="/panel/widgets">виджет «Текущий трек»</a> в источнике «Браузер».').'</small></section>'.mixBar($ch,$mix,$current).'<section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
+    $main=audioDeck($ch,$current,$next,$mix);
+    if ($withLibrary) $main.=libraryControls($ch).'<div id="song-feedback" role="status"></div>';
+    $main.=mixBar($ch,$mix,$current).'<section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
-        $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?songLabel($item):'На проверке').'</small><div class="actions">';
-        if (!$item['video_id']) {
-            if (str_starts_with($item['url'],'https://www.youtube.com/watch?v=') || str_starts_with($item['url'],'https://soundcloud.com/')) {
-                $main.='<a class="button" href="'.h($item['url']).'" target="_blank" rel="noopener noreferrer">Послушать</a>'.actionForm('track-source',hidden('id',$item['id']).hidden('url',$item['url']).btn('Одобрить'));
-            } else $main.='<details><summary class="button">Проверить</summary><p>Для встроенного плеера добавьте версию трека на YouTube.</p>'.actionForm('track-source',hidden('id',$item['id']).field('Ссылка YouTube','url','url','maxlength="700"').btn('Сохранить источник',true)).'</details>';
+        $ready=$item['video_id'] && audioTrack($item);
+        [$name,$artist]=trackParts($item);
+        $main.='<article>'.coverTag($ch,$item).'<div class="queue-info"><b>'.h($name).'</b><small>'.h(implode(' · ',array_filter([$artist,$item['requester_id']?'Зритель '.$item['requester_id']:'Владелец',$ready?songLabel($item):'На проверке']))).'</small></div><div class="actions">';
+        if (!$ready) {
+            if (str_starts_with($item['url'],'https://soundcloud.com/')) {
+                $main.='<a class="button" href="'.h($item['url']).'" target="_blank" rel="noopener noreferrer">Послушать</a>'.actionForm('track-source',hidden('id',$item['id']).btn('Одобрить'));
+            } else {
+                $suggest=soundReady() && !str_starts_with($item['title'],'YouTube · ')?$item['title']:'';
+                $main.='<details><summary class="button">Выбрать аудиоверсию</summary><p>Укажите ссылку SoundCloud или название из выбранного источника.</p>'.
+                    actionForm('track-source',hidden('id',$item['id']).'<input name="url" required maxlength="700" aria-label="Аудиоверсия" placeholder="Трек или ссылка" value="'.h($suggest).'">'.btn('Заменить',true),'stack').'</details>';
+            }
         }
         foreach (['up'=>'↑','down'=>'↓','skip'=>'Пропустить','play'=>'Включить'] as $op=>$label) {
-            if ($op==='play' && !$item['video_id']) continue;
-            $startOnUp=$op==='up' && !$i && !$current && $item['video_id'] && !$item['requester_id'];
+            if ($op==='play' && !$ready) continue;
+            $startOnUp=$op==='up' && !$i && !$current && $ready && !$item['requester_id'];
             if ($startOnUp) $label='↑ Запустить';
             $main.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$op).'<button class="button" aria-label="'.h(($startOnUp?'Запустить':['up'=>'Поднять','down'=>'Опустить','play'=>'Воспроизвести','skip'=>'Пропустить'][$op]).' · '.$item['title']).'"'.(($op==='up' && !$i && !$startOnUp)||($op==='down' && $i===count($queue)-1)?' disabled':'').'>'.$label.'</button>');
         }
@@ -69,31 +111,38 @@ function musicContent(array $ch): string {
 }
 function musicScreen(array $ch): array {
     if (query('audio')!=='') libraryStream($ch);
+    if (query('cover')!=='') libraryCover($ch,query('cover'));
     if (query('picks')==='1') jsonOut(['html'=>mixSuggestions($ch),'channel'=>(string)$ch['id']]);
+    if (row("SELECT id FROM tracks WHERE channel_id=? AND status IN ('playing','queued') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'https://soundcloud.com/%' LIMIT 1",[$ch['id']])) {
+        atomic(function() use ($ch) {
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+            reviewVideoOrders($ch);
+        });
+    }
     $opts=songOptions($ch);
-    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').libraryControls($ch).'<div id="song-feedback" role="status"></div>'.musicContent($ch).mixSuggestions($ch).mixDialog($ch);
+    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
     $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav>';
     foreach (['song-add'=>'Добавить заказ','song-settings'=>'Настройки заказов','song-history'=>'История заказов','song-favorites'=>'Избранные треки'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $side.='</nav>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Команда в чате'=>$opts['chat']?'!song название или ссылка':'Выключена'];
     foreach ($methods as $name=>$desc) $side.='<div class="rail"><b>'.$name.'</b><small>'.$desc.'</small></div>';
-    $side.='<h3>Музыка с компьютера</h3><p>Показывайте название песни из Яндекс Музыки через текстовый источник OBS.</p><a class="button" href="https://github.com/zegatolf-eng/Streops.ru/releases/tag/v1.4.0" target="_blank" rel="noopener noreferrer">Помощник Windows</a><h3>Проверка источников</h3><p>Автопроверка применяется к заказам зрителей. Первый трек владельца в пустой очереди запускается сразу.</p><p>Фонотека принимает заказы только из загруженных MP3. Лимиты YouTube к ним не применяются.</p><h3>Ограничения</h3><p>Поиск SoundCloud и проверка YouTube до '.h($opts['minutes']).' минут · YouTube от '.h($opts['views']).' просмотров · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
+    $side.='<h3>Музыка с компьютера</h3><p>Показывайте название песни из Яндекс Музыки через текстовый источник OBS.</p><a class="button" href="https://github.com/zegatolf-eng/Streops.ru/releases/tag/v1.4.0" target="_blank" rel="noopener noreferrer">Помощник Windows</a><h3>Проверка источников</h3><p>Автопроверка применяется к заказам зрителей. Первый трек владельца в пустой очереди запускается сразу.</p><p>В фонотеке доступны ваши MP3. Обложку можно изменить в любой момент.</p><h3>Ограничения</h3><p>Поиск SoundCloud до '.h($opts['minutes']).' минут · заказов на зрителя: '.h($opts['limit']).'.</p></section>';
     $side.=musicDialog('song-add','Добавить заказ',actionForm('track-add',field('Название или ссылка на трек','query','text','maxlength="700" placeholder="Исполнитель — название или ссылка"').'<p>Для поиска по названию выберите источник вверху страницы. В режиме MP3 укажите название из фонотеки. В пустой очереди заказ владельца включится сразу.</p>'.btn('Добавить заказ',true),'stack'));
     $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
-    foreach (['minutes'=>['Макс. длина, мин',1,60],'views'=>['Мин. просмотров YouTube',0,1000000000],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
-    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автозапуск проверенной музыки зрителей</label><p>Поиск сравнивает названия, описания и музыкальные категории. Для игр ищем OST. Видео без ключа YouTube и прямые ссылки SoundCloud требуют одобрения. При выключенной опции внешние заказы ждут проверки. Свои MP3 и заказы владельца можно запускать сразу.</p>';
+    foreach (['minutes'=>['Макс. длина, мин',1,60],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
+    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автозапуск проверенной музыки зрителей</label><p>Поиск сравнивает названия, описания и музыкальные категории. Для игр ищем OST. Прямые ссылки SoundCloud от зрителей требуют одобрения. При выключенной опции внешние заказы ждут проверки. Свои MP3 и заказы владельца можно запускать сразу.</p>';
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
-    $settings.='<h3>Источники и вывод звука</h3><p>MP3, SoundCloud и YouTube воспроизводятся в браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
+    $settings.='<h3>Источники и вывод звука</h3><p>MP3 и SoundCloud воспроизводятся в браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
     $history='';
-    foreach (sql("SELECT title,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row"><b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';
+    foreach (sql("SELECT title,url,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';
     $side.=musicDialog('song-history','История заказов',$history?:emptyText('История пуста.'));
     $fav='';
     foreach (pref($ch,'song-favorites') as $url) {
-        $item=row('SELECT title FROM tracks WHERE channel_id=? AND url=? ORDER BY id DESC LIMIT 1',[$ch['id'],$url]);
-        if ($item) $fav.='<div class="event-row"><b>'.h($item['title']).'</b>'.actionForm('track-add',hidden('title',$item['title']).hidden('url',$url).btn('В очередь')).'</div>';
+        $item=row('SELECT title,url FROM tracks WHERE channel_id=? AND url=? ORDER BY id DESC LIMIT 1',[$ch['id'],$url]);
+        if ($item) $fav.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b>'.(audioTrack($item)?actionForm('track-add',hidden('title',$item['title']).hidden('url',$url).btn('В очередь')):actionForm('track-add',hidden('query',$item['title']).btn('Найти аудиоверсию'))).'</div>';
     }
     return [$main,$side.musicDialog('song-favorites','Избранные треки',$fav?:emptyText('Нажмите сердце у играющего трека.'))];
 }

@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 function sourceMode(array $ch): string {
     $mode=pref($ch,'library-mode');
-    return !empty($mode['enabled'])?'library':(($mode['source']??'')==='soundcloud'?'soundcloud':'youtube');
+    if (!empty($mode['enabled']) || ($mode['source']??'')==='library') return 'library';
+    if (($mode['source']??'')==='soundcloud') return 'soundcloud';
+    return !soundReady() && pref($ch,'library')?'library':'soundcloud';
 }
 function soundReady(): bool {
     return cfg('SOUNDCLOUD_CLIENT_ID')!=='' && cfg('SOUNDCLOUD_CLIENT_SECRET')!=='';
@@ -41,6 +43,7 @@ function soundOrder(string $input,int $maxMinutes=0,?array $limits=null): array 
         $url=soundUrl($input);
         [$s,$meta]=songLookup('https://soundcloud.com/oembed',['format'=>'json','url'=>$url]);
         if ($s!==200 || empty($meta['title']) || !preg_match('~(?:%2F|/)tracks(?:%2F|/)[0-9]+~i',$meta['html']??'')) throw new UserError('SoundCloud не подтвердил доступность трека для встраивания.');
+        cacheSoundCover($url,$meta['thumbnail_url']??'');
         $name=$meta['title'];
         if ($limits) {
             if (nonSong($name)) throw new UserError('В названии SoundCloud обнаружен немузыкальный материал.');
@@ -66,13 +69,15 @@ function soundOrder(string $input,int $maxMinutes=0,?array $limits=null): array 
             if ($score<=$best) continue;
             $best=$score;
             $url=soundUrl($item['permalink_url']);
+            $artwork=$item['artwork_url']??'';
             $name=trim(($item['user']['username']??'').' — '.$item['title']);
         }
+        if (isset($url)) cacheSoundCover($url,$artwork);
         if (!isset($url)) throw new UserError('Подходящий трек SoundCloud не найден. Уточните название.');
     }
     return [$url,($limits && !$limits['autocheck'])?null:'sc'.substr(hash('sha256',$url),0,10),mb_substr($name,0,160)];
 }
 function songLabel(array $track): string {
     if (str_starts_with($track['url'],'library:')) return 'MP3';
-    return str_starts_with($track['url'],'https://soundcloud.com/')?'SoundCloud':'YouTube';
+    return str_starts_with($track['url'],'https://soundcloud.com/')?'SoundCloud':'Нужна аудиоверсия';
 }

@@ -10,6 +10,7 @@
     const saved=localStorage.getItem('streops-music-volume');
     if (saved!==null && Number.isFinite(Number(saved))) volume=Math.max(0,Math.min(100,Number(saved)));
   } catch {}
+  let browserVolume=volume;
   const savedOutput=document.querySelector('.music-audio');
   if (savedOutput) {
     volume=Number(savedOutput.elements.volume.value);
@@ -17,11 +18,14 @@
   }
   function draw() {
     const slider=document.querySelector('[data-volume]');
-    if (slider && document.activeElement!==slider) slider.value=volume;
+    if (slider) slider.value=volume;
+    const percent=document.querySelector('[data-percent]');
+    if(percent)percent.value=(suspended?0:volume)+'%';
     const button=document.querySelector('[data-player="imgSound"]');
     if (button) {
       button.setAttribute('aria-pressed',String(suspended));
-      button.setAttribute('aria-label',suspended?'Восстановить звук':'Выключить звук');
+      button.title=suspended?'Восстановить звук':'Выключить звук';
+      button.setAttribute('aria-label',button.title);
     }
   }
   function apply(volumeValue,quiet) {
@@ -30,61 +34,46 @@
       player.setVolume(volume);
       if (quiet && !suspended) {
         resume=[1,3].includes(player.getPlayerState());
-        player.mute(); player.pauseVideo();
+        player.mute(); player.pause();
       } else if (!quiet && suspended) {
         player.unMute();
-        if (resume) player.playVideo();
+        if (resume) player.play();
         resume=false;
       } else if (!quiet && volume>0) player.unMute();
     }
     suspended=quiet;
     draw();
   }
-  function saveRemote() {
+  function saveRemote(command='',target=0) {
     const form=document.querySelector('.music-audio');
     if (!remote() || !form) return;
     const body=new URLSearchParams(new FormData(form));
     body.set('volume',String(volume)); body.set('quiet',suspended?'1':'0');
+    body.set('command',command);body.set('target',String(target));
     lastRequest=lastRequest.then(async()=>{
       const response=await fetch(form.getAttribute('action'),{method:'POST',body});
       if (!response.ok || !(await response.json()).ok) throw Error();
     }).catch(()=>{const note=document.querySelector('.song-route-note');if(note) note.textContent='Не удалось изменить звук в OBS. Повторите действие.';});
   }
+  const lastCommand={};
+  function applyRemote(){
+    if(!widget || !ready || !latestRemote || !frame?.isConnected)return;
+    for(const slot of ['transport','seek']){
+      const command=latestRemote[slot];
+      if(!command || String(command.song)!==frame.dataset.song || lastCommand[slot]===command.id)continue;
+      if(slot==='seek' && !player.getDuration())continue;
+      lastCommand[slot]=command.id;
+      if(command.cmd==='pause'){resume=false;player.pause();}
+      if(command.cmd==='play' && !suspended)player.play();
+      if(command.cmd==='seek')player.seekTo(command.target);
+    }
+  }
   window.addEventListener('streops-widget-audio',e=>{
     latestRemote=e.detail;
-    apply(e.detail.volume,e.detail.quiet);
+    if(widget && frame?.isConnected){apply(e.detail.volume,e.detail.quiet);applyRemote();}
   });
   const timestamp=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
-  let started=0, alternate=false, failure=false;
-  function embed(host) {
-    const url=new URL('/embed/'+frame.dataset.youtube,host);
-    url.search=new URLSearchParams({enablejsapi:'1',autoplay:'1',playsinline:'1',origin:location.origin});
-    frame.src=url.href;
-    ready=false; player=null; started=Date.now();
-  }
-  function report(message) {
-    const status=frame?.parentElement?.querySelector('.youtube-status');
-    if (!status) return;
-    const link=document.createElement('a');
-    link.href='https://www.youtube.com/watch?v='+frame.dataset.youtube;
-    link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='Открыть на YouTube';
-    status.replaceChildren(document.createTextNode(message+' '),link);
-    status.hidden=false;
-  }
-  function playbackError(code) {
-    if (!alternate && [5,153,0].includes(code)) {
-      alternate=true;
-      const replacement=frame.cloneNode(false);
-      replacement.removeAttribute('src');
-      frame.replaceWith(replacement); frame=replacement;
-      embed('https://www.youtube.com');
-      return;
-    }
-    failure=true; playback('failed');
-    const reason={2:'Некорректный идентификатор видео.',5:'Браузер не смог запустить видеоплеер.',100:'Видео удалено или доступно только авторизованным зрителям.',101:'Автор запретил встраивание этого видео.',150:'Автор запретил встраивание этого видео.',153:'YouTube не получил подтверждение адреса сайта.'};
-    report(code?'YouTube, ошибка '+code+'. '+(reason[code]||'Воспроизведение недоступно.'):'Плеер не ответил. Проверьте доступ к YouTube в этом браузере.');
-  }
-  let failedTimer;
+  let failure=false, failedTimer;
   function playback(state) {
     if (state==='failed'){
       clearTimeout(failedTimer);
@@ -94,20 +83,22 @@
         if(widget){
           if(widget.dataset.autoSong==='true') window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
         }else if(document.querySelector('#mix-strip.mix-on input[value="mix-hide"]')){
-          const form=failedFrame.parentElement.querySelector('.song-ended');
+          const form=failedFrame.closest('#music-player')?.querySelector('.song-ended');
           if(form){form.elements.failed.value='1';form.requestSubmit();}
         }
       },2300);
     }else if(state==='playing' || state==='blocked') clearTimeout(failedTimer);
     const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите «Включить трек»',failed:'Ошибка воспроизведения'};
     if(widget) widget.dataset.state=state;
+    if(state==='playing')failure=false;
     const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
     if(label && label.textContent!==labels[state]) label.textContent=labels[state];
   }
   let soundScript;
   function mountSound(node) {
-    const status=node.parentElement.querySelector('.audio-status');
-    const start=node.parentElement.querySelector('.song-start');
+    const parent=node.closest('#music-player,#obs');
+    const status=parent.querySelector('.audio-status');
+    const start=parent.querySelector('.song-start');
     const active=()=>node===frame && node.isConnected;
     const fail=()=>{
       if(!active())return;
@@ -117,7 +108,7 @@
     if(!soundScript) soundScript=new Promise((resolve,reject)=>{
       if(window.SC?.Widget) return resolve();
       const script=document.createElement('script');
-      script.onload=resolve;script.onerror=reject;
+      script.onload=resolve;script.onerror=()=>{soundScript=null;reject();};
       script.src='https://w.soundcloud.com/player/api.js';
       document.head.append(script);
     });
@@ -129,7 +120,7 @@
       let duration=0,position=0,playing=false;
       const bind=(name,fn)=>sc.bind(events[name],event=>{if(active())fn(event);});
       player={setVolume:v=>sc.setVolume(v),getCurrentTime:()=>position,getDuration:()=>duration,
-        getPlayerState:()=>playing?1:2,playVideo:()=>sc.play(),pauseVideo:()=>sc.pause(),
+        getPlayerState:()=>playing?1:2,play:()=>sc.play(),pause:()=>sc.pause(),
         mute:()=>sc.setVolume(0),unMute:()=>sc.setVolume(volume),seekTo:t=>sc.seekTo(t*1000)};
       bind('ERROR',fail);
       bind('PLAY_PROGRESS',e=>{position=e.currentPosition/1000;});
@@ -143,12 +134,19 @@
       bind('FINISH',()=>{
         playing=false;
         if(widget)window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:node.dataset.song}));
-        else node.parentElement.querySelector('.song-ended')?.requestSubmit();
+        else parent.querySelector('.song-ended')?.requestSubmit();
       });
       bind('READY',()=>{
         clearTimeout(timeout);
         ready=true;failure=false;status.textContent='';
         sc.getDuration(ms=>duration=ms/1000);
+        sc.getCurrentSound?.(track=>{
+          const cover=parent.querySelector('.track-art');
+          if(active() && cover && /^https:\/\/i[0-9]+\.sndcdn\.com\/[a-zA-Z0-9._/-]+$/.test(track?.artwork_url||'')){
+            cover.src=track.artwork_url.replace('-large.','-t500x500.');
+            cover.dataset.imageFallback=track.artwork_url;
+          }
+        });
         const quiet=widget?!!latestRemote?.quiet:suspended;
         suspended=false;apply(widget?(latestRemote?.volume??75):volume,quiet);
         if(quiet){resume=true;playback('paused');return;}
@@ -166,12 +164,13 @@
     const start=audio.parentElement.querySelector('.song-start');
     const play=()=>audio.play().catch(error=>{
       if (audio!==frame || error.name==='AbortError') return;
-      playback(error.name==='NotAllowedError'?'blocked':'failed');
+      failure=error.name!=='NotAllowedError';
+      playback(failure?'failed':'blocked');
       if (start) start.hidden=false;
       status.textContent=error.name==='NotAllowedError'?'Нажмите «Включить трек», чтобы разрешить звук.':'Не удалось воспроизвести MP3. Проверьте файл или выберите следующий трек.';
     });
     player={
-      playVideo:play, pauseVideo:()=>audio.pause(), setVolume:v=>audio.volume=v/100,
+      play:play, pause:()=>audio.pause(), setVolume:v=>audio.volume=v/100,
       mute:()=>audio.muted=true, unMute:()=>audio.muted=false,
       getDuration:()=>Number.isFinite(audio.duration)?audio.duration:0,
       getCurrentTime:()=>audio.currentTime, getPlayerState:()=>audio.paused?2:1,
@@ -179,7 +178,7 @@
     };
     audio.onpause=()=>{if(audio===frame)playback('paused');};
     audio.onwaiting=()=>{if(audio===frame)playback('loading');};
-    audio.onplaying=()=>{playback('playing');status.textContent='';if(start)start.hidden=true;};
+    audio.onplaying=()=>{if(audio!==frame)return;playback('playing');status.textContent='';if(start)start.hidden=true;};
     audio.onended=()=>{
       if (frame!==audio || !audio.isConnected) return;
       if(widget) window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:audio.dataset.song}));
@@ -189,14 +188,14 @@
     const quiet=widget?!!latestRemote?.quiet:suspended;
     suspended=false;
     apply(widget?(latestRemote?.volume??75):volume,quiet);
-    if(!quiet) play(); else resume=true;
+    if(!quiet) play(); else {resume=true;playback('paused');}
   }
   let outputGranted=!panel || !navigator.locks;
   if (!outputGranted) {
     const lockKey='streops-audio-'+panel.dataset.channel;
     navigator.locks.request(lockKey,async()=>{
       outputGranted=true;
-      mount();draw();
+      mount();draw();metadata();
       await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}));
       outputGranted=false;
     });
@@ -205,51 +204,18 @@
   function mount() {
     if(!outputGranted){
       const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
-      if(label && label.textContent!=='Плеер в другой вкладке') label.textContent='Плеер в другой вкладке';
+      if(label && label.closest('#music-player').dataset.id!=='0' && label.textContent!=='Плеер в другой вкладке') label.textContent='Плеер в другой вкладке';
       return;
     }
-    const next=document.querySelector('#music-player iframe,#obs iframe[data-song],#music-player audio[data-song],#obs audio[data-song]');
+    const next=document.querySelector('#music-player [data-song],#obs [data-song]');
     if (next!==frame) {
       if(frame?.tagName==='AUDIO'){frame.pause();frame.removeAttribute('src');frame.load();}
-      frame=next; player=null; ready=false; failure=false; alternate=false;
+      frame=next; player=null; ready=false; failure=false;resume=false;
+      if(panel && !remote())volume=browserVolume;
       if(frame) playback('loading');
       if(frame?.dataset.sc) return mountSound(frame);
       if(frame?.tagName==='AUDIO') return mountAudio(frame);
-      if (frame) embed('https://www.youtube-nocookie.com');
     }
-    if(frame?.dataset.sc || frame?.tagName==='AUDIO') return;
-    if (frame && !ready && !failure && Date.now()-started>15000) playbackError(0);
-    if (!frame || player || failure || !window.YT?.Player) return;
-    player=new YT.Player(frame,{host:new URL(frame.src).origin,events:{
-      onReady(e){
-        if (e.target!==player) return;
-        ready=true; failure=false;
-        const status=frame.parentElement?.querySelector('.youtube-status');
-        if(status) status.hidden=true;
-        const quiet=widget?!!latestRemote?.quiet:suspended;
-        suspended=false; apply(widget?(latestRemote?.volume??75):volume,quiet);
-      },
-      onAutoplayBlocked(){
-        playback('blocked');
-        const start=document.querySelector('.song-start');
-        if(start) start.hidden=false;
-      },
-      onError(e){
-        if (e.target===player) playbackError(Number(e.data));
-      },
-      onStateChange(e){
-        if(e.target!==player || !ready) return;
-        const start=document.querySelector('.song-start');
-        if(e.data===1)playback('playing');
-        if(e.data===2)playback('paused');
-        if(e.data===3)playback('loading');
-        if(start && e.data===1) start.hidden=true;
-        if(suspended && e.data===1){player.pauseVideo();return;}
-        if(e.data!==0) return;
-        if(widget) window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
-        else document.querySelector('.song-ended')?.requestSubmit();
-      }
-    }});
   }
   // Accumulate time only while media advances. A seek or a paused player is not a listen.
   let measuredFrame=null, previousPosition=0, measuredAt=0, listened=0;
@@ -267,55 +233,119 @@
     measuredAt=now;
     frame.dataset.listened=String(Math.floor(listened));
   }
-  const api=document.createElement('script');
-  api.src='https://www.youtube.com/iframe_api';
-  let loaded=false;
-  setInterval(()=>{
-    if(!loaded && document.querySelector('iframe[data-youtube]')) {loaded=true;document.head.append(api);}
-    mount();
-    if (!ready) return;
-    sampleListening();
-    if(!panel) return;
-    if(player.getPlayerState()===1 && !failure && frame?.tagName!=='AUDIO') playback('playing');
-    const pause=document.querySelector('[data-player="imgPause"]');
-    if(pause) {
-      const playing=player.getPlayerState()===1;
-      pause.classList.toggle('is-paused',!playing);
-      pause.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
+  function timeState(){
+    if(remote()){
+      const status=remote().querySelector('.deck-state').dataset;
+      return {duration:Number(status.duration),position:Number(status.position),playing:status.state==='playing'};
     }
-    const d=player.getDuration()||0,t=player.getCurrentTime()||0;
+    return ready?{duration:player.getDuration()||0,position:player.getCurrentTime()||0,playing:player.getPlayerState()===1}:{duration:0,position:0,playing:false};
+  }
+  let seeking=false;
+  function refresh(){
+    mount();
+    if(ready && frame?.isConnected){
+      applyRemote();
+      sampleListening();
+      if(widget){
+        frame.dataset.position=String(Math.floor(player.getCurrentTime()||0));
+        frame.dataset.duration=String(Math.floor(player.getDuration()||0));
+      }
+    }
+    if(!panel)return;
+    const {duration,position,playing}=timeState();
+    const pause=document.querySelector('[data-player="imgPause"]');
+    if(pause){
+      pause.classList.toggle('is-playing',playing && !suspended);
+      pause.title=playing && !suspended?'Пауза':'Воспроизвести';
+      pause.setAttribute('aria-label',pause.title);
+    }
     const seek=document.querySelector('[data-seek]');
-    if(!seek) return;
-    seek.disabled=!d;
-    if (d && !seek.matches(":active")) seek.value=t/d*100;
-    document.querySelector('[data-clock]').value=timestamp(t);
-    document.querySelector('[data-length]').value=timestamp(d);
-  },350);
+    if(!seek)return;
+    seek.disabled=!duration;
+    if(!seeking && !seek.matches(':active')){
+      seek.value=duration?position/duration*100:0;
+      document.querySelector('[data-clock]').value=timestamp(position);
+    }
+    seek.setAttribute('aria-valuetext',timestamp(position)+' из '+timestamp(duration));
+    document.querySelector('[data-length]').value=duration?timestamp(duration):'–:––';
+  }
+  function changePosition(value){
+    const t=Math.max(0,Math.min(timeState().duration,value));
+    if(remote())saveRemote('seek',t);
+    else if(ready)player.seekTo(t);
+  }
+  function playOrPause(play){
+    if(suspended && play)apply(volume,false);
+    if(remote())saveRemote(play?'play':'pause');
+    else if(play && failure && frame?.dataset.sc){frame=null;mount();}
+    else if(ready)play?player.play():player.pause();
+  }
   document.addEventListener('input',e=>{
-    if(!e.target.matches('[data-volume]')) return;
-    apply(Number(e.target.value),suspended);
-    try {localStorage.setItem('streops-music-volume',String(volume));} catch {}
-    clearTimeout(timer); timer=setTimeout(saveRemote,160);
+    if(e.target.matches('[data-volume]')){
+      apply(Number(e.target.value),false);
+      if(!remote()){
+        browserVolume=volume;
+        try {localStorage.setItem('streops-music-volume',String(volume));} catch {}
+      }
+      clearTimeout(timer); timer=setTimeout(()=>saveRemote(),160);
+    }
+    if(e.target.matches('[data-seek]')){
+      seeking=true;
+      document.querySelector('[data-clock]').value=timestamp(timeState().duration*Number(e.target.value)/100);
+    }
   });
   document.addEventListener('change',e=>{
-    if(ready && e.target.matches('[data-seek]')) player.seekTo(player.getDuration()*Number(e.target.value)/100,true);
+    if(!e.target.matches('[data-seek]'))return;
+    seeking=false;
+    changePosition(timeState().duration*Number(e.target.value)/100);
   });
+  document.addEventListener('pointercancel',()=>{seeking=false;});
   document.addEventListener('click',e=>{
-    if (e.target.closest('.song-start') && ready) { player.playVideo(); return; }
+    if(e.target.closest('.song-start')){playOrPause(true);return;}
     const button=e.target.closest('[data-player]');
-    if(!button) return;
-    if(button.dataset.player==='imgSound'){apply(volume,!suspended);clearTimeout(timer);saveRemote();return;}
-    if(!ready) return;
-    const t=player.getCurrentTime();
+    if(!button || button.disabled)return;
+    const {position,playing}=timeState();
     switch(button.dataset.player){
-      case 'imgPrev':player.seekTo(0,true);break;
-      case 'imgBack':player.seekTo(Math.max(0,t-10),true);break;
-      case 'imgForward':player.seekTo(Math.min(player.getDuration(),t+10),true);break;
-      case 'imgPause':if(suspended)apply(volume,false);else if(player.getPlayerState()===1)player.pauseVideo();else player.playVideo();break;
+      case 'imgPrev':changePosition(0);break;
+      case 'imgBack':changePosition(position-10);break;
+      case 'imgForward':changePosition(position+10);break;
+      case 'imgPause':playOrPause(suspended || !playing);break;
+      case 'imgSound':apply(volume,!suspended);clearTimeout(timer);saveRemote();break;
     }
   });
-  window.addEventListener('streops-redraw',draw);
-  new MutationObserver(()=>{mount();draw();}).observe(widget||panel.parentElement,{childList:true});
-  mount();
-  draw();
+  // Rebind media keys when the queue advances, without replacing an active audio element.
+  function metadata(){
+    if(!panel || !('mediaSession' in navigator) || !window.MediaMetadata)return;
+    const root=document.querySelector('#music-player');
+    if(!root || root.dataset.route!=='browser' || root.dataset.id==='0' || !outputGranted){navigator.mediaSession.metadata=null;return;}
+    const cover=root.querySelector('.track-art');
+    navigator.mediaSession.metadata=new MediaMetadata({
+      title:root.querySelector('h2').textContent,artist:root.querySelector('.deck-meta p').textContent,
+      artwork:cover?[{src:cover.src}]:[]
+    });
+    const commands={play:()=>playOrPause(true),pause:()=>playOrPause(false),
+      nexttrack:()=>root.querySelector('.deck-next button:not([disabled])')?.click(),
+      previoustrack:()=>changePosition(0),seekto:e=>changePosition(e.seekTime),
+      seekbackward:e=>changePosition(timeState().position-(e.seekOffset||10)),
+      seekforward:e=>changePosition(timeState().position+(e.seekOffset||10))};
+    for(const [command,handler] of Object.entries(commands)){
+      try {navigator.mediaSession.setActionHandler(command,handler);}catch{}
+    }
+  }
+  function redraw(){
+    seeking=false;
+    refresh();draw();metadata();
+  }
+  window.addEventListener('streops-redraw',redraw);
+  const main=widget||panel.parentElement;
+  new MutationObserver(records=>{
+    if(widget || records.some(record=>[...record.addedNodes].some(node=>node.id==='music-player'))){
+      const form=document.querySelector('.music-audio');
+      if(form){volume=Number(form.elements.volume.value);suspended=form.elements.quiet.value==='1';}
+      else if(main.querySelector('#music-player')?.dataset.route==='handoff')suspended=false;
+      redraw();
+    }
+  }).observe(main,{childList:true});
+  setInterval(refresh,350);
+  redraw();
 })();

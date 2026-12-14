@@ -33,31 +33,3 @@ function musicScore(array $meta,string $query=''): int {
     if ((string)($meta['categoryId']??'')==='20' && !$theme && !$topic) return 0;
     return $score>=4?$score:0;
 }
-function youtubeMusicEligible(array $item,?array $limits): bool {
-    if (empty($item['status']['embeddable']) || ($item['status']['privacyStatus']??'public')==='private' ||
-        isset($item['contentDetails']['contentRating']['ytRating']) || empty($item['contentDetails']['duration'])) return false;
-    try { $d=new DateInterval($item['contentDetails']['duration']); } catch (Throwable) {return false;}
-    $seconds=$d->d*86400+$d->h*3600+$d->i*60+$d->s;
-    return $seconds>0 && !$d->y && !$d->m && (!$limits ||
-        ($seconds<=$limits['minutes']*60 && (int)($item['statistics']['viewCount']??0)>=$limits['views']));
-}
-function youtubeCandidates(array $ids,string $key,string $query,?array $limits): ?array {
-    [$status,$body]=songLookup('https://www.googleapis.com/youtube/v3/videos',[
-        'part'=>'snippet,contentDetails,statistics,status','id'=>implode(',',$ids),'key'=>$key,
-    ]);
-    if ($status!==200) throw new UserError('YouTube не подтвердил метаданные. Проверьте ключ и квоту API.');
-    $best=null; $high=0;
-    foreach ($body['items']??[] as $item) {
-        $id=$item['id']??'';
-        if (!in_array($id,$ids,true) || !youtubeMusicEligible($item,$limits)) continue;
-        $meta=$item['snippet']??[];
-        $score=musicScore($meta,$query);
-        if ($score<=0 || empty($item['contentDetails']['duration'])) continue;
-        // Prefer the provider's relevance order among credible songs.
-        $score+=max(0,10-array_search($id,$ids,true));
-        if ($score<=$high) continue;
-        $best=['https://www.youtube.com/watch?v='.$id,$id,mb_substr($meta['title'],0,160)];
-        $high=$score;
-    }
-    return $best;
-}
