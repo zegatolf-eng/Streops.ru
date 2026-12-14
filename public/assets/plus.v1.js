@@ -54,7 +54,7 @@
         const token=text.data.match(side==='before'?/(?:^|\s)(\S+)\s+$/:/^\s+(\S+)(?=\s|$)/);
         if (!token) break;
         const rule=effects.find(r=>r.position===side && (r.case_sensitive?r.code===token[1]:r.code.toLowerCase()===token[1].toLowerCase()));
-        if (!rule || (rule.requires && !(plus && rule.requires==='plus_subscriber')) || (rule.applies_to==='third_party' && !img.classList.contains('seven-emote'))) break;
+        if (!rule || (rule.requires && !(plus && rule.requires==='plus_subscriber')) || (rule.applies_to==='third_party' && !img.matches('.seven-emote,.bttv-emote,.ffz-emote'))) break;
         const key=rule.effect;
         if (transforms[key] && !rotated) {img.style.transform=transforms[key];rotated=true;}
         else if (key==='wide'||key==='grow_x') img.style.width=key==='wide'?'7em':'3.5em';

@@ -125,7 +125,7 @@ async function poll() {
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
       if (obs) { obsSeen=Date.now(); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
       if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
-      if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement)) {
+      if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement) && !picker.querySelector('details[open]')) {
         picker.innerHTML = data.picker;
         picker.dataset.catalog = data.catalog;
         setupEmotePicker();
@@ -217,11 +217,39 @@ function setupEmotePicker() {
   let limit = 32;
   let set = 'all';
 
+  let emoji;
+  const grid=picker.querySelector('.emote-grid');
+  const unicodeGrid=document.createElement('div');
+  unicodeGrid.className='emote-grid';
+  unicodeGrid.hidden=true;
+  unicodeGrid.style.display="none";
+  grid.after(unicodeGrid);
   function render() {
     const term = search.value.trim().toLowerCase();
+    grid.hidden=set==='emoji';
+    grid.style.display=set==='emoji'?'none':'';
+    unicodeGrid.style.display=set==='emoji'?'':'none';
+    unicodeGrid.hidden=set!=='emoji';
+    if (set==='emoji') {
+      const found=(emoji||[]).filter(([symbol,name])=>symbol.includes(term)||name.toLowerCase().includes(term));
+      unicodeGrid.replaceChildren();
+      for(const [symbol,name] of found.slice(0,limit)){
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=symbol;
+        button.title=name;
+        button.onclick=()=>insertEmote(symbol);
+        unicodeGrid.append(button);
+      }
+      more.hidden=found.length<=limit;
+      empty.hidden=found.length>0;
+      empty.textContent=emoji?'Эмодзи не найдены.':'Загрузка эмодзи…';
+      return;
+    }
+    empty.textContent='Эмоции не найдены.';
     let matches = 0;
     for (const button of buttons) {
-      const matching = (set === 'all' || set === button.dataset.set) && button.dataset.emote.toLowerCase().includes(term);
+      const matching = (set === 'all' || set === button.dataset.set || set === button.dataset.provider) && button.dataset.emote.toLowerCase().includes(term);
       button.hidden = !matching || matches++ >= limit;
     }
     empty.hidden = matches !== 0;
@@ -233,6 +261,11 @@ function setupEmotePicker() {
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
       set = tab.dataset.emoteSet;
+      if (set==='emoji' && !emoji) {
+        fetch('/assets/emoji.v1.json').then(r=>r.json()).then(data=>{emoji=data;render();}).catch(()=>{
+          if(set==='emoji') empty.textContent='Не удалось загрузить эмодзи. Нажмите вкладку повторно.';
+        });
+      }
       limit = 32;
       for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
       render();

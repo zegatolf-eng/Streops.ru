@@ -45,6 +45,8 @@ if ($channel && microtime(true)<$deadline-16) {
     file_put_contents($file,(string)$channel['id'],LOCK_EX);
 }
 workProviderJobs($deadline);
+refreshProviderSets(null,$deadline);
+if ($channel) refreshProviderSets($channel,$deadline);
 if (twitchReady()) {
     foreach (sql('SELECT * FROM channels WHERE twitch_id IS NOT NULL ORDER BY stream_checked LIMIT 50')->fetchAll() as $channel) {
         if (microtime(true)>$deadline-7) break;

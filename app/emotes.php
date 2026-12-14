@@ -6,7 +6,17 @@ const SEVEN_GLOBAL_CACHE = ROOT.'/var/7tv-global.json';
 function emoteCatalog(array $ch): array {
     $saved=pref($ch,'emotes');
     $global=is_file(SEVEN_GLOBAL_CACHE)?data((string)@file_get_contents(SEVEN_GLOBAL_CACHE)):[];
-    return ['channel'=>$saved['items']??[],'global'=>$global['items']??data((string)file_get_contents(ROOT.'/public/assets/seven/global.json'))];
+    $channel=$saved['items']??[];
+    $common=$global['items']??data((string)file_get_contents(ROOT.'/public/assets/seven/global.json'));
+    $file=ROOT.'/var/extra-emotes.json';
+    $extra=is_file($file)?data((string)file_get_contents($file)):data((string)file_get_contents(ROOT.'/public/assets/extra-global.json'));
+    $extra+=data((string)file_get_contents(ROOT.'/public/assets/extra-global.json'));
+    $local=pref($ch,'extra-emotes');
+    foreach (['bttv','ffz','twitch'] as $provider) {
+        if (($local['channel']??'')===($ch['twitch_id']??null)) $channel+=$local[$provider]['items']??[];
+        $common+=$extra[$provider]['items']??[];
+    }
+    return ['channel'=>$channel,'global'=>$common];
 }
 function emoteMap(array $ch): array {
     $catalog=emoteCatalog($ch);
@@ -50,6 +60,14 @@ function refreshEmotes(array $ch): void {
 }
 function sevenImage(array|string $emote,string $name): string {
     $id=is_array($emote)?$emote['id']:$emote;
+    if (isset($emote['provider'])) {
+        $src=match($emote['provider']) {
+            'bttv'=>'https://cdn.betterttv.net/emote/'.$id.'/1x',
+            'ffz'=>'https://cdn.frankerfacez.com/emote/'.$id.($emote['animated']?'/animated':'').'/1',
+            'twitch'=>'https://static-cdn.jtvnw.net/emoticons/v2/'.$id.'/default/dark/1.0',
+        };
+        return '<img class="emote '.h($emote['provider']).'-emote" loading="lazy" src="'.h($src).'" alt="'.h($name).'" title="'.h($name).'">';
+    }
     $local='/assets/seven/'.$id.'.webp';
     $src=preg_match('/^[a-zA-Z0-9]{20,35}$/D',$id) && is_file(ROOT.'/public'.$local)?$local:'https://cdn.7tv.app/emote/'.$id.'/1x.webp';
     return '<img class="emote seven-emote" loading="lazy" '.($src===$local?'':'data-image-fallback="'.h(imageFallback('seven',$id)).'" ').'src="'.h($src).'" alt="'.h($name).'" title="'.h($name).'">';
@@ -85,14 +103,18 @@ function renderPlainEmotes(string $text,array $emotes): string {
 }
 function emotePicker(array $catalog): string {
     $items=$catalog['channel']+$catalog['global'];
-    $html='<details class="picker" open><summary>Эмоции 7TV</summary>';
+    $html='<details class="picker"><summary>Смайлики</summary>';
     if (!$items) return $html.'<p>Наборы появятся после первого запуска планировщика.</p></details>';
     ksort($items,SORT_NATURAL|SORT_FLAG_CASE);
-    $html.='<label class="emote-search">Быстрый поиск<input id="emote-search" type="search" autocomplete="off"></label><div class="emote-tabs" role="group" aria-label="Набор 7TV"><button type="button" data-emote-set="all" aria-pressed="true">Все</button><button type="button" data-emote-set="channel" aria-pressed="false">Канал</button><button type="button" data-emote-set="global" aria-pressed="false">Общие</button></div><div class="emote-grid">';
+    $html.='<label class="emote-search">Быстрый поиск<input id="emote-search" type="search" autocomplete="off"></label><div class="emote-tabs" role="group" aria-label="Набор смайликов"><button type="button" data-emote-set="all" aria-pressed="true">Все</button><button type="button" data-emote-set="channel" aria-pressed="false">Канал</button><button type="button" data-emote-set="global" aria-pressed="false">Общие</button>';
+    foreach (['seven'=>'7TV','twitch'=>'Twitch','bttv'=>'BTTV','ffz'=>'FFZ','emoji'=>'Эмодзи'] as $source=>$label) {
+        $html.='<button type="button" data-emote-set="'.$source.'" aria-pressed="false">'.$label.'</button>';
+    }
+    $html.='</div><div class="emote-grid">';
     $index=0;
     foreach ($items as $name=>$emote) {
         $set=isset($catalog['channel'][$name])?'channel':'global';
-        $html.='<button type="button" data-emote="'.h($name).'" data-set="'.$set.'" title="'.h($name).'" aria-label="'.h($name).'"'.($index++>=32?' hidden':'').'>'.sevenImage($emote,(string)$name).'<span>'.h($name).'</span></button>';
+        $html.='<button type="button" data-emote="'.h($name).'" data-provider="'.h($emote['provider']??'seven').'" data-set="'.$set.'" title="'.h($name).'" aria-label="'.h($name).'"'.($index++>=32?' hidden':'').'>'.sevenImage($emote,(string)$name).'<span>'.h($name).'</span></button>';
     }
     return $html.'</div><p class="emote-empty" hidden>Эмоции не найдены.</p><button type="button" class="emote-more"'.(count($items)<=32?' hidden':'').'>Показать ещё</button></details>';
 }
@@ -123,4 +145,48 @@ function serveEmoteImage(string $provider,string $id,string $signature): never {
     header('Content-Type: '.$type);
     header('Cache-Control: public, max-age=86400');
     echo $bytes; exit;
+}
+
+function providerSet(string $source,array $body): array {
+    $items=[];
+    if ($source==='ffz') {
+        $sets=$body['default_sets']??[$body['room']['set']??0];
+        foreach ($sets as $set) foreach ($body['sets'][$set]['emoticons']??[] as $e) $items[]=$e;
+    } elseif ($source==='bttv') {
+        $items=array_is_list($body)?$body:array_merge($body['channelEmotes']??[],$body['sharedEmotes']??[]);
+    } else $items=$body['data']??[];
+    $result=[];
+    foreach ($items as $e) {
+        $name=$e['code']??$e['name']??'';
+        $id=(string)($e['id']??'');
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$id) || !preg_match('/^[^\s\p{C}]{1,100}$/uD',$name)) continue;
+        $result[$name]=['id'=>$id,'provider'=>$source,'overlay'=>false,'animated'=>!empty($e['animated'])];
+    }
+    return $result;
+}
+function refreshProviderSets(?array $ch,float $deadline): void {
+    $id=$ch['twitch_id']??null;
+    $file=ROOT.'/var/extra-emotes.json';
+    $cache=$ch?pref($ch,'extra-emotes'):(is_file($file)?data((string)file_get_contents($file)):[]);
+    foreach (['bttv','ffz','twitch'] as $source) {
+        if (microtime(true)>$deadline-8) break;
+        if (($cache[$source]['checked']??0)>time()-($ch?900:3600)) continue;
+        try {
+            if ($source==='twitch') {
+                if (!twitchReady()) continue;
+                [$status,$body]=helix($id?'chat/emotes':'chat/emotes/global',appToken(),'GET',$id?['broadcaster_id'=>$id]:[]);
+            } else {
+                $url=$source==='bttv'?'https://api.betterttv.net/3/cached/'.($id?'users/twitch/'.$id:'emotes/global'):
+                    'https://api.frankerfacez.com/v1/'.($id?'room/id/'.$id:'set/global');
+                [$status,$body]=twitchHttp($url,'GET');
+            }
+            if ($status!==200 && !($id && $status===404)) continue;
+            $cache[$source]=['checked'=>time(),'items'=>$status===404?[]:providerSet($source,$body)];
+            if ($ch) {
+                if (!row('SELECT id FROM channels WHERE id=? AND twitch_id=?',[$ch['id'],$id])) return;
+                $cache['channel']=$id;
+                setPref($ch,'extra-emotes',$cache);
+            } elseif (file_put_contents($file.'.tmp',j($cache),LOCK_EX)!==false) rename($file.'.tmp',$file);
+        } catch (Throwable $error) { error_log('STREOPS: failed to refresh '.$source); }
+    }
 }
