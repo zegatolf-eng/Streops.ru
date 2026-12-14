@@ -168,7 +168,7 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
     $role=implode(' · ',array_filter($badges))?:'Зритель';
     $lastSeen=displayTime($identity['created'],$u['timezone']);
     $subscriber=in_array('Подписчик',$badges,true);
-    $html='<article class="viewer-card'.($modal?'':' box viewer-standalone').'"><header class="section-head"><div><h2 id="viewer-title">'.h($name).'</h2><small>'.h($role).'</small></div>';
+    $html='<article class="viewer-card'.($modal?'':' box viewer-standalone').'"><header class="section-head"><div><h2 id="viewer-title">'.renderChatBadges($event['badges']??[],(int)$ch['id']).h($name).'</h2><small>'.h($role).'</small></div>';
     if ($modal) $html.='<button type="button" class="button viewer-close" data-close-viewer aria-label="Закрыть карточку">×</button>';
     $html.='</header><div class="viewer-summary"><div class="rail"><small>Подписка</small><div>'.($subscriber?'Подписчик':'Нет данных о подписке').'</div><small>Дата начала неизвестна</small></div><div class="rail"><small>Последняя активность</small><div title="'.h($lastSeen).'">'.h(substr($lastSeen,-5)).'</div></div></div><section><h3>Последние сообщения · до 5</h3><div class="viewer-messages">';
     $emotes=emoteMap($ch);

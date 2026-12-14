@@ -347,7 +347,7 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
     if ($contents==='') $contents=renderPlainEmotes($message['text']??'',$emotes);
     $replyName=$event['reply']['parent_user_name']??'';
     $replyLabel=$replyName!==''?'<span class="chat-parent">↳ '.h($replyName).' </span>':'';
-    return '<div class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-text="'.h($message['text']??'').'" data-twitch-user="'.h($entry['actor_id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.($role?'<small class="chat-role" title="'.h($role).'">'.h($role).'</small> ':'').$replyLabel.'<b>'.$author.'</b><p>'.$contents.'</p></div>';
+    return '<div class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-text="'.h($message['text']??'').'" data-twitch-user="'.h($entry['actor_id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.$replyLabel.renderChatBadges($event['badges']??[],(int)($entry['channel_id']??0)).'<b>'.$author.'</b><p>'.$contents.'</p></div>';
 }
 function visibleChat(array $ch,int $after=0): array {
     $order=$after?'ASC':'DESC';

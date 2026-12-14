@@ -13,3 +13,8 @@
 .chat-reply { overflow-wrap:anywhere; margin-bottom:5px }
 .chat-popup[hidden],.chat-reply[hidden] { display:none }
 @media(pointer:coarse){.chat-popup button{min-height:44px}#chat-lines .chat-line{-webkit-touch-callout:none}}
+
+.twitch-badges{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;margin-block:-2px 1px}
+.twitch-badge{display:block;width:18px;height:18px;object-fit:contain;border-radius:4px;box-shadow:0 0 0 1px #ffffff14}
+.twitch-badge:hover{outline:1px solid #ffffff70}
+.viewer-messages .twitch-badges{display:none}

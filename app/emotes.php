@@ -190,3 +190,64 @@ function refreshProviderSets(?array $ch,float $deadline): void {
         } catch (Throwable $error) { error_log('STREOPS: failed to refresh '.$source); }
     }
 }
+
+function badgeFile(string $owner): string {
+    return ROOT.'/var/twitch-badges-'.hash('sha256',$owner).'.json';
+}
+
+function refreshBadgeCatalog(string $owner): void {
+    $path=badgeFile($owner);
+    if (is_file($path) && filemtime($path)>time()-3600) return;
+    $response=$owner===''?helix('chat/badges/global',appToken()):
+        helix('chat/badges',appToken(),'GET',['broadcaster_id'=>$owner]);
+    if (!is_array($response['data']??null)) throw new RuntimeException('Missing Twitch badge data');
+    $items=[];
+    foreach ($response['data'] as $set) {
+        foreach ($set['versions'] as $version) {
+            $url=$version['image_url_2x']??$version['image_url_1x']??'';
+            if (preg_match('~^https://static-cdn\.jtvnw\.net/badges/v1/[a-zA-Z0-9_-]+/[124]$~D',$url)) {
+                $items[$set['set_id'].'/'.$version['id']]=[$url,$version['title']??$set['set_id']];
+            }
+        }
+    }
+    if (!$items && ($owner==='' || $response['data'])) throw new RuntimeException('Invalid Twitch badges');
+    $tmp=tempnam(ROOT.'/var','badges-');
+    try {
+        if (!file_put_contents($tmp,j($items)) || !rename($tmp,$path)) throw new RuntimeException('Badge cache write failed');
+    } finally {
+        if (is_file($tmp)) unlink($tmp);
+    }
+}
+
+function chatBadgeCatalog(int $channel): array {
+    static $cache=[];
+    if (isset($cache[$channel])) return $cache[$channel];
+    $owner=$channel?(string)(row('SELECT twitch_id FROM channels WHERE id=?',[$channel])['twitch_id']??''):'';
+    $items=[];
+    foreach (array_unique([$owner,'']) as $key) {
+        $file=badgeFile($key);
+        if (is_file($file)) $items+=data((string)file_get_contents($file));
+    }
+    $base='https://static-cdn.jtvnw.net/badges/v1/';
+    return $cache[$channel]=$items+[
+        'broadcaster/1'=>[$base.'5527c58c-fb7d-422d-b71b-f309dcb85cc1/2','Владелец'],
+        'moderator/1'=>[$base.'3267646d-33f0-4b17-b3df-f923a41db1d0/2','Модератор'],
+        'vip/1'=>[$base.'b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2','VIP'],
+    ];
+}
+
+function renderChatBadges(array $badges,int $channel): string {
+    if (!$badges) return '';
+    $catalog=chatBadgeCatalog($channel);
+    $labels=['broadcaster'=>'Владелец канала','moderator'=>'Модератор','vip'=>'VIP'];
+    $html='';
+    foreach ($badges as $badge) {
+        $set=$badge['set_id']??'';
+        $key=$set.'/'.($badge['id']??'1');
+        if (!isset($catalog[$key])) continue;
+        [$src,$title]=$catalog[$key];
+        $label=h($labels[$set]??$title);
+        $html.='<img class="twitch-badge" width="18" height="18" src="'.h($src).'" alt="'.$label.'" title="'.$label.'">';
+    }
+    return $html===''?'':'<span class="twitch-badges">'.$html.'</span> ';
+}

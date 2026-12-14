@@ -45,6 +45,13 @@ if ($channel && microtime(true)<$deadline-16) {
     file_put_contents($file,(string)$channel['id'],LOCK_EX);
 }
 workProviderJobs($deadline);
+if ($channel && twitchReady()) {
+    foreach (['',(string)$channel['twitch_id']] as $owner) {
+        if (microtime(true)>$deadline-8) break;
+        try { refreshBadgeCatalog($owner); }
+        catch (Throwable $e) { error_log('STREOPS: Twitch badge refresh failed'); }
+    }
+}
 refreshProviderSets(null,$deadline);
 if ($channel) refreshProviderSets($channel,$deadline);
 if (twitchReady()) {
