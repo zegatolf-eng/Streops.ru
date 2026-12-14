@@ -7,7 +7,7 @@ function libraryPath(array $ch,string $id): string {
     if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) throw new UserError('Неверный код записи.');
     return ROOT.'/var/audio-'.(int)$ch['id'].'-'.$id.'.mp3';
 }
-function libraryOrder(array $ch,string $query,string $hint=''): array {
+function libraryOrder(array $ch,string $query,string $hint='',?array $limits=null): array {
     if (str_starts_with($query,'library:')) {
         $id=substr($query,8);
         $items=pref($ch,'library');
@@ -15,9 +15,9 @@ function libraryOrder(array $ch,string $query,string $hint=''): array {
         return [$query,$id,$items[$id]];
     }
     $mode=sourceMode($ch);
-    if (preg_match('~^(?:https?://)?(?:(?:m|www)\.)?soundcloud\.com/~i',$query)) return soundOrder($query);
-    if ($mode==='soundcloud' && !($hint!=='' && str_starts_with($query,'https://www.youtube.com/'))) return soundOrder($query, songOptions($ch)['minutes']);
-    if ($mode==='youtube') return resolveSongOrder($query,$hint);
+    if (preg_match('~^(?:https?://)?(?:(?:m|www)\.)?soundcloud\.com/~i',$query)) return soundOrder($query,0,$limits);
+    if ($mode==='soundcloud' && !($hint!=='' && str_starts_with($query,'https://www.youtube.com/'))) return soundOrder($query,$limits['minutes']??0,$limits);
+    if ($mode==='youtube') return resolveSongOrder($query,$hint,$limits);
     $q=mb_strtolower(trim($query));
     if ($q==='') throw new UserError('Введите название.');
     $matches=[];

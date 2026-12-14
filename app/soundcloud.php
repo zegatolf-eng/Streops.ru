@@ -34,7 +34,7 @@ function soundUrl(string $input): string {
         throw new UserError('Вставьте публичную ссылку SoundCloud на одну песню, например soundcloud.com/artist/track.');
     return 'https://soundcloud.com/'.$m[1].'/'.$m[2];
 }
-function soundOrder(string $input,int $maxMinutes=0): array {
+function soundOrder(string $input,int $maxMinutes=0,?array $limits=null): array {
     $input=trim($input);
     if ($input==='' || mb_strlen($input)>700) throw new UserError('Укажите название или ссылку SoundCloud.');
     if (preg_match('~^(?:https?://|(?:www\.|m\.)?soundcloud\.com/)~i',$input)) {
@@ -42,8 +42,14 @@ function soundOrder(string $input,int $maxMinutes=0): array {
         [$s,$meta]=songLookup('https://soundcloud.com/oembed',['format'=>'json','url'=>$url]);
         if ($s!==200 || empty($meta['title']) || !preg_match('~(?:%2F|/)tracks(?:%2F|/)[0-9]+~i',$meta['html']??'')) throw new UserError('SoundCloud не подтвердил доступность трека для встраивания.');
         $name=$meta['title'];
+        if ($limits) {
+            if (nonSong($name)) throw new UserError('В названии SoundCloud обнаружен немузыкальный материал.');
+            // oEmbed cannot confirm duration or genre. Keep viewer links out of autoplay.
+            return [$url,null,mb_substr($name,0,160)];
+        }
     } else {
-        $params=['q'=>$input,'access'=>'playable','limit'=>8,'linked_partitioning'=>'true'];
+        if (nonSong($input)) throw new UserError('Укажите название музыки или игры.');
+        $params=['q'=>gameRequest($input)?songSearchText($input):$input,'access'=>'playable','limit'=>8,'linked_partitioning'=>'true'];
         if ($maxMinutes) $params['duration[to]']=$maxMinutes*60000;
         for ($i=0;$i<2;$i++) {
             $token=soundToken($i===1);
@@ -52,16 +58,19 @@ function soundOrder(string $input,int $maxMinutes=0): array {
             if ($s!==401) break;
         }
         if ($s!==200) throw new UserError('Ошибка поиска SoundCloud (HTTP '.$s.'). Проверьте ключи и квоту.');
+        $best=0;
         foreach ($body['collection']??$body as $item) {
             if (empty($item['permalink_url']) || empty($item['title']) || ($item['embeddable_by']??'all')!=='all' || ($item['access']??'playable')!=='playable') continue;
             if ($maxMinutes && ($item['duration']??PHP_INT_MAX)>$maxMinutes*60000) continue;
+            $score=musicScore($item,$input);
+            if ($score<=$best) continue;
+            $best=$score;
             $url=soundUrl($item['permalink_url']);
             $name=trim(($item['user']['username']??'').' — '.$item['title']);
-            break;
         }
         if (!isset($url)) throw new UserError('Подходящий трек SoundCloud не найден. Уточните название.');
     }
-    return [$url,'sc'.substr(hash('sha256',$url),0,10),mb_substr($name,0,160)];
+    return [$url,($limits && !$limits['autocheck'])?null:'sc'.substr(hash('sha256',$url),0,10),mb_substr($name,0,160)];
 }
 function songLabel(array $track): string {
     if (str_starts_with($track['url'],'library:')) return 'MP3';

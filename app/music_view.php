@@ -44,9 +44,11 @@ function musicContent(array $ch): string {
     }
     $main.='<small class="song-route-note">'.($output['mode']==='handoff'?'Ожидаем остановки OBS. ': '').($output['mode']==='offline'?'Связь с OBS потеряна. Выберите браузер или подключите виджет заново. ':'').($output['connected']?'Виджет OBS подключён.':'Для вывода в OBS откройте <a href="/panel/widgets">виджет «Текущий трек»</a> в источнике «Браузер».').'</small></section><section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
-        $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?songLabel($item):'Яндекс Музыка').'</small><div class="actions">';
+        $main.='<article><small>'.sprintf('%02d',$i+1).'</small><b>'.h($item['title']).'</b><small>'.($item['requester_id']?'Зритель '.h($item['requester_id']):'Владелец').'</small><small>'.($item['video_id']?songLabel($item):'На проверке').'</small><div class="actions">';
         if (!$item['video_id']) {
-            $main.='<details><summary class="button">Проверить</summary><p>Для встроенного плеера добавьте версию трека на YouTube.</p>'.actionForm('track-source',hidden('id',$item['id']).field('Ссылка YouTube','url','url','maxlength="700"').btn('Сохранить источник',true)).'</details>';
+            if (str_starts_with($item['url'],'https://www.youtube.com/watch?v=') || str_starts_with($item['url'],'https://soundcloud.com/')) {
+                $main.='<a class="button" href="'.h($item['url']).'" target="_blank" rel="noopener noreferrer">Послушать</a>'.actionForm('track-source',hidden('id',$item['id']).hidden('url',$item['url']).btn('Одобрить'));
+            } else $main.='<details><summary class="button">Проверить</summary><p>Для встроенного плеера добавьте версию трека на YouTube.</p>'.actionForm('track-source',hidden('id',$item['id']).field('Ссылка YouTube','url','url','maxlength="700"').btn('Сохранить источник',true)).'</details>';
         }
         foreach (['up'=>'↑','down'=>'↓','skip'=>'Пропустить','play'=>'Включить'] as $op=>$label) {
             if ($op==='play' && !$item['video_id']) continue;
@@ -72,7 +74,7 @@ function musicScreen(array $ch): array {
     $side.=musicDialog('song-add','Добавить заказ',actionForm('track-add',field('Название или ссылка на трек','query','text','maxlength="700" placeholder="Исполнитель — название или ссылка"').'<p>Для поиска по названию выберите источник вверху страницы. В режиме MP3 укажите название из фонотеки. В пустой очереди заказ владельца включится сразу.</p>'.btn('Добавить заказ',true),'stack'));
     $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
     foreach (['minutes'=>['Макс. длина, мин',1,60],'views'=>['Мин. просмотров YouTube',0,1000000000],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
-    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автопроверка YouTube и запуск проверенных заказов</label><p>Для SoundCloud проверяется возможность встраивания. Ограничение длительности SoundCloud применяется только при поиске по названию. С ключом YouTube API также проверяет длительность, просмотры и разрешение на встраивание.</p>';
+    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автозапуск проверенной музыки зрителей</label><p>Поиск сравнивает названия, описания и музыкальные категории. Для игр ищем OST. Видео без ключа YouTube и прямые ссылки SoundCloud требуют одобрения. При выключенной опции внешние заказы ждут проверки. Свои MP3 и заказы владельца можно запускать сразу.</p>';
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }

@@ -67,12 +67,19 @@ function deliverAnnouncement(array $ch,string $provider,array $payload): bool {
     return true;
 }
 function songOptions(array $ch): array {
-    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1,'duplicates'=>true,'review'=>true,'autocheck'=>false];
+    return pref($ch,'song')+['chat'=>false,'reward'=>'','minutes'=>7,'views'=>1000,'cooldown'=>60,'limit'=>1,'duplicates'=>true,'review'=>true,'autocheck'=>true];
+}
+function checkViewerQuota(int|string $cid,array $job,array $opts): void {
+    $active=(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND requester_id=? AND status IN ('queued','playing')",[$cid,$job['actor_id']])['c'];
+    $last=row('SELECT created FROM tracks WHERE channel_id=? AND requester_id=? ORDER BY id DESC LIMIT 1',[$cid,$job['actor_id']]);
+    if ($active>=$opts['limit'] || ($last && strtotime($last['created'])>time()-$opts['cooldown'])) throw new UserError('Превышен лимит или пауза между заказами.');
 }
 function validateSong(array $ch,array $job,array $payload): ?array {
     if ($ch['twitch_id']===null || plan($ch)==='start') return null;
     $opts=songOptions($ch);
     if (($payload['source']==='chat' && !$opts['chat']) || ($payload['source']==='points' && $opts['reward']!==$payload['reward'])) return null;
+    checkViewerQuota($ch['id'],$job,$opts);
+    limit('song-search:'.$ch['id'].':'.$job['actor_id'],5,60);
     $input=trim($payload['input']??'');
     if (str_starts_with($input,'library:') && empty(pref($ch,'library-mode')['enabled'])) throw new UserError('Фонотека не выбрана для заказов.');
     if (sourceMode($ch)==='youtube' && $opts['review'] &&
@@ -81,30 +88,14 @@ function validateSong(array $ch,array $job,array $payload): ?array {
         return [$url,null,'Трек Яндекс Музыки'];
     }
     if (sourceMode($ch)==='library' && preg_match('~^(?:https?://|(?:m\.|www\.)?soundcloud\.com/)~i',$input)) throw new UserError('Закажите трек из фонотеки.');
-    [$url,$id,$title]=libraryOrder($ch,$input);
-    if (str_starts_with($url,'library:') || str_starts_with($url,'https://soundcloud.com/')) return [$url,$id,$title];
-    return $opts['autocheck']?checkedYoutubeTrack($url,$id,$opts):[$url,$id,$title];
+    return libraryOrder($ch,$input,'',$opts);
 }
 function checkedYoutubeTrack(string $url,string $id,array $opts): array {
     $key=providerCredential('youtube');
-    if ($key==='') {
-        try {
-            [$status,$meta]=twitchHttp('https://www.youtube.com/oembed?'.http_build_query(['url'=>$url,'format'=>'json']),'GET');
-        }
-        catch (UserError) { throw new UserError('Не удалось связаться с YouTube для автопроверки. Повторите позже.'); }
-        if ($status!==200 || empty($meta['title'])) throw new UserError('YouTube не подтвердил доступность трека. Проверьте ссылку или повторите позже.');
-        return [$url,$id,mb_substr($meta['title'],0,160)];
-    }
-    [$status,$body]=twitchHttp('https://www.googleapis.com/youtube/v3/videos?'.http_build_query([
-        'part'=>'snippet,contentDetails,statistics,status','id'=>$id,'key'=>$key,
-    ]),'GET');
-    if ($status===429 || $status>=500) throw new UserError('YouTube временно недоступен. Повторите позже.');
-    $item=$body['items'][0]??[];
-    if ($status!==200 || empty($item['status']['embeddable']) || !isset($item['contentDetails']['duration'],$item['statistics']['viewCount'])) throw new UserError('YouTube не подтвердил доступность видео для встраивания.');
-    $length=new DateInterval($item['contentDetails']['duration']);
-    $seconds=$length->d*86400+$length->h*3600+$length->i*60+$length->s;
-    if (!$seconds || $seconds>$opts['minutes']*60 || (int)$item['statistics']['viewCount']<$opts['views']) throw new UserError('Видео не соответствует ограничениям канала.');
-    return [$url,$id,mb_substr($item['snippet']['title']??$id,0,160)];
+    if ($key==='') return [$url,null,'YouTube · '.$id];
+    $track=youtubeCandidates([$id],$key,'',$opts);
+    if (!$track) throw new UserError('Видео не прошло музыкальный фильтр, проверку доступности или ограничения канала.');
+    return $track;
 }
 function finishSong(array $ch,array $job,array $track): void {
     [$url,$video,$title]=$track;
@@ -112,14 +103,13 @@ function finishSong(array $ch,array $job,array $track): void {
     atomic(function() use($ch,$job,$url,$video,$title,$opts) {
         $cid=$ch['id'];
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
-        $active=(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND requester_id=? AND status IN ('queued','playing')",[$cid,$job['actor_id']])['c'];
-        $last=row('SELECT created FROM tracks WHERE channel_id=? AND requester_id=? ORDER BY id DESC LIMIT 1',[$cid,$job['actor_id']]);
-        if ($active>=$opts['limit'] || ($last && strtotime($last['created'])>time()-$opts['cooldown'])) throw new UserError('Превышен лимит или пауза между заказами.');
+        checkViewerQuota($cid,$job,$opts);
+        if (!$opts['autocheck'] && !str_starts_with($url,'library:')) $video=null;
         if ($opts['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
         if ((int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['c']>=100) throw new UserError('Очередь заполнена.');
         $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
         sql('INSERT INTO tracks(channel_id,title,url,video_id,position,requester_id) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$job['actor_id']]);
-        if (($opts['autocheck'] || str_starts_with($url,'library:')) &&
+        if ($video && ($opts['autocheck'] || str_starts_with($url,'library:')) &&
             !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) {
             sql("UPDATE tracks SET status='playing' WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
         }

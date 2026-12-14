@@ -64,7 +64,7 @@ function homeMusic(array $ch): string {
     $next=sql("SELECT title,video_id,url FROM tracks WHERE channel_id=? AND status='queued' ORDER BY position,id LIMIT 3",[$ch['id']])->fetchAll();
     $main='<div class="rail home-playing"><div class="cover" aria-hidden="true">'.icon('music').'</div><div><small>В плеере</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$ch['id']])['c'].'</small></div>';
     foreach ($next as $i=>$track) {
-        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?songLabel($track):'Яндекс Музыка').'</small></div></div>';
+        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?songLabel($track):'На проверке').'</small></div></div>';
     }
     $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div>';
     return $main;

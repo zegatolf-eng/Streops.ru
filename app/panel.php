@@ -241,16 +241,19 @@ function panelPost(array $u,array $ch): never {
         go('/panel/music');
     }
     if ($action==='track-source') {
-        [$url,$video]=trackUrl(post('url'));
+        if (str_starts_with(post('url'),'https://soundcloud.com/')) {
+            $url=soundUrl(post('url'));
+            $video='sc'.substr(hash('sha256',$url),0,10);
+        } else [$url,$video]=trackUrl(post('url'));
         if (!$video) throw new UserError('Укажите ссылку на версию трека в YouTube.');
         atomic(function() use($cid,$url,$video) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             $id=(int)post('id');
             $item=row("SELECT id FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid]);
             if (!$item) throw new UserError('Этот заказ уже изменился.');
-            if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
+            if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND id<>? AND status IN ('queued','playing')",[$cid,$url,$id])) throw new UserError('Трек уже в очереди.');
             sql("UPDATE tracks SET url=?,video_id=? WHERE id=?",[$url,$video,$id]);
-            $first=row("SELECT id FROM tracks WHERE channel_id=? AND status IN ('playing','queued') ORDER BY (status='playing') DESC,position,id LIMIT 1",[$cid]);
+            $first=row("SELECT id FROM tracks WHERE channel_id=? AND video_id IS NOT NULL AND status IN ('playing','queued') ORDER BY (status='playing') DESC,position,id LIMIT 1",[$cid]);
             if ((int)$first['id']===$id) sql("UPDATE tracks SET status='playing' WHERE id=?",[$id]);
         });
         go('/panel/music');
