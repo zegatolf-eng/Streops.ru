@@ -112,7 +112,7 @@ async function poll() {
   if (!document.hidden || obs || music) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?data=1&client='+obsClient : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
@@ -160,7 +160,8 @@ async function poll() {
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
             if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
-            else for (const selector of ['.song-output','.song-route-note','.song-transport > :nth-child(4)']) {
+            else for (const selector of ['[data-playback]','.song-output','.song-route-note','.song-transport > :nth-child(4)']) {
+              if(selector==='[data-playback]' && current.dataset.route==='browser')continue;
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
               if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
             }
@@ -300,7 +301,7 @@ if (music) {
     const form=event.target;
     if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
     const body=new FormData(form);
-    if(!['track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
+    if(!['sound-replace','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
     form.dataset.sending='1';
@@ -314,6 +315,11 @@ if (music) {
     }
     status.textContent='Сохранение…';
     commands=commands.then(async()=>{
+      if(body.get('action')==='music-output' && body.get('mode')==='obs' && document.querySelector('#music-player[data-route=browser]')){
+        document.querySelector('#music-player audio')?.pause();
+        document.querySelector('#music-player iframe')?.remove();
+        document.querySelector('#music-player').dataset.track='switching';
+      }
       try {
         const response=await fetch(form.getAttribute('action'),{method:'POST',body});
         if(response.headers.get('content-type')?.includes('application/json')) {
@@ -327,12 +333,15 @@ if (music) {
         if(current.dataset.track!==fresh.dataset.track) current.replaceWith(fresh);
         else {
           const deck=current.querySelector('.song-deck');
-          if(deck) deck.replaceWith(fresh.querySelector('.song-deck'));
+          const freshDeck=fresh.querySelector('.song-deck');
+          if(current.dataset.route==='browser') freshDeck.querySelector('[data-playback]').textContent=deck.querySelector('[data-playback]').textContent;
+          if(deck) deck.replaceWith(freshDeck);
           window.dispatchEvent(new Event('streops-redraw'));
         }
         document.getElementById('music-queue').replaceWith(doc.getElementById('music-queue'));
         if(dialog?.open) dialog.close();
         for(const selector of ['.library-bar','#library-dialog','.panel-aside']) {
+          if(selector==='.library-bar' && !form.closest('.library-bar') && body.get('action')!=='library')continue;
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
         }

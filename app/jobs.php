@@ -75,13 +75,14 @@ function validateSong(array $ch,array $job,array $payload): ?array {
     if (($payload['source']==='chat' && !$opts['chat']) || ($payload['source']==='points' && $opts['reward']!==$payload['reward'])) return null;
     $input=trim($payload['input']??'');
     if (str_starts_with($input,'library:') && empty(pref($ch,'library-mode')['enabled'])) throw new UserError('Фонотека не выбрана для заказов.');
-    if (empty(pref($ch,'library-mode')['enabled']) && $opts['review'] &&
+    if (sourceMode($ch)==='youtube' && $opts['review'] &&
         preg_match('~^https://music\.yandex\.(?:ru|com)/~i',$input)) {
         [$url]=trackUrl($input);
         return [$url,null,'Трек Яндекс Музыки'];
     }
+    if (sourceMode($ch)==='library' && preg_match('~^(?:https?://|(?:m\.|www\.)?soundcloud\.com/)~i',$input)) throw new UserError('Закажите трек из фонотеки.');
     [$url,$id,$title]=libraryOrder($ch,$input);
-    if (str_starts_with($url,'library:')) return [$url,$id,$title];
+    if (str_starts_with($url,'library:') || str_starts_with($url,'https://soundcloud.com/')) return [$url,$id,$title];
     return $opts['autocheck']?checkedYoutubeTrack($url,$id,$opts):[$url,$id,$title];
 }
 function checkedYoutubeTrack(string $url,string $id,array $opts): array {

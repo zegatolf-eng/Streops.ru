@@ -80,15 +80,79 @@
       embed('https://www.youtube.com');
       return;
     }
-    failure=true;
+    failure=true; playback('failed');
     const reason={2:'Некорректный идентификатор видео.',5:'Браузер не смог запустить видеоплеер.',100:'Видео удалено или доступно только авторизованным зрителям.',101:'Автор запретил встраивание этого видео.',150:'Автор запретил встраивание этого видео.',153:'YouTube не получил подтверждение адреса сайта.'};
     report(code?'YouTube, ошибка '+code+'. '+(reason[code]||'Воспроизведение недоступно.'):'Плеер не ответил. Проверьте доступ к YouTube в этом браузере.');
+  }
+  function playback(state) {
+    const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите «Включить трек»',failed:'Ошибка воспроизведения'};
+    if(widget) widget.dataset.state=state;
+    const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
+    if(label && label.textContent!==labels[state]) label.textContent=labels[state];
+  }
+  let soundScript;
+  function mountSound(node) {
+    const status=node.parentElement.querySelector('.audio-status');
+    const start=node.parentElement.querySelector('.song-start');
+    const active=()=>node===frame && node.isConnected;
+    const fail=()=>{
+      if(!active())return;
+      failure=true;ready=false;playback('failed');
+      status.textContent='SoundCloud недоступен. Проверьте доступ к треку или выберите другой заказ.';
+    };
+    if(!soundScript) soundScript=new Promise((resolve,reject)=>{
+      if(window.SC?.Widget) return resolve();
+      const script=document.createElement('script');
+      script.onload=resolve;script.onerror=reject;
+      script.src='https://w.soundcloud.com/player/api.js';
+      document.head.append(script);
+    });
+    const timeout=setTimeout(()=>{if(active()&&!ready)fail();},18000);
+    soundScript.then(()=>{
+      if(!active())return;
+      node.src='https://w.soundcloud.com/player/?'+new URLSearchParams({url:node.dataset.sc,auto_play:'false',visual:'false',show_related:'false',show_comments:'false',color:'#ff784a'});
+      const sc=SC.Widget(node),events=SC.Widget.Events;
+      let duration=0,position=0,playing=false;
+      const bind=(name,fn)=>sc.bind(events[name],event=>{if(active())fn(event);});
+      player={setVolume:v=>sc.setVolume(v),getCurrentTime:()=>position,getDuration:()=>duration,
+        getPlayerState:()=>playing?1:2,playVideo:()=>sc.play(),pauseVideo:()=>sc.pause(),
+        mute:()=>sc.setVolume(0),unMute:()=>sc.setVolume(volume),seekTo:t=>sc.seekTo(t*1000)};
+      bind('ERROR',fail);
+      bind('PLAY_PROGRESS',e=>{position=e.currentPosition/1000;});
+      bind('PLAY',()=>{
+        playing=true;
+        if(suspended){sc.pause();return;}
+        if(start)start.hidden=true;
+        playback('playing');
+      });
+      bind('PAUSE',()=>{playing=false;playback('paused');});
+      bind('FINISH',()=>{
+        playing=false;
+        if(widget)window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:node.dataset.song}));
+        else node.parentElement.querySelector('.song-ended')?.requestSubmit();
+      });
+      bind('READY',()=>{
+        clearTimeout(timeout);
+        ready=true;failure=false;status.textContent='';
+        sc.getDuration(ms=>duration=ms/1000);
+        const quiet=widget?!!latestRemote?.quiet:suspended;
+        suspended=false;apply(widget?(latestRemote?.volume??75):volume,quiet);
+        if(quiet){resume=true;playback('paused');return;}
+        sc.play();
+        setTimeout(()=>{
+          if(active()&&!playing&&!failure&&!suspended&&position===0){
+            playback('blocked');if(start)start.hidden=false;
+          }
+        },4000);
+      });
+    }).catch(fail);
   }
   function mountAudio(audio) {
     const status=audio.parentElement.querySelector('.audio-status');
     const start=audio.parentElement.querySelector('.song-start');
     const play=()=>audio.play().catch(error=>{
       if (audio!==frame || error.name==='AbortError') return;
+      playback(error.name==='NotAllowedError'?'blocked':'failed');
       if (start) start.hidden=false;
       status.textContent=error.name==='NotAllowedError'?'Нажмите «Включить трек», чтобы разрешить звук.':'Не удалось воспроизвести MP3. Проверьте файл или выберите следующий трек.';
     });
@@ -99,7 +163,9 @@
       getCurrentTime:()=>audio.currentTime, getPlayerState:()=>audio.paused?2:1,
       seekTo:t=>{if(audio.readyState) audio.currentTime=t;}
     };
-    audio.onplaying=()=>{status.textContent='';if(start)start.hidden=true;};
+    audio.onpause=()=>{if(audio===frame)playback('paused');};
+    audio.onwaiting=()=>{if(audio===frame)playback('loading');};
+    audio.onplaying=()=>{playback('playing');status.textContent='';if(start)start.hidden=true;};
     audio.onended=()=>{
       if (frame!==audio || !audio.isConnected) return;
       if(widget) window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:audio.dataset.song}));
@@ -111,15 +177,33 @@
     apply(widget?(latestRemote?.volume??75):volume,quiet);
     if(!quiet) play(); else resume=true;
   }
+  let outputGranted=!panel || !navigator.locks;
+  if (!outputGranted) {
+    const lockKey='streops-audio-'+panel.dataset.channel;
+    navigator.locks.request(lockKey,async()=>{
+      outputGranted=true;
+      mount();draw();
+      await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}));
+      outputGranted=false;
+    });
+    window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+  }
   function mount() {
+    if(!outputGranted){
+      const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
+      if(label && label.textContent!=='Плеер в другой вкладке') label.textContent='Плеер в другой вкладке';
+      return;
+    }
     const next=document.querySelector('#music-player iframe,#obs iframe[data-song],#music-player audio[data-song],#obs audio[data-song]');
     if (next!==frame) {
       if(frame?.tagName==='AUDIO'){frame.pause();frame.removeAttribute('src');frame.load();}
       frame=next; player=null; ready=false; failure=false; alternate=false;
+      if(frame) playback('loading');
+      if(frame?.dataset.sc) return mountSound(frame);
       if(frame?.tagName==='AUDIO') return mountAudio(frame);
       if (frame) embed('https://www.youtube-nocookie.com');
     }
-    if(frame?.tagName==='AUDIO') return;
+    if(frame?.dataset.sc || frame?.tagName==='AUDIO') return;
     if (frame && !ready && !failure && Date.now()-started>15000) playbackError(0);
     if (!frame || player || failure || !window.YT?.Player) return;
     player=new YT.Player(frame,{host:new URL(frame.src).origin,events:{
@@ -132,6 +216,7 @@
         suspended=false; apply(widget?(latestRemote?.volume??75):volume,quiet);
       },
       onAutoplayBlocked(){
+        playback('blocked');
         const start=document.querySelector('.song-start');
         if(start) start.hidden=false;
       },
@@ -141,6 +226,9 @@
       onStateChange(e){
         if(e.target!==player || !ready) return;
         const start=document.querySelector('.song-start');
+        if(e.data===1)playback('playing');
+        if(e.data===2)playback('paused');
+        if(e.data===3)playback('loading');
         if(start && e.data===1) start.hidden=true;
         if(suspended && e.data===1){player.pauseVideo();return;}
         if(e.data!==0) return;
@@ -153,9 +241,10 @@
   api.src='https://www.youtube.com/iframe_api';
   let loaded=false;
   setInterval(()=>{
-    if(!loaded && document.querySelector('#music-player iframe,#obs iframe[data-song]')) {loaded=true;document.head.append(api);}
+    if(!loaded && document.querySelector('iframe[data-youtube]')) {loaded=true;document.head.append(api);}
     mount();
     if (!ready || !panel) return;
+    if(player.getPlayerState()===1 && !failure && frame?.tagName!=='AUDIO') playback('playing');
     const pause=document.querySelector('[data-player="imgPause"]');
     if(pause) {
       const playing=player.getPlayerState()===1;

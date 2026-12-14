@@ -46,3 +46,24 @@
 #library-dialog .event-row b{flex:1 1 150px;overflow-wrap:anywhere}
 #library-dialog input{max-width:100%}
 .song-deck{min-width:0;overflow-wrap:anywhere}
+.dashboard-music .library-bar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.source-tabs,.studio-search{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.source-tabs .button{padding:8px 13px;border-radius:8px}
+.source-tabs [aria-pressed=true]{background:#f2f1ed;color:#111}
+.source-tabs>button{margin-left:auto}
+.studio-search input{flex:1 1 190px;min-width:0;height:44px;font-size:15px}
+.studio-search .button{min-height:44px}
+.song-player iframe[data-sc]{max-width:100%;width:100%;height:166px;aspect-ratio:auto}
+.switch-sc{grid-column:1/-1;background:#201d19;padding:12px;border-radius:10px}
+.switch-sc summary{color:#ffbd96;cursor:pointer;font-size:14px}
+.switch-sc[open] summary{margin-bottom:10px}
+.song-deck [data-playback]{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12px;letter-spacing:.04em}
+.song-deck [data-playback]:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.song-player[data-route=offline] .song-route-note,.song-player[data-route=offline] [data-playback]{color:#ffbd96}
+.song-deck .song-output{flex-wrap:wrap}
+.song-queue article b{overflow-wrap:anywhere}
+@media(max-width:650px){.source-tabs>button{margin-left:0}.source-tabs form{flex:1}.source-tabs .button{width:100%;white-space:nowrap;padding:8px}.studio-search .button{flex:auto}.song-queue article{grid-template-columns:auto minmax(0,1fr)}.song-queue article small:nth-child(3){grid-column:2}}
+.song-player .song-cover{display:grid;place-content:center;gap:6px;justify-items:center;aspect-ratio:1;border-radius:15px;background:radial-gradient(circle at 80% 0,#60453c,transparent 70%),repeating-radial-gradient(circle,#252322 0 2px,#201e1d 3px 5px);border:1px solid #ffffff17}
+.song-cover span{font:38px/1 system-ui;color:#ffd7b8}
+.song-cover b{font:600 11px system-ui;letter-spacing:.02em}
+#obs iframe[data-sc]{width:100%;height:166px;border:0}

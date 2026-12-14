@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/soundcloud.php';
+
 function libraryPath(array $ch,string $id): string {
     if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) throw new UserError('Неверный код записи.');
     return ROOT.'/var/audio-'.(int)$ch['id'].'-'.$id.'.mp3';
@@ -12,7 +14,10 @@ function libraryOrder(array $ch,string $query,string $hint=''): array {
         if (!isset($items[$id]) || !is_file(libraryPath($ch,$id))) throw new UserError('Запись удалена из фонотеки.');
         return [$query,$id,$items[$id]];
     }
-    if (empty(pref($ch,'library-mode')['enabled'])) return resolveSongOrder($query,$hint);
+    $mode=sourceMode($ch);
+    if (preg_match('~^(?:https?://)?(?:(?:m|www)\.)?soundcloud\.com/~i',$query)) return soundOrder($query);
+    if ($mode==='soundcloud' && !($hint!=='' && str_starts_with($query,'https://www.youtube.com/'))) return soundOrder($query, songOptions($ch)['minutes']);
+    if ($mode==='youtube') return resolveSongOrder($query,$hint);
     $q=mb_strtolower(trim($query));
     if ($q==='') throw new UserError('Введите название.');
     $matches=[];
@@ -27,7 +32,7 @@ function libraryOrder(array $ch,string $query,string $hint=''): array {
 function libraryManage(array $ch): never {
     $op=post('op');
     if ($op==='mode') {
-        setPref($ch,'library-mode',['enabled'=>post('enabled')==='1']);
+        setPref($ch,'library-mode',['enabled'=>post('source')==='library','source'=>post('source')]);
         go('/panel/music');
     }
     if ($op==='upload') {
@@ -95,20 +100,32 @@ function libraryStream(array $ch): never {
     fclose($fp); exit;
 }
 function songMedia(array $track,string $client=''): string {
+    if (songLabel($track)==='SoundCloud') {
+        return '<iframe title="SoundCloud" data-sc="'.h(soundUrl($track['url'])).'" data-song="'.h($track['id']).'" referrerpolicy="strict-origin" allow="autoplay"></iframe><div class="audio-status" role="status"></div>';
+    }
     if (!str_starts_with($track['url'],'library:')) return youtubeFrame($track['video_id'],$client!==''?(string)$track['id']:null);
     $src='?audio='.$track['video_id'].($client!==''?'&client='.$client:'');
     return '<audio preload="metadata" data-song="'.h($track['id']).'" src="'.h($src).'"></audio><small class="audio-status" role="status"></small>';
 }
 function libraryControls(array $ch): string {
-    $mode=!empty(pref($ch,'library-mode')['enabled']);
     $items=pref($ch,'library');
     $upload=actionForm('library',hidden('op','upload').'<label>Название<input name="title" maxlength="160" placeholder="Исполнитель — песня"></label><label>MP3 · до 20 МБ, лимит PHP '.h(ini_get('upload_max_filesize')).'<input name="audio" type="file" accept=".mp3,audio/mpeg" required></label>'.btn('Загрузить',true),'stack');
     $list=str_replace('<form method=', '<form enctype="multipart/form-data" method=', $upload);
     foreach ($items as $id=>$title) {
         $list.='<div class="event-row"><b>'.h($title).'</b>'.actionForm('track-add',hidden('query','library:'.$id).btn('В очередь')).actionForm('library',hidden('op','delete').hidden('key',$id).btn('Удалить'),'','Удалить запись из фонотеки?').'</div>';
     }
-    return '<section class="box library-bar"><div><b>Заказы · '.($mode?'Моя фонотека':'YouTube').'</b><p>'.($mode?'Без YouTube · !song и название из фонотеки':'Поиск по названию и ссылке').'. Смена источника действует на новые заказы.</p></div>'.
-        actionForm('library',hidden('op','mode').hidden('enabled',$mode?'0':'1').btn($mode?'Вернуть YouTube':'Без YouTube',true)).
-        '<button class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></section>'.
+    $mode=sourceMode($ch);
+    $buttons='';
+    foreach (['youtube'=>'YouTube','soundcloud'=>'SoundCloud','library'=>'Мои MP3'] as $key=>$label) {
+        $buttons.=actionForm('library',hidden('op','mode').hidden('source',$key).'<button class="button" aria-pressed="'.($mode===$key?'true':'false').'">'.$label.'</button>');
+    }
+    $hint=match ($mode) {
+        'soundcloud'=>soundReady()?'Название песни или ссылка SoundCloud':'Вставьте ссылку SoundCloud на трек. Для поиска по названию нужны ключи API.',
+        'library'=>'Введите название загруженного MP3',
+        default=>'Название песни или ссылка на видео',
+    };
+    return '<section class="box library-bar"><div class="source-tabs">'.$buttons.'<button class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
+        actionForm('track-add','<input required name="query" maxlength="700" aria-label="Название или ссылка" placeholder="Исполнитель, трек или ссылка">'.btn('В очередь',true),'studio-search').
+        '<p>'.h($hint).' · Выбор источника применяется к новым заказам.</p></section>'.
         musicDialog('library-dialog','Моя фонотека','<p>Загружайте только записи, которые можно использовать в эфире. Файлы занимают место на хостинге.</p>'.$list);
 }

@@ -67,7 +67,8 @@ function advanceMusic(array $ch,array $track,array $favorites): void {
     $next=row("SELECT id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
     if ($next) sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
     elseif ($favorites && !empty(pref($ch,'song-auto')['enabled'])) {
-        if (!empty(pref($ch,'library-mode')['enabled'])) $favorites=array_filter($favorites,fn($url)=>str_starts_with($url,'library:'));
+        $mode=sourceMode($ch);
+        if ($mode!=='youtube') $favorites=array_filter($favorites,fn($url)=>str_starts_with($url,$mode==='library'?'library:':'https://soundcloud.com/'));
         if (!$favorites) return;
         $url=$favorites[array_rand($favorites)];
         sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) SELECT channel_id,title,url,video_id,position,'playing' FROM tracks WHERE channel_id=? AND url=? AND video_id IS NOT NULL ORDER BY id DESC LIMIT 1",[$cid,$url]);
@@ -79,7 +80,10 @@ function musicOutput(array $ch): array {
     $connected=$widget && ($seen['hash']??'')===$widget['hash'] && ($seen['time']??0)>time()-25;
     $choice=pref($ch,'music-output');
     $active=$connected && ($choice['hash']??'')===$widget['hash'] && ($choice['client']??'')===($seen['client']??'');
-    return ['connected'=>(bool)$connected,'mode'=>$active?'obs':'browser','hash'=>$widget['hash']??'','client'=>$seen['client']??''];
+    $handoff=($choice['until']??0)>time() && ($seen['client']??'')===($choice['previous']??'') && !empty($seen['song']);
+    $waiting=!$active && !empty($choice['hash']);
+    $labels=['playing'=>'Играет','paused'=>'Пауза','failed'=>'Ошибка плеера','loading'=>'Загрузка','blocked'=>'Нужен запуск вручную'];
+    return ['report'=>$active?($labels[$seen['state']??'']??'Ожидание плеера'):'','song'=>$seen['song']??'','connected'=>(bool)$connected,'mode'=>$active?'obs':($waiting?'offline':($handoff?'handoff':'browser')),'hash'=>$widget['hash']??'','client'=>$seen['client']??''];
 }
 function panelPost(array $u,array $ch): never {
     $uid=(int)$u['id']; $cid=$ch['id']; $action=post('action');
@@ -164,6 +168,14 @@ function panelPost(array $u,array $ch): never {
         go('/panel/widgets');
     }
     if ($action==='library') libraryManage($ch);
+    if ($action==='sound-replace') {
+        $id=(int)post('id');
+        $current=row("SELECT * FROM tracks WHERE id=? AND channel_id=? AND status='playing'",[$id,$cid]);
+        if (!$current || songLabel($current)!=='YouTube') throw new UserError('Трек уже сменился.');
+        [$url,$video,$title]=soundOrder(post('query'));
+        sql("UPDATE tracks SET url=?,video_id=?,title=? WHERE channel_id=? AND id=? AND status='playing' AND url=?",[$url,$video,$title,$cid,$id,$current['url']]);
+        go('/panel/music');
+    }
     if ($action==='music-audio') {
         $level=filter_var(post('volume'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
         if ($level===false || musicOutput($ch)['mode']!=='obs') jsonOut(['ok'=>false],409);
@@ -173,7 +185,10 @@ function panelPost(array $u,array $ch): never {
     if ($action==='music-output') {
         $state=musicOutput($ch);
         if (post('mode')==='obs' && !$state['connected']) throw new UserError('Откройте виджет «Текущий трек» этого канала в OBS.');
-        setPref($ch,'music-output',post('mode')==='obs'?['hash'=>$state['hash'],'client'=>$state['client']]:[]);
+        if ($state['mode']!=='handoff') {
+            $fallback=$state['mode']==='obs'?['previous'=>$state['client'],'until'=>time()+25]:[];
+            setPref($ch,'music-output',post('mode')==='obs'?['hash'=>$state['hash'],'client'=>$state['client']]:$fallback);
+        }
         go('/panel/music');
     }
     if ($action==='song-auto') {
@@ -400,7 +415,7 @@ function widgetResponse(string $hash): never {
                 row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);
                 $seen=pref($record,'music-widget-seen');
                 if (($seen['hash']??'')===$hash && ($seen['client']??'')!==$client && ($seen['time']??0)>time()-25) return;
-                setPref($record,'music-widget-seen',['hash'=>$hash,'client'=>$client,'time'=>time()]);
+                setPref($record,'music-widget-seen',['state'=>substr(query('state'),0,12),'song'=>substr(query('song'),0,22),'hash'=>$hash,'client'=>$client,'time'=>time()]);
             });
         }
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
