@@ -69,3 +69,5 @@ foreach ([
     "DELETE FROM provider_jobs WHERE status<>'pending' AND created<UTC_TIMESTAMP()-INTERVAL 14 DAY LIMIT 500",
     'DELETE FROM events WHERE created<UTC_TIMESTAMP()-INTERVAL 100 DAY LIMIT 500',
 ] as $query) sql($query);
+
+touch(ROOT.'/var/worker-complete');

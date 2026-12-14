@@ -24,3 +24,31 @@
 .quick-mute .button{padding:7px 3px;min-height:36px;font-size:13px}
 .quick-mute .button:hover{background:#513229;color:#ffdacc}
 .quick-mute output{grid-column:1/-1;font-size:13px}
+
+#chat-lines[data-font="16"] .chat-line{font-size:16px}
+#chat-lines[data-font="18"] .chat-line{font-size:18px}
+#chat-lines[data-font="20"] .chat-line{font-size:20px}
+#chat-lines.hide-chat-badges .twitch-badges{display:none}
+#chat-preferences{max-height:85dvh;overflow:auto}
+.help-list{display:grid;gap:9px;margin-top:18px}
+.help-link:not([hidden]){display:grid;gap:5px;padding:16px;border-radius:10px;border:1px solid #353535;background:#191919;text-decoration:none}
+.help-link span,.check-item span,.cron-setup p,#check-notice{font-size:14px;color:#c0bfbc;line-height:1.5}
+.help-steps{padding-left:26px;line-height:1.65;overflow-wrap:anywhere}
+.help-steps li{margin-bottom:13px;padding-left:6px}
+.help-search,.help-link,.check-item,.help-steps{font-family:var(--ui)}
+.check-item{display:grid;grid-template-columns:minmax(140px,1fr) 2fr 126px;align-items:center;gap:12px;padding:16px 10px;border-bottom:1px solid #373737;text-decoration:none;overflow-wrap:anywhere}
+.check-item small{text-align:right;color:#bdbbb6}
+.check-item .good{color:#92dbad}
+.check-item .attention{color:#ffc282}
+.check-item:hover,.help-link:hover{background:#262626}
+.cron-setup{margin-top:18px;padding:15px;border-radius:10px;background:#191919}
+.cron-setup summary{cursor:pointer}
+#worker-command{font:13px monospace;margin-bottom:8px;width:100%}
+.dashboard-settings .tabs{flex-wrap:wrap}
+.dashboard-settings .tabs .button{min-width:0}
+@media(max-width:740px){
+.check-item{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.check-item span{grid-column:1/-1;grid-row:2}
+.dashboard-settings .tabs .button{padding:7px;font-size:13px}
+.dashboard-settings .tabs .button:first-child{grid-column:1/-1}
+}

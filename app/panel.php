@@ -149,7 +149,12 @@ function panelPost(array $u,array $ch): never {
         $zone=post('timezone');
         if (!in_array($zone,DateTimeZone::listIdentifiers(),true)) throw new UserError('Выберите часовой пояс из списка.');
         sql('UPDATE users SET timezone=? WHERE id=?',[$zone,$uid]);
-        flash('Часовой пояс сохранён.'); go('/panel/settings');
+        flash('Часовой пояс сохранён.'); go('/panel/settings?tab=security');
+    }
+    if ($action==='sessions-other') {
+        sql('DELETE FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']]);
+        flash('Другие сеансы STREOPS завершены.');
+        go('/panel/settings?tab=security');
     }
     if ($action==='session-revoke') {
         sql('DELETE FROM sessions WHERE user_id=? AND id=? AND id<>?',[$uid,post('id'),$_SESSION['sid']]);

@@ -148,6 +148,7 @@ async function poll() {
         }
         if (nearBottom) chat.scrollTop = chat.scrollHeight;
         cursor = Number(data.cursor || cursor);
+        replaceIfChanged(document.querySelector('#home-music'), data.homeMusic);
         replaceIfChanged(document.querySelector('#stream-status'), data.stream);
         replaceIfChanged(document.querySelector('#activity'), data.activity);
         updateClock();
@@ -352,7 +353,7 @@ if (music) {
     });
   });
 }
-for (const [id, cssClass] of [['show-chat-time', 'hide-chat-time'], ['show-chat-7tv', 'hide-chat-7tv']]) {
+for (const [id, cssClass] of [['show-chat-badges','hide-chat-badges'],['show-chat-time', 'hide-chat-time'], ['show-chat-7tv', 'hide-chat-7tv']]) {
   const input = document.getElementById(id);
   if (!input || !chat || input.disabled) continue;
   const key = 'streops-' + id;
@@ -507,3 +508,74 @@ document.addEventListener('submit', async event => {
     form.querySelectorAll('button').forEach(b => b.disabled = false);
   }
 });
+
+const chatFont=document.getElementById('chat-font');
+if(chat && chatFont){
+  function applyFont(){
+    const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<50;
+    chat.dataset.font=chatFont.value;
+    if(follow) chat.scrollTop=chat.scrollHeight;
+  }
+  try {
+    const value=localStorage.getItem('streops-chat-font');
+    if(['14','16','18','20'].includes(value)) chatFont.value=value;
+  } catch {}
+  applyFont();
+  chatFont.onchange=()=>{
+    applyFont();
+    try {localStorage.setItem('streops-chat-font',chatFont.value);}catch{}
+  };
+}
+const helpSearch=document.getElementById('help-query');
+if(helpSearch){
+  const normalize=text=>text.toLowerCase().replaceAll('ё','е');
+  const filterHelp=()=>{
+    const words=normalize(helpSearch.value).trim().split(/\s+/);
+    let found=0;
+    for(const link of document.querySelectorAll('.help-link')){
+      const text=normalize(link.textContent+' '+link.dataset.keywords);
+      link.hidden=!words.every(word=>text.includes(word));
+      if(!link.hidden)found++;
+    }
+    document.getElementById('help-empty').hidden=found>0;
+  };
+  helpSearch.oninput=filterHelp;
+  window.addEventListener('pageshow',filterHelp);
+}
+const detectZone=document.getElementById('local-timezone');
+if(detectZone){
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const select=detectZone.form.elements.timezone;
+  if([...select.options].some(item=>item.value===zone)){
+    detectZone.hidden=false;
+    detectZone.textContent='Использовать '+zone;
+    detectZone.onclick=()=>{select.value=zone;select.focus();};
+  }
+}
+const checkBlock=document.getElementById('stream-checks');
+if(checkBlock){
+  const button=document.getElementById('refresh-checks');
+  const message=document.getElementById('check-notice');
+  async function check(){
+    if(button.disabled || document.hidden)return;
+    button.disabled=true;
+    try{
+      const response=await fetch('/panel/settings?tab=check&fragment=1',{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000)});
+      const data=await response.json();
+      if(!response.ok || !data.html || data.channel!==checkBlock.dataset.channel)throw Error();
+      if(checkBlock.contains(document.activeElement))return;
+      replaceIfChanged(checkBlock,data.html);
+      message.textContent='Проверено в '+new Date().toLocaleTimeString('ru-RU');
+    }catch{message.textContent='Проверка недоступна. Показаны прежние данные. Обновите страницу.';}
+    finally{button.disabled=false;}
+  }
+  button.onclick=check;
+  setInterval(check,15000);
+  document.addEventListener('visibilitychange',check);
+  const copy=document.getElementById('copy-worker');
+  copy.onclick=async()=>{
+    const input=document.getElementById('worker-command');
+    try{await navigator.clipboard.writeText(input.value);copy.textContent='Скопировано';}
+    catch{input.select();copy.textContent='Скопируйте выделенную команду';}
+  };
+}

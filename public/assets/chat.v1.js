@@ -82,7 +82,7 @@
   });
   feed.addEventListener('scroll',close);
   const palette=['#c1afff','#77dbc5','#eba5c3','#efbb78','#99caff','#b7df8b'];
-  const channel=feed.dataset.channel.toLowerCase();
+  const channel=(feed.dataset.channel||'').toLowerCase();
   function prepare(line){
     const text=line.dataset.text||'';
     const author=line.querySelector('b');

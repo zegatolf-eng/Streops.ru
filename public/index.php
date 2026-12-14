@@ -38,13 +38,11 @@ try {
         infoPage('Тарифы',$body.'</div>',$u); exit;
     }
     if ($path==='/docs') {
-        $body='<div class="stack">';
-        foreach (DOCS as $key=>[$title]) $body.='<a class="button" href="/docs/'.$key.'">'.h($title).' →</a>';
-        infoPage('Документация',$body.'</div>',$u); exit;
+        infoPage('Документация',helpIndex(),$u); exit;
     }
     if (str_starts_with($path,'/docs/') && isset(DOCS[substr($path,6)])) {
-        [$title,$body]=DOCS[substr($path,6)];
-        infoPage($title,'<p>'.h($body).'</p><a href="/docs">Все руководства →</a>',$u); exit;
+        $key=substr($path,6);
+        infoPage(DOCS[$key][0],helpGuide($key,(bool)$u),$u); exit;
     }
     if (str_starts_with($path,'/legal/') && isset(LEGAL[substr($path,7)])) {
         header('X-Robots-Tag: noindex');
@@ -100,6 +98,7 @@ try {
                 $result['chat']=implode('',array_map(static fn($entry)=>chatLine($entry,$u,false,$emotes),$entries));
                 $result['cursor']=$entries?max(array_column($entries,'id')):$after;
                 $result['deleted']=array_column(eventList($ch,0,'channel.chat.message_delete',0,100),'provider_id');
+                $result['homeMusic']=homeMusic($ch);
                 $result['stream']=streamInner($ch); $result['activity']=recentActivity($u,$ch,query('activity'));
             }
             if ($mode==='mod') $result['moderation']=moderationInner($u,$ch);

@@ -1,12 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const DOCS=[
-    'twitch'=>['Подключение Twitch','Откройте настройки → Интеграции → Twitch. Выберите аккаунт владельца канала и подтвердите разрешения. После подключения планировщик зарегистрирует подписки. Новые сообщения появятся в панели после доставки EventSub.'],
-    'obs'=>['Настройка OBS','В кабинете откройте «Виджеты» и выпустите ссылку для нужного виджета. В OBS добавьте источник «Браузер», вставьте ссылку и задайте размеры. При утечке ссылки отзовите её и выпустите новую.'],
-    'music'=>['Очередь музыки','В разделе «Музыка» выберите «Мои MP3», загрузите MP3 в фонотеку и нажмите «В очередь». В настройках включите !song для заказов по названию. В режиме YouTube поиск по названию требует ключа API.'],
-    'analytics'=>['Источники аналитики','STREOPS учитывает события Twitch, полученные после подключения канала. Время трансляции вычисляется по событиям начала и окончания эфира. В статистике используются UTC и заданный часовой пояс канала.'],
-];
+require_once __DIR__.'/help.php';
 const LEGAL=['terms'=>'Пользовательское соглашение','privacy'=>'Конфиденциальность','payment'=>'Условия оплаты и возврата','invites'=>'Правила приглашений'];
 const PLANS=[
     ['Старт',100,'Для первых эфиров',['Аналитика за 7 дней','Чат и базовая модерация','Виджеты для OBS']],
@@ -30,7 +25,7 @@ function brand(bool $public=false): string {
     return '<a class="brand" href="/"><span class="brand-icon" aria-hidden="true">'.figmaGraphic($public?'brand.svg':'mark.svg').'</span><strong>streops.ru</strong></a>';
 }
 function htmlPage(string $title,string $body,string $class='',bool $moderation=false,bool $music=false): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css?v=120"><link rel="stylesheet" href="/assets/site.v5.css?v=120">'.($music?'<link rel="stylesheet" href="/assets/music/page.css?v=150"><script defer src="/assets/music/player.v2.js?v=150"></script>':'').($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<link rel="stylesheet" href="/assets/chat.v1.css?v=134"><script defer src="/assets/chat.v1.js"></script><script defer src="/assets/plus.v1.js?v=132"></script><script src="/assets/site.v4.js?v=150" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css?v=120"><link rel="stylesheet" href="/assets/site.v5.css?v=120">'.($music?'<link rel="stylesheet" href="/assets/music/page.css?v=150"><script defer src="/assets/music/player.v2.js?v=150"></script>':'').($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<link rel="stylesheet" href="/assets/chat.v1.css?v=151"><script defer src="/assets/chat.v1.js?v=151"></script><script defer src="/assets/plus.v1.js?v=132"></script><script src="/assets/site.v4.js?v=151" defer></script></head><body class="'.h($class).'">'.$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#widgets">Виджеты</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';
@@ -148,7 +143,7 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
             $nav.='<a class="nav-link'.($route===$path?' active':'').'" '.($route===$path?'aria-current="page"':'').' title="'.h($text).'" href="'.$route.'">'.$navIcon($ic).'<span>'.h($text).'</span></a>';
         }
     }
-    $nav.='</nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.$navIcon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>Мой канал</small></a><a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.$navIcon('settings').'</a></div></div></aside>';
+    $nav.='<a class="nav-link" href="/docs" target="_blank" rel="noopener" title="Документация в новой вкладке"><b aria-hidden="true">?</b><span>Документация ↗</span></a></nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.$navIcon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>Мой канал</small></a><a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.$navIcon('settings').'</a></div></div></aside>';
     $nav.=notificationPreview($u,$ch??[]);
     if (isset($ch) && allowed($ch,'moderation')) {
         $nav.='<dialog class="box viewer-dialog" id="viewer-dialog" aria-label="Карточка зрителя"><div id="viewer-slot"></div></dialog>';

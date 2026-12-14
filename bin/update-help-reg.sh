@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+app="$HOME/Streops.ru-1.0.0"
+web="$HOME/www/streops.ru"
+test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.5.1.tar.gz -o "$tmp/release.tgz"
+tar -xzf "$tmp/release.tgz" -C "$tmp"
+cd "$tmp/Streops.ru-1.5.1"
+for file in app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
+    /opt/php/8.3/bin/php -l "$file" >/dev/null
+done
+for root in "$app/public" "$web"; do
+    mkdir -p "$root/assets/figma/mod" "$root/assets/orbit" "$root/assets/seven"
+    mkdir -p "$root/assets/music"
+    install -m 644 public/assets/music/* "$root/assets/music/"
+    install -m 644 public/assets/orbit/* "$root/assets/orbit/"
+    cp public/assets/figma/mod/*.svg "$root/assets/figma/mod/"
+    install -m 644 public/assets/seven/* "$root/assets/seven/"
+    install -m 644 public/assets/fonts.css public/assets/pixel-signs.v1.woff2 "$root/assets/"
+    install -m 644 public/assets/emoji.v1.json public/assets/extra-global.json public/assets/unicode-license.txt public/assets/chat.v1.js public/assets/chat.v1.css public/assets/plus.v1.js public/assets/site.v4.js "$root/assets/"
+    cp public/assets/site.v5.css public/assets/moderation.v1.css "$root/assets/"
+done
+for file in app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/orbit_error.php app/emotes.php app/twitch.php app/rules.php app/jobs.php bin/worker.php app/panel.php app/screens.php app/views.php public/index.php; do
+    stage=$(mktemp "$app/$file.XXXXXX")
+    install -m 644 "$file" "$stage"
+    mv "$stage" "$app/$file"
+done
+# A thin REG.RU loader already delegates to the private front controller.
+# For copied controllers, keep the account-specific bootstrap and patch only known routes.
+if grep -q 'foreach (DOCS as' "$web/index.php" || grep -q 'Content-Security-Policy:' "$web/index.php"; then
+    stage="$tmp/front.php"
+    /opt/php/8.3/bin/php -- "$web/index.php" public/index.php "$stage" <<'PATCH'
+<?php
+[$oldFile,$newFile,$out]=array_slice($argv,-3);
+$old=file_get_contents($oldFile);
+$new=file_get_contents($newFile);
+$from="    if (\$path==='/docs') {";
+$to="    if (str_starts_with(\$path,'/legal/')";
+$a=strpos($old,$from); $b=strpos($old,$to);
+if ($a!==false && $b!==false && $a<$b) {
+    $old=substr_replace($old,substr($new,strpos($new,$from),strpos($new,$to)-strpos($new,$from)),$a,$b-$a);
+}
+if (!str_contains($old,'homeMusic($ch)')) $old=str_replace('$result[\'stream\']=streamInner($ch);','$result[\'homeMusic\']=homeMusic($ch); $result[\'stream\']=streamInner($ch);',$old);
+if (!str_contains($old,'https://w.soundcloud.com')) $old=str_replace(["script-src 'self'","frame-src "],["script-src 'self' https://w.soundcloud.com","frame-src https://w.soundcloud.com "],$old);
+file_put_contents($out,$old);
+PATCH
+    /opt/php/8.3/bin/php -l "$stage" >/dev/null
+    if ! cmp -s "$web/index.php" "$stage"; then
+        cp -p "$web/index.php" "$app/var/index-before-help-$(date +%s).php.bak"
+        install -m 644 "$stage" "$web/index.php"
+    fi
+fi
+echo 'STREOPS 1.5.1 установлен'

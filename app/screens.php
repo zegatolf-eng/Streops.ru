@@ -56,17 +56,21 @@ function homeScreen(array $u,array $ch): array {
     $activity=recentActivity($u,$ch);
     $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1>'.figmaGraphic('wave.svg','banner-wave').'</div>';
     $main.='<div class="stream-grid"><section class="box content"><div class="section-head activity-heading"><div><h2>Последние действия</h2><small>'.(data($ch['stream_json'])?'● В эфире':'Вне эфира').'</small></div></div><div class="activity-filters" role="group" aria-label="Фильтр событий"><button type="button" data-activity-filter="" aria-pressed="true">Все</button><button type="button" data-activity-filter="ban" aria-pressed="false">Баны</button><button type="button" data-activity-filter="subscribe" aria-pressed="false">Подписки</button></div><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
-    $playing=row("SELECT title,video_id FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
-    $next=sql("SELECT title,video_id FROM tracks WHERE channel_id=? AND status='queued' ORDER BY position LIMIT 3",[$ch['id']])->fetchAll();
-    $main.='<section class="box home-player"><div class="rail home-playing"><div class="cover" aria-hidden="true">'.icon('music').'</div><div><small>Сейчас играет</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.count($next).'</small></div>';
-    foreach ($next as $i=>$track) {
-        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?'YouTube':'Яндекс Музыка').'</small></div></div>';
-    }
-    $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div></section>';
+    $main.='<section class="box home-player" id="home-music">'.homeMusic($ch).'</section>';
     return [$main,$side];
 }
+function homeMusic(array $ch): string {
+    $playing=row("SELECT title,video_id,url FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
+    $next=sql("SELECT title,video_id,url FROM tracks WHERE channel_id=? AND status='queued' ORDER BY position,id LIMIT 3",[$ch['id']])->fetchAll();
+    $main='<div class="rail home-playing"><div class="cover" aria-hidden="true">'.icon('music').'</div><div><small>В плеере</small><h2>'.h($playing['title']??'Очередь пуста').'</h2><a class="subtle-link" href="/panel/music">Открыть плеер →</a></div></div><div class="rail home-queue"><div class="section-head"><h2>Далее в очереди</h2><small>'.(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$ch['id']])['c'].'</small></div>';
+    foreach ($next as $i=>$track) {
+        $main.='<div class="queue-preview-row"><small>'.str_pad((string)($i+1),2,'0',STR_PAD_LEFT).'</small>'.icon('music').'<div><b>'.h($track['title']).'</b><small>'.($track['video_id']?songLabel($track):'Яндекс Музыка').'</small></div></div>';
+    }
+    $main.=($next?'':emptyText('Заказов пока нет.')).'<a class="subtle-link" href="/panel/music">Добавить трек в очередь →</a></div>';
+    return $main;
+}
 function chatPreferences(): string {
-    return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label class="check preference-line"><span>Значки, ники и эффекты Chatterino+</span><input id="show-plus" type="checkbox" role="switch" checked></label><small id="plus-status" role="status"></small><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';
+    return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label>Размер текста<select id="chat-font"><option value="14">Обычный · 14 px</option><option value="16">Средний · 16 px</option><option value="18">Крупный · 18 px</option><option value="20">Очень крупный · 20 px</option></select></label><label class="check preference-line"><span>Значки Twitch</span><input id="show-chat-badges" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Значки, ники и эффекты Chatterino+</span><input id="show-plus" type="checkbox" role="switch" checked></label><small id="plus-status" role="status"></small><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';
 }
 function recentActivity(array $u,array $ch,string $filter=''): string {
     $condition=match($filter) {
@@ -208,7 +212,9 @@ function widgetsScreen(array $ch): string {
     if ($once) $main.='<section class="box content"><h2>Ссылка для OBS</h2><label>Скопируйте адрес источника<input id="widget-url" readonly value="'.h($once).'"></label><div class="actions"><button type="button" id="copy-widget" class="button">Копировать</button><a class="button" target="_blank" rel="noopener" href="'.h($once).'">Предпросмотр</a></div><p class="muted">Ссылка показывается один раз.</p></section>';
     foreach (WIDGETS as $kind=>$title) {
         $exists=row('SELECT kind FROM widgets WHERE channel_id=? AND kind=?',[$ch['id'],$kind]);
-        $main.='<section class="box content section-head"><div><h2>'.h($title).'</h2><p>'.($exists?'Ссылка действует':'Ссылка ещё не выпущена').'</p></div><div class="actions">'.
+        $description=$exists?'Ссылка действует':'Ссылка ещё не выпущена';
+        if ($kind==='track' && $exists) $description.=musicOutput($ch)['connected']?' · OBS подключён':' · ждём подключения OBS';
+        $main.='<section class="box content section-head"><div><h2>'.h($title).'</h2><p>'.h($description).'</p></div><div class="actions">'.
             actionForm('widget',hidden('kind',$kind).btn($exists?'Выпустить заново':'Выпустить ссылку',true),'',$exists?'Заменить действующую ссылку?':'').
             ($exists?actionForm('widget-revoke',hidden('kind',$kind).btn('Отозвать'),'','Отозвать ссылку?'):'').'</div></section>';
     }
@@ -296,12 +302,19 @@ function analyticsScreen(array $u,array $ch): array {
     return [$main,$side.'</section>'];
 }
 function settingsScreen(array $u,array $ch): string {
-    $tabs=['security'=>'Безопасность','integrations'=>'Интеграции','finance'=>'Финансы','alerts'=>'Уведомления'];
-    $tab=query('tab')?:'security';
+    $tabs=['check'=>'Проверка','security'=>'Безопасность','integrations'=>'Интеграции','finance'=>'Финансы','alerts'=>'Уведомления'];
+    $tab=query('tab')?:'check';
     if (!isset($tabs[$tab])) $tab='security';
     $main=paneTitle('Настройки','Управление аккаунтом STREOPS').'<nav class="tabs" aria-label="Настройки">';
     foreach ($tabs as $key=>$label) $main.='<a class="button'.($tab===$key?' primary':'').'" href="/panel/settings?tab='.$key.'">'.h($label).'</a>';
     $main.='</nav><section class="box content"><h2>'.h($tabs[$tab]).'</h2>';
+    if ($tab==='check') {
+        if (query('fragment')==='1') jsonOut(['html'=>streamChecks($ch),'channel'=>(string)$ch['id']]);
+        $command="'/opt/php/8.3/bin/php' '".str_replace("'", "'\\''",dirname(__DIR__))."/bin/worker.php'";
+        $main.='<p>Нажмите на строку, чтобы открыть инструкцию. Данные обновляются каждые 15 секунд.</p><div id="stream-checks" data-channel="'.h($ch['id']).'">'.streamChecks($ch).'</div>'.
+            '<p id="check-notice" role="status"></p><div class="actions"><button type="button" class="button" id="refresh-checks">Проверить сейчас</button><a class="button" href="/docs">Все инструкции</a></div>'.
+            '<details class="cron-setup"><summary>Команда для планировщика REG.RU</summary><p>Выполнять раз в минуту. Проверьте путь к PHP на своём тарифе.</p><input aria-label="Команда cron" readonly id="worker-command" value="'.h($command).'"><button class="button" type="button" id="copy-worker">Скопировать</button></details>';
+    }
     if ($tab==='integrations') {
         $status=$ch['twitch_id']?'@'.$ch['twitch_login']:('Канал, чат и события трансляции');
         $count=(int)row("SELECT COUNT(DISTINCT kind) c FROM subscriptions WHERE channel_id=? AND status='enabled'",[$ch['id']])['c'];
@@ -338,9 +351,10 @@ function settingsScreen(array $u,array $ch): string {
         $zones='';
         foreach (DateTimeZone::listIdentifiers() as $zone) $zones.='<option'.($zone===$u['timezone']?' selected':'').'>'.h($zone).'</option>';
         $main.='<div class="event-row"><div><b>Вход через Twitch</b><small>'.($u['totp']?'Дополнительный код STREOPS включён':'Защита входа управляется в Twitch').'</small></div></div>';
-        $main.='<details><summary>Часовой пояс</summary>'.actionForm('timezone','<label>Часовой пояс<select name="timezone">'.$zones.'</select></label>'.btn('Сохранить'),'stack').'</details>';
+        $main.='<details><summary>Часовой пояс · '.h($u['timezone']).'</summary>'.actionForm('timezone','<label>Часовой пояс<select name="timezone">'.$zones.'</select></label><button id="local-timezone" class="button" type="button" hidden>Подставить часовой пояс устройства</button>'.btn('Сохранить'),'stack').'</details>';
         $main.='<h3>Активные сессии</h3>';
         $sessions=sql('SELECT id,created,last_seen FROM sessions WHERE user_id=? AND last_seen>? ORDER BY last_seen DESC LIMIT 100',[$u['id'],future(-2592000)])->fetchAll();
+        if (count($sessions)>1) $main.=actionForm('sessions-other',btn('Завершить остальные сеансы'),'','Выйти из STREOPS на всех других устройствах?');
         foreach ($sessions as $entry) {
             $current=hash_equals($_SESSION['sid'],$entry['id']);
             $main.='<div class="event-row"><div><b>'.($current?'Текущая сессия':'Сессия STREOPS').'</b><small>Последняя активность: '.h(displayTime($entry['last_seen'],$u['timezone'])).'</small></div>'.($current?actionForm('logout',btn('Выйти')):actionForm('session-revoke',hidden('id',$entry['id']).btn('Завершить'))).'</div>';
