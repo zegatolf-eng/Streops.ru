@@ -194,3 +194,17 @@
   .artist-grid{max-height:clamp(215px,32dvh,270px)}
 }
 @media(max-width:355px){.artist-save .button{width:100%}}
+streops-artists{display:block;min-width:0}
+.artist-more,.artist-also{grid-column:1/-1}
+.artist-more{margin:4px 0}
+.artist-also{font-size:13px;font-weight:600;line-height:1.35;color:#e4d8d1;margin:7px 0 2px}
+.artist-grid{scrollbar-gutter:stable;align-content:start}
+.artist-find{flex:1 1 235px}
+#mix-dialog .artist-find input:placeholder-shown{padding-right:14px}
+#mix-dialog .artist-find button:hover{background:#ffdebf;color:#241610}
+@media(min-width:681px){.artist-toolbar>div[role=group]{gap:5px}.artist-toolbar [data-artists]{padding:7px 11px}}
+@media(max-width:680px){.artist-find{flex-basis:100%}.artist-toolbar>div[role=group]{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.artist-toolbar [data-artists]{white-space:nowrap;padding-inline:8px}}
+@media(max-width:390px){.artist-toolbar [data-artists]{font-size:11px;padding-inline:7px}}
+#mix-dialog .artist-card{container-type:inline-size}
+.artist-label.artist-long b{font-size:clamp(9px,9.7cqi,15px);letter-spacing:-.045em}
+.artist-label b{text-wrap:balance}

@@ -67,3 +67,34 @@ function refreshArtistCharts(float $deadline): void {
         return;
     }
 }
+
+function artistDirectory(): array {
+    static $directory;
+    if (!isset($directory)) {
+        $path=__DIR__.'/../public/assets/music/russian.v1.json';
+        $directory=is_file($path)?(json_decode(file_get_contents($path),true)?:[]):[];
+    }
+    return $directory;
+}
+function artistKey(string $name): string {
+    return str_replace('ё','е',mb_strtolower(trim($name)));
+}
+function artistNames(string $name): array {
+    static $index;
+    if (!isset($index)) {
+        $index=[];
+        foreach (artistDirectory() as $artist) {
+            $names=[$artist['name'],...($artist['aliases']??[])];
+            foreach ($names as $alias) $index[artistKey($alias)]=$names;
+        }
+    }
+    return $index[artistKey($name)]??[$name];
+}
+function canonicalArtists(array $names): array {
+    $out=[];
+    foreach ($names as $name) {
+        $canonical=artistNames($name)[0];
+        $out[artistKey($canonical)]??=$canonical;
+    }
+    return array_values($out);
+}

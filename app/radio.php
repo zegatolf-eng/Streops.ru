@@ -12,7 +12,9 @@ const MIX_STYLES=['close'=>'Ближе к любимому','balanced'=>'Бал�
 const MIX_HOURS=[6,12,24,72];
 
 function mixProfile(array $ch): array {
-    return pref($ch,'song-taste')+['artists'=>[],'genres'=>[],'style'=>'balanced','hours'=>24,'onboarded'=>false];
+    $profile=pref($ch,'song-taste')+['artists'=>[],'genres'=>[],'style'=>'balanced','hours'=>24,'onboarded'=>false];
+    $profile['artists']=canonicalArtists($profile['artists']);
+    return $profile;
 }
 function mixInput(array $input): array {
     $selected=$input['artists']??[];
@@ -26,6 +28,7 @@ function mixInput(array $input): array {
         if (mb_strlen($name)>64 || preg_match('~://|[\x00-\x1f]~',$name)) throw new UserError('Укажите имена исполнителей до 64 символов, без ссылок.');
         $artists[mb_strtolower($name)]??=$name;
     }
+    $artists=canonicalArtists(array_values($artists));
     if (count($artists)>20) throw new UserError('Выберите до 20 исполнителей.');
     $tags=[];
     foreach ($genres as $genre) if (is_string($genre) && isset(MIX_GENRES[$genre])) $tags[$genre]=true;
@@ -52,7 +55,7 @@ function mixSource(string $url): string {
 function mixAffinity(array $history,array $favorites): array {
     $scores=[];
     foreach ($history as $i=>$row) {
-        $name=mixArtist($row['title']);
+        $name=artistNames(mixArtist($row['title']))[0];
         if ($name==='') continue;
         $favorite=in_array($row['url'],$favorites,true);
         if (!$favorite && !empty($row['requester_id'])) continue;
@@ -117,6 +120,13 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
         if ($title!=='') $titles[$title]=true;
     }
     $style=$profile['style'];
+    $favoritesByName=[];
+    foreach ($profile['artists'] as $name) {
+        foreach (artistNames($name) as $alias) {
+            $key=mixText($alias);
+            if ($key!=='') $favoritesByName[' '.$key.' ']=$name;
+        }
+    }
     $out=[];
     foreach ($items as $item) {
         $url=$item['url'];
@@ -149,8 +159,8 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
                 break;
             }
         }
-        foreach ($profile['artists'] as $name) {
-            if (str_contains($haystack,' '.mixText($name).' ')) {
+        foreach ($favoritesByName as $term=>$name) {
+            if (str_contains($haystack,$term)) {
                 $item['match']=3;
                 $weight+=12; $why='Любимый исполнитель · '.$name; break;
             }

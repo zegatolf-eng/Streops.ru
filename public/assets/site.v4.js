@@ -313,101 +313,8 @@ document.addEventListener('click',event=>{
 });
 if (music) {
   let commands=Promise.resolve();
-  const artistKey=value=>value.trim().toLowerCase();
-  function filterArtists(picker,group,reset=true){
-    const cards=[...picker.querySelectorAll('.artist-card')];
-    const query=artistKey(picker.querySelector('input[type=search]').value);
-    const tabs=picker.querySelectorAll('[data-artists]');
-    const current=group||picker.querySelector('[aria-pressed=true]')?.dataset.artists||'ru';
-    const grid=picker.querySelector('.artist-grid');
-    let visible=0,selected=0;
-    for(const tab of tabs) {
-      tab.setAttribute('aria-pressed',String(tab.dataset.artists===current));
-      if(tab.dataset.artists===current) picker.querySelector('.artist-caption').textContent=query?'Поиск по всем спискам':tab.dataset.caption;
-    }
-    for(const card of cards) {
-      const field=card.querySelector('input');
-      if(field.checked) selected++;
-      const groups=card.dataset.groups.split(' ');
-      card.hidden=query?!artistKey(field.value).includes(query):current==='mine'?!field.checked:!groups.includes(current);
-      if(card.hidden) continue;
-      visible++;
-      const region=groups.includes(current)?current:groups[0];
-      for(const row of card.querySelectorAll('[data-region]')) row.hidden=row.dataset.region!==region;
-    }
-    if(reset && !query && (current==='us'||current==='ru')){
-      const rank=card=>Number(card.querySelector('.artist-record:not([hidden]) .artist-rank')?.textContent.slice(1))||999;
-      const ordered=cards.filter(card=>!card.hidden).sort((a,b)=>rank(a)-rank(b));
-      grid.prepend(...ordered);
-    }
-    picker.querySelector('[data-artist-count]').textContent=selected;
-    picker.closest('form').querySelector('[data-artist-summary]').textContent='Выбрано '+selected+' из 20';
-    picker.querySelector('[data-artist-add]').hidden=!query;
-    const empty=picker.querySelector('.artist-empty');
-    empty.hidden=visible!==0;
-    empty.textContent=query?'Такого имени пока нет. Нажмите «Добавить», чтобы сохранить его.':'Выберите артистов из чартов или добавьте свои имена через поиск.';
-    grid.hidden=!visible;
-    if(reset)grid.scrollTop=0;
-  }
-  function addArtists(picker){
-    const search=picker.querySelector('input[type=search]');
-    const entries=new Map([...picker.querySelectorAll('.artist-card input')].map(field=>[artistKey(field.value),field]));
-    const names=search.value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
-    const notice=picker.querySelector('.artist-notice');
-    const chosen=new Set([...entries].filter(([,field])=>field.checked).map(([key])=>key));
-    for(const name of names) chosen.add(artistKey(name));
-    if(names.some(name=>[...name].length>64 || name.includes('://')) || chosen.size>20){
-      notice.textContent=chosen.size>20?'Можно выбрать до 20 артистов.':'Укажите имя до 64 символов без ссылок.';
-      search.focus();
-      return false;
-    }
-    for(const name of names){
-      const key=artistKey(name);
-      if(!entries.has(key)){
-        const card=picker.querySelector('.artist-card').cloneNode(true);
-        card.dataset.groups='mine';
-        card.title=name;
-        card.querySelectorAll('.artist-record,.artist-label [data-region]').forEach(node=>node.remove());
-        card.querySelector('i').textContent=[...name][0].toUpperCase();
-        card.querySelector('b').textContent=name;
-        const field=card.querySelector('input');
-        field.value=name;
-        entries.set(key,field);
-        picker.querySelector('.artist-grid').prepend(card);
-      }
-      entries.get(key).checked=true;
-    }
-    search.value='';
-    notice.textContent='';
-    filterArtists(picker,'mine');
-    return true;
-  }
-  document.addEventListener('input',event=>{
-    if(event.target.matches('.artist-find input')) filterArtists(event.target.closest('fieldset'));
-  });
-  document.addEventListener('keydown',event=>{
-    if(event.target.matches('.artist-find input') && event.key==='Enter' && !event.isComposing){
-      event.preventDefault();
-      if(event.target.value.trim())addArtists(event.target.closest('fieldset'));
-    }
-  });
   document.addEventListener('click',event=>{
-    const tab=event.target.closest('[data-artists]');
-    if(tab){
-      const picker=tab.closest('fieldset');
-      picker.querySelector('input[type=search]').value='';
-      filterArtists(picker,tab.dataset.artists);
-    }
-    if(event.target.closest('[data-artist-add]'))addArtists(event.target.closest('fieldset'));
     if(event.target.closest('[data-show-ai]'))document.querySelector('[data-artists="ai"]')?.click();
-  });
-  document.addEventListener('change',event=>{
-    if(!event.target.matches('.artist-card input'))return;
-    const picker=event.target.closest('fieldset');
-    const tooMany=picker.querySelectorAll('input:checked').length>20;
-    if(tooMany)event.target.checked=false;
-    picker.querySelector('.artist-notice').textContent=tooMany?'Можно выбрать до 20 артистов.':'';
-    filterArtists(picker,null,false);
   });
   const welcome=document.querySelector('#mix-dialog[data-welcome]');
   if(welcome){
@@ -430,12 +337,8 @@ if (music) {
       if(player.dataset.track.startsWith(body.get('id')+'-') && elapsed)body.set('listened',elapsed);
     }
     if(body.get('action')==='mix-profile'){
-      const picker=form.querySelector('.artist-picker');
-      const search=picker.querySelector('[name=extra]');
-      if(search.value.trim() && !picker.querySelector('.artist-card:not([hidden])')) {
-        if(!addArtists(picker))return;
-        body.set('extra',body.get('extra').trim());
-      } else body.delete('extra');
+      const picker=form.querySelector('streops-artists');
+      if(!picker?.prepare || !picker.prepare(body))return;
     }
     form.dataset.sending='1';
     body.set('musicAjax','1');
