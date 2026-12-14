@@ -356,6 +356,7 @@ if (viewerDialog) {
       if (pending.signal.aborted || !viewerDialog.open) return;
       if (response.ok && typeof result.html === 'string') {
         slot.innerHTML = result.html;
+        initHistory(slot);
         slot.querySelector('[data-close-viewer]')?.focus();
       } else {
         viewerStatus(result.error || 'Карточка недоступна.', target.href);
@@ -381,4 +382,68 @@ document.addEventListener('click', (event) => {
   details.open = true;
   details.querySelector('select[name="operation"]').value = button.dataset.viewerAction;
   details.querySelector(button.dataset.viewerAction === 'timeout' ? 'input[name="seconds"]' : 'input[name="reason"]').focus();
+});
+
+function initHistory(root) {
+  const box = root.querySelector('.viewer-messages[data-older]');
+  if (!box) return;
+  const more = box.querySelector('.history-more');
+  box.scrollTop = box.scrollHeight;
+  let busy = false, failed = false;
+  async function older() {
+    if (busy || !box.dataset.older) return;
+    busy = true;
+    more.disabled = true;
+    more.textContent = 'Загрузка…';
+    const params = new URLSearchParams({fragment:'1', id:box.dataset.user,
+      context:box.dataset.channel, before:box.dataset.older});
+    try {
+      const res = await fetch('/panel/viewer?' + params, {cache:'no-store'});
+      const page = await res.json();
+      if (!res.ok || typeof page.lines !== 'string') throw Error();
+      if (!box.isConnected) return;
+      const top = box.scrollTop, height = box.scrollHeight;
+      more.insertAdjacentHTML('afterend', page.lines);
+      box.dataset.older = page.older;
+      more.hidden = !page.older;
+      more.textContent = 'Загрузить более ранние';
+      box.scrollTop = top + box.scrollHeight - height;
+      failed = false;
+    } catch {
+      failed = true;
+      more.textContent = 'Ошибка загрузки · Повторить';
+    } finally {
+      busy = false;
+      more.disabled = false;
+    }
+  }
+  more.onclick = older;
+  box.addEventListener('scroll', () => { if (!failed && box.scrollTop < 90) older(); });
+}
+initHistory(document);
+
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  if (!form.matches('.quick-mute')) return;
+  event.preventDefault();
+  const button = event.submitter;
+  if (!button || form.dataset.busy) return;
+  const body = new FormData(form);
+  body.set('seconds', button.value);
+  body.set('quick','1');
+  const out = form.querySelector('output');
+  form.dataset.busy = '1';
+  form.querySelectorAll('button').forEach(b => b.disabled = true);
+  out.textContent = 'Отправка в Twitch…';
+  try {
+    const res = await fetch(form.action, {method:'POST',body,redirect:'error'});
+    const result = await res.json();
+    out.textContent = res.ok && result.ok ? 'Мут выдан на ' + button.textContent :
+      result.error || 'Не удалось подтвердить мут.';
+  } catch {
+    out.textContent = 'Нет подтверждения. Проверьте статус в Twitch.';
+  } finally {
+    delete form.dataset.busy;
+    form.querySelectorAll('button').forEach(b => b.disabled = false);
+  }
 });

@@ -18,3 +18,9 @@
 .twitch-badge{display:block;width:18px;height:18px;object-fit:contain;border-radius:4px;box-shadow:0 0 0 1px #ffffff14}
 .twitch-badge:hover{outline:1px solid #ffffff70}
 .viewer-messages .twitch-badges{display:none}
+.viewer-card .viewer-messages{max-height:min(32dvh,320px);overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+.history-more[hidden]{display:none!important}
+.viewer-card .quick-mute{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px}
+.quick-mute .button{padding:7px 3px;min-height:36px;font-size:13px}
+.quick-mute .button:hover{background:#513229;color:#ffdacc}
+.quick-mute output{grid-column:1/-1;font-size:13px}

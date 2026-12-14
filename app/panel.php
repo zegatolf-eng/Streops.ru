@@ -275,8 +275,10 @@ function panelPost(array $u,array $ch): never {
             !row('SELECT id FROM events WHERE channel_id=? AND actor_id=? LIMIT 1',[$cid,$target]) || mb_strlen($reason)>150) throw new UserError('Проверьте зрителя и причину.');
         $query=['broadcaster_id'=>$ch['twitch_id'],'moderator_id'=>$ch['twitch_id']];
         if ($operation==='timeout' || $operation==='ban') {
-            $body=['user_id'=>$target,'reason'=>$reason];
+            $body=['user_id'=>$target];
+            if ($reason!=='') $body['reason']=$reason;
             if ($operation==='timeout') {
+                if ($target===(string)$ch['twitch_id']) throw new UserError('Владельцу канала нельзя выдать мут.');
                 $seconds=filter_var(post('seconds'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1209600]]);
                 if ($seconds===false) throw new UserError('Срок должен составлять 1–1209600 секунд.');
                 $body['duration']=$seconds;
@@ -293,6 +295,7 @@ function panelPost(array $u,array $ch): never {
         sql('INSERT INTO events(channel_id,kind,actor_id,actor,data) VALUES (?,?,?,?,?)',[
             $cid,'local.'.$operation,$target,$u['name'],j(['reason'=>$reason,'duration'=>$seconds??null]),
         ]);
+        if ($operation==='timeout' && post('quick')==='1') jsonOut(['ok'=>true]);
         flash('Действие сохранено.');
         go('/panel/viewer?id='.$target);
     }

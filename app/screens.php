@@ -160,23 +160,34 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
     $badges=array_map(static fn($badge)=>match($badge['set_id']??''){
         'broadcaster'=>'Владелец','moderator'=>'Модератор','vip'=>'VIP','subscriber'=>'Подписчик',default=>''
     },$event['badges']??[]);
+    if (query('fragment')==='1' && query('before')!==''
+        && query('context')!==(string)$ch['id']) throw new UserError('Канал изменился. Откройте карточку заново.');
     $before=max(0,(int)query('before'));
     $entries=sql("SELECT e.* FROM events e WHERE e.channel_id=? AND e.actor_id=? AND e.kind='channel.chat.message' AND e.id<? AND NOT EXISTS (
         SELECT 1 FROM events d WHERE d.channel_id=e.channel_id AND d.kind='channel.chat.message_delete' AND d.provider_id=e.provider_id
-    ) ORDER BY e.id DESC LIMIT 6",[$ch['id'],$target,$before?:PHP_INT_MAX])->fetchAll();
+    ) ORDER BY e.id DESC LIMIT 41",[$ch['id'],$target,$before?:PHP_INT_MAX])->fetchAll();
+    $older=count($entries)>40?(string)$entries[39]['id']:'';
+    $lines='';
+    if ($entries) {
+        $emotes=emoteMap($ch);
+        foreach (array_reverse(array_slice($entries,0,40)) as $entry) $lines.=chatLine($entry,$u,true,$emotes);
+    }
+    if ($modal && $before) jsonOut(['lines'=>$lines,'older'=>$older]);
     $name=$identity['actor']??'Зритель';
     $role=implode(' · ',array_filter($badges))?:'Зритель';
     $lastSeen=displayTime($identity['created'],$u['timezone']);
     $subscriber=in_array('Подписчик',$badges,true);
     $html='<article class="viewer-card'.($modal?'':' box viewer-standalone').'"><header class="section-head"><div><h2 id="viewer-title">'.renderChatBadges($event['badges']??[],(int)$ch['id']).h($name).'</h2><small>'.h($role).'</small></div>';
     if ($modal) $html.='<button type="button" class="button viewer-close" data-close-viewer aria-label="Закрыть карточку">×</button>';
-    $html.='</header><div class="viewer-summary"><div class="rail"><small>Подписка</small><div>'.($subscriber?'Подписчик':'Нет данных о подписке').'</div><small>Дата начала неизвестна</small></div><div class="rail"><small>Последняя активность</small><div title="'.h($lastSeen).'">'.h(substr($lastSeen,-5)).'</div></div></div><section><h3>Последние сообщения · до 5</h3><div class="viewer-messages">';
-    $emotes=emoteMap($ch);
-    foreach (array_slice($entries,0,5) as $entry) $html.=chatLine($entry,$u,true,$emotes);
-    if (!$entries) $html.=emptyText('Нет данных за доступный период.');
-    $html.='</div>';
-    if ($modal) $html.='<a class="button" href="/panel/viewer?id='.h($target).'">Вся история сообщений</a>';
-    elseif (count($entries)>5) $html.='<a class="button" href="/panel/viewer?id='.h($target).'&amp;before='.h($entries[4]['id']).'">Более ранние сообщения</a>';
+    $html.='</header><div class="viewer-summary"><div class="rail"><small>Подписка</small><div>'.($subscriber?'Подписчик':'Нет данных о подписке').'</div><small>Дата начала неизвестна</small></div><div class="rail"><small>Последняя активность</small><div title="'.h($lastSeen).'">'.h(substr($lastSeen,-5)).'</div></div></div><section><h3>История сообщений</h3><div class="viewer-messages" tabindex="0" aria-label="Сообщения зрителя" data-user="'.h($target).'" data-channel="'.h($ch['id']).'" data-older="'.h($older).'">';
+    $html.='<button type="button" class="button history-more"'.($older?'':' hidden').'>Загрузить более ранние</button>'.($lines?:emptyText('Нет сохранённых сообщений.')).'</div>';
+    if ($target!==(string)$ch['twitch_id'] && allowed($ch,'moderation')) {
+        $quick=hidden('target',$target).hidden('operation','timeout');
+        foreach ([30=>'30 сек',60=>'1 мин',300=>'5 мин',600=>'10 мин',1800=>'30 мин',3600=>'1 час',21600=>'6 ч',86400=>'1 день',604800=>'7 дней',1209600=>'14 дней'] as $sec=>$label) {
+            $quick.='<button class="button" type="submit" name="seconds" value="'.$sec.'">'.$label.'</button>';
+        }
+        $html.='<h3>Быстрый мут</h3>'.actionForm('viewer',$quick.'<output aria-live="polite"></output>','quick-mute');
+    }
     $html.='</section><section><h3>Последние действия модерации</h3><div class="viewer-moderation">';
     $html.=eventRows(sql("SELECT * FROM events WHERE channel_id=? AND actor_id=? AND (kind='channel.ban' OR kind LIKE 'local.%') ORDER BY id DESC LIMIT ".($modal?'3':'20'),[$ch['id'],$target])->fetchAll(),$u)?:emptyText('Нет данных.');
     $html.='</div></section>';
@@ -187,7 +198,7 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
     foreach ($operations+['note'=>'Заметка команды'] as $key=>$label) $options.='<option value="'.$key.'">'.h($label).'</option>';
     $html.='<div class="viewer-actions">'.$buttons.'</div><details class="viewer-form"><summary>Действия модерации</summary>'.actionForm('viewer',hidden('target',$target).
         '<label>Операция<select name="operation">'.$options.'</select></label>'.
-        field('Причина или заметка','reason','text','maxlength="150"').'<label>Срок тайм-аута, секунд<input name="seconds" type="number" min="1" max="1209600"></label>'.btn('Выполнить',true),'','Выполнить выбранное действие?').'</details></article>';
+        '<label>Причина или заметка (для мута необязательно)<input name="reason" maxlength="150"></label><label>Срок мута в секундах (до 14 дней)<input name="seconds" type="number" min="1" max="1209600"></label>'.btn('Выполнить',true),'','Выполнить выбранное действие?').'</details></article>';
     return $html;
 }
 require_once __DIR__.'/music_view.php';

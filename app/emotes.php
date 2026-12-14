@@ -198,9 +198,9 @@ function badgeFile(string $owner): string {
 function refreshBadgeCatalog(string $owner): void {
     $path=badgeFile($owner);
     if (is_file($path) && filemtime($path)>time()-3600) return;
-    $response=$owner===''?helix('chat/badges/global',appToken()):
+    [$status,$response]=$owner===''?helix('chat/badges/global',appToken()):
         helix('chat/badges',appToken(),'GET',['broadcaster_id'=>$owner]);
-    if (!is_array($response['data']??null)) throw new RuntimeException('Missing Twitch badge data');
+    if ($status!==200 || !is_array($response["data"]??null)) throw new RuntimeException('Missing Twitch badge data');
     $items=[];
     foreach ($response['data'] as $set) {
         foreach ($set['versions'] as $version) {
