@@ -1,0 +1,15 @@
+#chat-lines .chat-line { padding:5px 7px; border-radius:6px; font:14px/1.5 var(--ui); overflow-wrap:anywhere }
+#chat-lines .chat-line:nth-child(even) { background:#161616 }
+#chat-lines .chat-line:hover { background:#232323 }
+#chat-lines .chat-line p { display:inline; margin:0; white-space:pre-wrap; color:#f2f1ed }
+#chat-lines .chat-line b::after { content:": "; color:var(--muted) }
+#chat-lines .chat-line small,.chat-parent { font-size:11px; color:#aaa }
+#chat-lines .chat-line.mention { background:#33291b; box-shadow:inset 3px 0 #f0bb61; opacity:1 }
+#chat-lines .chat-line a:hover { text-decoration:underline }
+#chat-lines .chat-role { background:#303030; border-radius:4px; padding:2px 4px }
+.chat-popup { position:fixed; z-index:100; width:min(230px,95vw); max-height:90dvh; overflow:auto; padding:6px; background:#181818; border:1px solid #484848; border-radius:10px; box-shadow:0 8px 32px #0009 }
+.chat-popup button,.chat-reply { display:block; width:100%; background:transparent; color:#eee; font:500 13px var(--ui); border:none; border-radius:6px; text-align:left; padding:11px; cursor:pointer }
+.chat-popup button:hover,.chat-popup button:focus-visible,.chat-reply { background:#303030 }
+.chat-reply { overflow-wrap:anywhere; margin-bottom:5px }
+.chat-popup[hidden],.chat-reply[hidden] { display:none }
+@media(pointer:coarse){.chat-popup button{min-height:44px}#chat-lines .chat-line{-webkit-touch-callout:none}}
