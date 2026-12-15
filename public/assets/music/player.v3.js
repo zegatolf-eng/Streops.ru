@@ -3,6 +3,7 @@
   const panel = document.querySelector('#music-player');
   const widget = document.querySelector('#obs');
   if (!panel && !widget) return;
+  let transfer=panel && new URLSearchParams(location.search);
   const remote = () => document.querySelector('#music-player[data-route="obs"]');
   let player, frame, ready=false, suspended=false, resume=false, latestRemote;
   let volume=75, timer, lastRequest=Promise.resolve();
@@ -427,7 +428,11 @@
           const quiet=widget?!!latestRemote?.quiet:suspended;
           suspended=false;
           apply(widget?(latestRemote?.volume??75):volume,quiet);
-          if(!quiet)p.playVideo();else {resume=true;playback('paused');}
+          const moved=transfer && transfer.get('window')==='1' && transfer.get('song')===stage.dataset.song;
+          const paused=moved && transfer.get('paused')==='1';
+          if(moved && Number(transfer.get('at'))>0)p.seekTo(Math.min(Number(transfer.get('at')),86400),true);
+          transfer=null;
+          if(!quiet && !paused)p.playVideo();else {resume=quiet;playback('paused');}
           applyRemote();
         },
         onAutoplayBlocked:()=>{if(active()){playback('blocked');message('Нажмите ▶ на видео для запуска.');}},

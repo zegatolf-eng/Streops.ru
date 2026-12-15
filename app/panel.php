@@ -461,13 +461,18 @@ function widgetResponse(string $hash): never {
     }
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         if ($record['kind']!=='track' || !$obsClient) jsonOut(['ok'=>false],403);
-        atomic(function() use($record,$client,$hash) {
+        $refill=false;
+        atomic(function() use($record,$client,$hash,&$refill) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);
             $state=musicOutput($record);
             if ($state['mode']!=='obs' || $state['client']!==$client || $state['hash']!==$hash) return;
             $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$record['id'],(int)post('ended')]);
-            if ($track) advanceMusic($record,$track,false,post('failed')==='1');
+            if ($track) {
+                advanceMusic($record,$track,false,post('failed')==='1');
+                $refill=mixOptions($record)['waiting'];
+            }
         });
+        if ($refill) mixRefill($record,true,true);
         jsonOut(['ok'=>true]);
     }
     if ($record['kind']==='chat') {

@@ -69,7 +69,14 @@ if (obsClient) {
     try {
       const result=await fetch(location.pathname+'?client='+obsClient,{method:'POST',body:new URLSearchParams({ended:event.detail,failed:obs.dataset.state==='failed'?'1':'0'})});
       if(!result.ok) throw Error();
-    } catch {delete frame.dataset.ended;}
+    } catch {
+      delete frame.dataset.ended;
+      const retry=Number(frame.dataset.retry||0)+1;
+      frame.dataset.retry=String(retry);
+      if(retry<=3)setTimeout(()=>{
+        if(frame.isConnected)window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:event.detail}));
+      },1500*retry);
+    }
   });
 }
 let musicRevision=0;
@@ -489,6 +496,11 @@ if (music) {
           }
         }
       } catch {
+        if(body.get('action')==='song-ended'){
+          const retry=Number(form.dataset.retry||0)+1;
+          form.dataset.retry=String(retry);
+          if(retry<=3)setTimeout(()=>{if(form.isConnected)form.requestSubmit();},1500*retry);
+        }
         status.textContent='Не удалось подтвердить действие. Проверьте очередь, подключение и лимит загрузки.';
       } finally {delete form.dataset.sending;if(body.get('action')==='mix-ai') form.querySelector('button').disabled=false;}
     });
