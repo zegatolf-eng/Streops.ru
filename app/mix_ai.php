@@ -10,15 +10,16 @@ function mixAiName(array $options): string {
 function artistTasteId(array $p): string {
     $names=array_map('mb_strtolower',$p['artists']);
     sort($names,SORT_STRING);
-    return hash('sha256',j([$names,$p['genres'],$p['style']]));
+    $genres=$p['genres']; sort($genres,SORT_STRING);
+    return hash('sha256',j([$names,$genres,$p['style']]));
 }
 function similarArtists(array $ch,array $profile): array {
     $saved=pref($ch,'mix-ai-picks');
     return ($saved['taste']??'')===artistTasteId($profile)?$saved['names']:[];
 }
-function octavCached(array $saved,array $profile): bool {
-    return !empty($saved['names']) && ($saved['taste']??'')===artistTasteId($profile)
-        && ($saved['created']??0)>time()-30*86400;
+function octavEnabled(array $ch): bool {
+    $options=pref($ch,'mix-ai');
+    return ($options['provider']??'')==='octav' && !empty($options['secret']);
 }
 function mixAiUsed(array $ch): int {
     $usage=pref($ch,'mix-ai-usage');
@@ -28,15 +29,16 @@ function mixAiConfigure(array $ch,string $key,int $limit,bool $remove,string $pr
     atomic(function() use($ch,$key,$limit,$remove,$provider,$folder) {
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
         if ($remove) {
+            setPref($ch,'mix-ai-error',[]);
             setPref($ch,'mix-ai',[]);
             setPref($ch,'mix-ai-picks',[]);
             return;
         }
-        if (!in_array($limit,MIX_AI_LIMITS,true)) throw new UserError('Проверьте дневной лимит.');
+        if ($provider!=='octav' && !in_array($limit,MIX_AI_LIMITS,true)) throw new UserError('Проверьте дневной лимит.');
         if (!isset(MIX_AI_PROVIDERS[$provider])) throw new UserError('Выберите сервис для подбора.');
         if ($provider==='yandex' && !preg_match('/^[a-z0-9]{10,64}$/D',$folder)) throw new UserError('Укажите идентификатор каталога Yandex Cloud.');
         if ($provider!=='yandex') $folder='';
-        if ($provider==='octav') $limit=1;
+        if ($provider==='octav') $limit=0;
         $current=pref($ch,'mix-ai');
         // A stored credential must never be forwarded to another provider.
         $same=($current['provider']??'openai')===$provider && ($current['folder']??'')===$folder;
@@ -54,19 +56,18 @@ function mixAiConfigure(array $ch,string $key,int $limit,bool $remove,string $pr
         setPref($ch,'mix-ai',compact('secret','provider','folder','limit'));
     });
 }
-function mixAiReserve(array $ch): array {
+function mixAiReserve(array $ch,?string $expected=null): array {
     // Count attempts, even if a provider times out. Replacing a key never resets the limit.
-    return atomic(function() use($ch) {
+    return atomic(function() use($ch,$expected) {
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
         $options=pref($ch,'mix-ai');
         if (empty($options['secret'])) throw new UserError('Добавьте ключ в настройках интеграций.');
-        if (($options['provider']??'openai')!==post('provider')) throw new UserError('Сервис изменился. Обновите страницу и подтвердите выбор.');
+        if (($options['provider']??'openai')!==($expected===null?post('provider'):'octav')) throw new UserError('Сервис изменился. Обновите страницу и подтвердите выбор.');
         $profile=mixProfile($ch);
         if (!$profile['artists'] && !$profile['genres']) throw new UserError('Сначала сохраните артистов или жанры в разделе «Мои вкусы».');
-        if (($options['provider']??'')==='octav' && octavCached(pref($ch,'mix-ai-picks'),$profile))
-            throw new UserError('Используем сохранённую подборку. Запрос к OctavAPI не отправлен.');
+        if ($expected!==null && !hash_equals($expected,artistTasteId($profile))) throw new UserError('Вкусы уже изменились.');
         $count=mixAiUsed($ch);
-        if ($count>=$options['limit']) throw new UserError('Дневной лимит исчерпан. Новый лимит будет доступен в 00:00 UTC.');
+        if (($options['provider']??'')!=='octav' && $count>=$options['limit']) throw new UserError('Дневной лимит исчерпан. Новый лимит будет доступен в 00:00 UTC.');
         $usage=['day'=>gmdate('Y-m-d'),'count'=>$count+1,'id'=>token()];
         setPref($ch,'mix-ai-usage',$usage);
         return [$profile,$options,$usage['id']];
@@ -123,8 +124,8 @@ function mixAiCall(array $p,array $options): array {
     return twitchHttp('https://api.openai.com/v1/chat/completions','POST',
         ['Authorization: Bearer '.$token,'Content-Type: application/json'],j($body));
 }
-function mixAiRequest(array $ch): void {
-    [$p,$options,$id]=mixAiReserve($ch);
+function mixAiRequest(array $ch,?string $expected=null): void {
+    [$p,$options,$id]=mixAiReserve($ch,$expected);
     $secret=$options['secret'];
     $service=mixAiName($options);
     try {
@@ -143,6 +144,7 @@ function mixAiRequest(array $ch): void {
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
         if ((pref($ch,'mix-ai-usage')['id']??'')!==$id || (pref($ch,'mix-ai')['secret']??'')!==$secret ||
             artistTasteId(mixProfile($ch))!==artistTasteId($p)) throw new UserError('Настройки изменились. Старый ответ не применён.');
+        setPref($ch,'mix-ai-error',[]);
         setPref($ch,'mix-ai-picks',['taste'=>artistTasteId($p),'names'=>$names,'created'=>time()]);
     });
 }
@@ -173,7 +175,7 @@ function mixAiSettings(array $ch): string {
     $options=pref($ch,'mix-ai');
     $configured=!empty($options['secret']);
     $provider=$options['provider']??'openai';
-    $info=$configured?mixAiName($options).' · ключ сохранён · сегодня использовано '.mixAiUsed($ch).' из '.$options['limit'].' попыток':'Ключ не добавлен';
+    $info=$configured?mixAiName($options).' · ключ сохранён · запросов сегодня '.mixAiUsed($ch).($provider==='octav'?'':' из '.$options['limit']):'Ключ не добавлен';
     $out='<section id="mix-ai" class="stack"><h3>Музыка · похожие исполнители</h3><small>'.h($info).'</small>'.
         '<p>По вашему подтверждению отправим выбранному сервису артистов, жанры и режим подбора. ИИ предложит до пяти имён. Запрос оплачивается с баланса API. Автовоспроизведение не расходует этот баланс.</p>';
     $fields='<label>Сервис<select name="provider" data-active-provider="'.$provider.'" data-configured="'.(int)$configured.'">';
@@ -182,7 +184,7 @@ function mixAiSettings(array $ch): string {
         '<a class="button" rel="noopener noreferrer" target="_blank" href="https://platform.openai.com/api-keys">Создать ключ ↗</a>'.
         '<a class="button" rel="noopener noreferrer" target="_blank" href="https://platform.openai.com/settings/organization/billing/overview">Баланс и пополнение ↗</a></div></div>'.
         '<div data-provider-for="octav"'.($provider==='octav'?'':' hidden').'><a class="button" rel="noopener noreferrer" target="_blank" href="https://octavapi.shop/app">Ключи и баланс OctavAPI ↗</a>'.
-        '<p>Экономный режим · одна попытка в сутки, до 128 токенов ответа. Повторно используем результат 30 дней при тех же вкусах. Обновление вручную в разделе «Музыка».</p></div>'.
+        '<p>После смены вкусов можно автоматически обновить рекомендации. Один платный запрос на сохранение изменений, до 128 токенов ответа. Лимит расходов настройте в OctavAPI.</p></div>'.
         '<div data-provider-for="yandex"'.($provider==='yandex'?'':' hidden').'><div class="stack"><div class="actions">'.
         '<a class="button" rel="noopener noreferrer" target="_blank" href="https://console.yandex.cloud/">Консоль Yandex Cloud ↗</a>'.
         '<a class="button" rel="noopener noreferrer" target="_blank" href="https://console.yandex.cloud/billing">Баланс и пополнение ↗</a></div>'.
@@ -190,9 +192,9 @@ function mixAiSettings(array $ch): string {
         '<label>ID каталога Yandex Cloud<input name="folder" autocomplete="off" maxlength="64" value="'.h($options['folder']??'').'"'.($provider==='yandex'?' required':'').'></label></div></div>'.
         '<label>API-ключ<input type="password" name="api_key" autocomplete="new-password" maxlength="503" '.
         ($configured?'placeholder="Оставьте пустым, чтобы сохранить ключ"':'required placeholder="Введите ключ проекта"').'></label>'.
-        '<label>Попыток в сутки<select name="daily"'.($provider==='octav'?' disabled':'').'>';
+        '<label data-daily'.($provider==='octav'?' hidden':'').'>Попыток в сутки<select name="daily"'.($provider==='octav'?' disabled':'').'>';
     foreach (MIX_AI_LIMITS as $n) $fields.='<option'.($n===($options['limit']??1)?' selected':'').'>'.$n.'</option>';
-    $fields.='</select></label><small>Считаем и неудачные попытки. Сброс в 00:00 UTC. Стоимость зависит от числа токенов. Сохранение бесплатно. При смене сервиса или каталога введите новый ключ.</small>'.
+    $fields.='</select></label><small>Для OctavAPI лимит расходов задаётся у провайдера. Для остальных сервисов попытки сбрасываются в 00:00 UTC.</small>'.
         '<div class="actions">'.btn('Сохранить',true).'<a class="button" href="/panel/music">Перейти к музыке</a></div>';
     $out.=actionForm('mix-ai-settings',$fields,'stack');
     if ($configured) $out.=actionForm('mix-ai-settings',hidden('remove','1').btn('Удалить ключ'),'','Удалить ключ и последние рекомендации ИИ?');

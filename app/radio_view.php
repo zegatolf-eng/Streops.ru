@@ -31,12 +31,13 @@ function mixAiPanel(array $ch,array $profile): string {
     $link='<a href="/panel/settings?tab=integrations#mix-ai">'.($opt?'Настройки ИИ':'Подключить ИИ').'</a>';
     if (!$opt) return '<div class="artist-ai"><small>Найти похожих исполнителей с помощью ИИ</small>'.$link.'</div>';
     $used=mixAiUsed($ch);
-    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).' · '.$used.' из '.$opt['limit'].' попыток сегодня · '.$link.'</small></div>';
+    $octav=octavEnabled($ch);
+    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).' · запросов сегодня '.$used.($octav?'':' из '.$opt['limit']).' · '.$link.'</small></div>';
+    $error=pref($ch,'mix-ai-error');
+    if ($octav && ($error['taste']??'')===artistTasteId($profile)) $out.='<small role="status">'.h($error['message']).'</small>';
     if (!$profile['artists'] && !$profile['genres']) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
-    elseif (($opt['provider']??'')==='octav' && octavCached(pref($ch,'mix-ai-picks'),$profile))
-        $out.='<small>Подборка сохранена. Следующие треки выбираем без запросов к ИИ.</small>';
-    elseif ($used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
-    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn('Подобрать с ИИ'),'','Отправить артистов, жанры и режим подбора в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
+    elseif (!$octav && $used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить артистов, жанры и режим подбора в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
 }
@@ -62,6 +63,7 @@ function mixDialog(array $ch): string {
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
+    if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_auto" value="1"'.(($p['ai_auto']??true)?' checked':'').'> Обновлять через OctavAPI при смене вкусов</label><small>Один платный запрос после изменения артистов, жанров или режима. Лимит расходов задаётся в OctavAPI.</small>';
     $form.='<small>Для поиска передаём музыкальному сервису исполнителя или жанр. При пустой очереди автоподбор начнёт воспроизведение сразу.</small>'.
         '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
@@ -84,7 +86,7 @@ function mixBar(array $ch,array $state,?array $current): string {
 function mixSuggestions(array $ch): string {
     $items=mixWeighted($ch);
     $profile=mixProfile($ch);
-    $msg=MIX_STYLES[$profile['style']].' · без повторов '.$profile['hours'].' ч';
+    $msg=MIX_STYLES[$profile['style']].' · без каверов по метаданным · без повторов '.$profile['hours'].' ч';
     $out='<section id="mix-picks" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
         actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
     if (!$items) {
@@ -93,7 +95,10 @@ function mixSuggestions(array $ch): string {
     }
     $out.='<div class="mix-cards">';
     for ($i=0;$i<3 && $items;$i++) {
-        $pick=mixDraw($items);
+        $choices=$items;
+        if ($i===0) $choices=array_filter($items,fn($t)=>$t['match']>=2)?:$items;
+        if ($i===1) $choices=array_filter($items,fn($t)=>$t['match']===1)?:$items;
+        $pick=mixDraw($choices);
         $out.='<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
             actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
         unset($items[$pick['url']]);

@@ -62,8 +62,3 @@ foreach (array_keys(MIX_AI_PROVIDERS) as $provider) {
     checkArtist($status===200 && mixAiParse($body,$profile)===['Artist A','Artist B'],'Provider response');
 }
 echo "AI provider contracts OK\n";
-
-$saved=['names'=>['New'],'taste'=>artistTasteId($profile),'created'=>time()];
-checkArtist(octavCached($saved,$profile),'reuse picks');
-checkArtist(!octavCached($saved,['artists'=>['Changed']]+$profile),'changed taste');
-checkArtist(!octavCached(['created'=>time()-31*86400]+$saved,$profile),'expired picks');

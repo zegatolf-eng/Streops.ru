@@ -33,3 +33,11 @@ function musicScore(array $meta,string $query=''): int {
     if ((string)($meta['categoryId']??'')==='20' && !$theme && !$topic) return 0;
     return $score>=4?$score:0;
 }
+
+// Metadata signals only. A missing label is not proof of an original recording.
+function alternateRecording(string $title,string $channel='',string $description=''): bool {
+    $line=html_entity_decode($title.' '.$channel,ENT_QUOTES|ENT_HTML5,'UTF-8');
+    $variants='covers?|aicover|covered by|coverversion|tribute(?: band)?|re-?recorded|karaoke|nightcore|slowed|sped[ -]?up|speed[ -]?up|remix(?:es)?|mash[ -]?up|кавер(?:ы|ом|ная|версия|группа)?|перепев(?:ка|ки|ы)?|перепел[аи]?|перепо[её]т|караоке|трибьют|ремикс(?:ы)?|м[эе]шап|нейрокавер|пародия';
+    if (preg_match('~(?<![\pL\pN])(?:'.$variants.')(?![\pL\pN])~iu',$line)) return true;
+    return (bool)preg_match('~(?:^|[\s#])(?:cover by|originally performed by|my cover of|ai cover|кавер на|кавер от|перепевка песни|каверверсия|aicover)\b~iu',mb_substr($description,0,450));
+}

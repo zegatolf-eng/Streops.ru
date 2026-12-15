@@ -192,11 +192,14 @@ function ytRows(array $rows): array {
             !preg_match('/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/D',$row['contentDetails']['duration']??'',$m)) continue;
         $seconds=3600*(int)($m[1]??0)+60*(int)($m[2]??0)+(int)($m[3]??0);
         if (!$seconds) continue;
+        $channel=$s['channelTitle']??'';
+        if (alternateRecording($title,$channel,$s['description']??'')) continue;
+        $source=str_ends_with($channel,' - Topic')?3:(preg_match('/VEVO$/i',$channel)?2:(preg_match('/official (?:audio|video|music video)|официальный клип/iu',$title)?1:0));
         $artist=preg_replace('/ - Topic$/','',$s['channelTitle']??'');
         $url='yt:'.$id;
         $items[$url]=['url'=>$url,'video_id'=>$id,'duration'=>$seconds,'artist'=>$artist,
             'title'=>mb_substr(preg_match('/\s[—–-]\s/u',$title)||!$artist?$title:$artist.' — '.$title,0,160),
-            'tags'=>'','fetched'=>time()];
+            'tags'=>'','originalScore'=>$source,'fetched'=>time()];
     }
     return $items;
 }
@@ -205,7 +208,7 @@ function ytSongs(string $term,int $minutes=0): array {
     if (!$id && preg_match('~^(?:https?://|www\.)~i',$term)) $term=externalSongTitle($term);
     if (!$id && mb_strlen($term)>200) throw new UserError('Сократите запрос.');
     $key=hash('sha256',$id?'id:'.$id:'q:'.mb_strtolower($term));
-    $file=ROOT.'/var/yt13-'.$key[0].'.json';
+    $file=ROOT.'/var/yt15-'.$key[0].'.json';
     $cache=is_file($file)?data(file_get_contents($file)):[];
     if (($cache[$key]['time']??0)<time()-86400) {
         $params=['part'=>'snippet,contentDetails,status'];
@@ -230,6 +233,17 @@ function ytOrder(string $term,int $minutes=0): array {
     if ($id && !$minutes && !cfg('YOUTUBE_API_KEY') && !cfg('YOUTUBE_DATA_API_KEY')) return ['yt:'.$id,$id,'YouTube · '.$id];
     $items=ytSongs($term,$minutes);
     if (!$items) throw new UserError('Нет подходящих музыкальных видео. Попробуйте другое название или ссылку.');
+    // Preserve search relevance. Prefer official uploads only among close matches.
     $item=reset($items);
+    if (!$id) {
+        $words=array_unique(array_filter(explode(' ',mixText($term))));
+        $best=-INF;
+        foreach (array_values($items) as $index=>$candidate) {
+            $text=' '.mixText($candidate['artist'].' '.$candidate['title']).' ';
+            $matched=count(array_filter($words,fn($word)=>str_contains($text,' '.$word.' ')));
+            $score=5*$matched+($candidate['originalScore']??0)-0.7*$index;
+            if ($score>$best) { $item=$candidate; $best=$score; }
+        }
+    }
     return [$item['url'],$item['video_id'],$item['title']];
 }

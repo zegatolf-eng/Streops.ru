@@ -33,3 +33,13 @@ $played['status']='skipped';$played['requester_id']=null;
 verify(mixAffinity([$played],[])['Artist']<0,'skip');
 verify(mixDraw(['one'=>$rank['two']])['url']==='two','single song');
 echo "Recommendation ranking OK\n";
+$versions=[
+    ['url'=>'a','title'=>'Кино — Песня (Cover)'],
+    ['url'=>'b','title'=>'Кино — Песня'],
+    ['url'=>'c','title'=>'Кино — Песня (Official Video)','originalScore'=>3],
+    ['url'=>'d','title'=>'Чужой — Песня','tags'=>'Кино'],
+];
+$filtered=mixWeights($versions,$profile,[],[],[],[],$now);
+verify(!isset($filtered['a']) && !isset($filtered['b']) && isset($filtered['c']),'preferred original and no duplicate');
+verify($filtered['d']['match']===0,'search keyword is not an artist credit');
+echo "Preferred originals and accurate affinity OK\n";

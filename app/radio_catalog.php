@@ -13,7 +13,7 @@ function mixOnline(string $mode): bool {
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
     $profile=mixProfile($ch);
-    return hash('sha256',j([$profile['artists'],$profile['genres'],$opts['minutes'],$opts['views']]));
+    return hash('sha256',j(['yt-original-v1',artistTasteId($profile),$opts['minutes'],$opts['views']]));
 }
 function mixCandidates(array $ch,array $history,array $favorites): array {
     $mode=sourceMode($ch);
@@ -45,34 +45,45 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
     }
     return $items;
 }
-function mixFetch(array $ch,bool $preferSimilar=false): void {
+function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
     $mode=sourceMode($ch);
     if (!mixOnline($mode)) return;
     // One request batch per channel at a time, independent of active browser tabs.
     $lock=fopen(ROOT.'/var/radio-'.(int)$ch['id'].'.lock','c');
-    if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) return;
+    if (!$lock || !flock($lock,($force || $preferSimilar)?LOCK_EX:(LOCK_EX|LOCK_NB))) return;
     try {
         $key=mixFingerprint($ch);
         $pool=pref($ch,'mix-'.$mode);
         if (($pool['key']??'')!==$key) $pool=['key'=>$key,'items'=>[],'cursor'=>0,'times'=>[]];
-        if (!$preferSimilar && ($pool['attempt']??0)>time()-45) return;
+        if (!$force && !$preferSimilar && ($pool['attempt']??0)>time()-45) return;
         $profile=mixProfile($ch);
         $profile['similar']=similarArtists($ch,$profile);
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));
         if ($profile['style']!=='close' || !$topics) array_splice($topics,min(1,count($topics)),0,['']);
+        if ($force && $profile['similar'] && !$pool['items'] && $profile['style']==='explore') $preferSimilar=true;
         if ($preferSimilar && $profile['similar']) {
             $pool['cursor']=array_search($profile['similar'][0],$topics,true)?:0;
         }
         $topic=null;
         for ($i=0;$i<count($topics);$i++) {
             $term=$topics[$pool['cursor']++%count($topics)];
-            if (($pool['times'][$term]??0)<time()-($term===''?21600:10800)) { $topic=$term; break; }
+            if ($force || $preferSimilar || ($pool['times'][$term]??0)<time()-($term===''?21600:10800)) { $topic=$term; break; }
         }
         if ($topic===null) return;
         $pool['attempt']=time();
         try {
             $found=onlineSongs($topic,songOptions($ch)['minutes']);
             $pool['times'][$topic]=time();
+            // Seed a new profile with familiar music and one discovery in the same refresh.
+            if ($force && !$pool['items'] && $profile['similar']) {
+                $extra=$topic===$profile['similar'][0]?($profile['artists'][0]??null):$profile['similar'][0];
+                if ($extra!==null && $extra!==$topic) {
+                    try {
+                        $found+=onlineSongs($extra,songOptions($ch)['minutes']);
+                        $pool['times'][$extra]=time();
+                    } catch (UserError $e) {if (!$found) throw $e;}
+                }
+            }
             $pool['times']=array_filter($pool['times'],fn($time)=>$time>time()-21600);
             $pool['items']=array_slice($found+array_filter($pool['items'],fn($t)=>$t['fetched']>time()-86400),0,140,true);
             $pool['error']=$found?'':'Нет подходящих треков. Попробуйте другой жанр или исполнителя.';
@@ -80,6 +91,6 @@ function mixFetch(array $ch,bool $preferSimilar=false): void {
             $pool['error']=$e->getMessage();
             $pool['attempt']=time()+255;
         }
-        setPref($ch,'mix-'.$mode,$pool);
+        if ($key===mixFingerprint($ch)) setPref($ch,'mix-'.$mode,$pool);
     } finally { fclose($lock); }
 }

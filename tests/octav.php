@@ -17,12 +17,12 @@ function expectBlocked($fn){
 }
 $ch=['id'=>1];
 mixAiConfigure($ch,'sk-octava-'.str_repeat('x',30),10,false,'octav','');
-if(pref($ch,'mix-ai')['limit']!==1)throw new RuntimeException('Economy limit');
+if(pref($ch,'mix-ai')['limit']!==0)throw new RuntimeException('Economy limit');
 expectBlocked(fn()=>mixAiConfigure($ch,'',1,false,'openai',''));
 setPref($ch,'mix-ai-picks',['taste'=>artistTasteId(mixProfile($ch)),'created'=>time(),'names'=>['Другой']]);
-expectBlocked(fn()=>mixAiReserve($ch));
-if(mixAiUsed($ch))throw new RuntimeException('Cache spent a request');
-setPref($ch,'mix-ai-picks',[]);
-mixAiReserve($ch);
-expectBlocked(fn()=>mixAiReserve($ch));
-echo "OctavAPI cache, provider isolation and daily budget OK\n";
+expectBlocked(fn()=>mixAiReserve($ch,'obsolete'));
+if(mixAiUsed($ch))throw new RuntimeException('Stale profile billed');
+for ($i=0;$i<12;$i++) mixAiReserve($ch);
+mixAiReserve($ch,artistTasteId(mixProfile($ch)));
+if(mixAiUsed($ch)!==13)throw new RuntimeException('Manual and automatic refresh');
+echo "OctavAPI refresh, stale profile and provider isolation OK\n";
