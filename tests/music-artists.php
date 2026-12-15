@@ -44,8 +44,8 @@ function twitchHttp(string $url,string $method,array $headers,?string $payload):
         $body=['result'=>['alternatives'=>[['message'=>['text'=>$content]]]]];
     } elseif ($url==='https://octavapi.shop/v1/chat/completions') {
         $providerFields=['artists','genres','discovery','exclude'];
-        checkArtist($headers[0]==='Authorization: Bearer test' && $request['model']==='deepseek-v4-flash','OctavAPI credentials');
-        checkArtist($request['max_tokens']===512 && $request['thinking']['type']==='disabled' && !$request['stream'],'Economy');
+        checkArtist($headers[0]==='Authorization: Bearer test' && $request['model']==='gpt-6-luna','OctavAPI credentials');
+        checkArtist($request['max_tokens']===900 && !isset($request['thinking']) && !$request['stream'],'Economy');
         $criteria=data($request['messages'][1]['content']);
         $body=['choices'=>[['message'=>['content'=>$content]]]];
     } else {
@@ -78,3 +78,7 @@ try {mixAiCall($profile,$shared);throw new RuntimeException('stale credential se
 checkArtist(artistNames('Шут и Король')[0]==='Король и Шут','artist name in reversed order');
 checkArtist(artistNames('шут король')[0]==='Король и Шут','omitted conjunction');
 checkArtist(artistNames('Шут')[0]==='Шут','partial name not force-matched');
+$lunaSongs=[];
+$lunaReply=j(['artists'=>[['name'=>'Кино','song'=>'Группа крови'],['name'=>'Дора','song'=>'https://invalid.local']]]);
+$lunaNames=mixAiParse(['choices'=>[['message'=>['content'=>$lunaReply]]]],['artists'=>[]],$lunaSummary,$lunaSongs);
+checkArtist($lunaNames===['Кино','Дора'] && $lunaSongs===['Кино'=>'Группа крови'],'Luna song hints use plain titles only');

@@ -83,7 +83,10 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         $pool['attempt']=time();
         try {
             $minutes=songOptions($ch)['minutes'];
-            $found=onlineSongs($topic,$minutes);
+            $picks=pref($ch,'mix-ai-picks');
+            $songs=($picks['taste']??'')===artistTasteId(mixProfile($ch))?($picks['songs']??[]):[];
+            $query=isset($songs[$topic])?$topic.' '.$songs[$topic]:$topic;
+            $found=onlineSongs($query,$minutes);
             $pool['times'][$topic]=time();
             // Rotate discovery across artists. Fetch at most one additional search per refresh.
             if ($preferSimilar || ($force && !$pool['items']) || mixOptions($ch)['waiting']) {
@@ -94,9 +97,9 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
                     if ($extra===$topic || array_intersect(mixArtistKeys($topic),mixArtistKeys($extra))) continue;
                     if (!$preferSimilar && $pool['items'] && isset($pool['times'][$extra])) continue;
                     try {
-                        $chart=pref($ch,'mix-ai-picks')['chart']??null;
+                        $chart=$picks['chart']??null;
                         $query=$chart && array_intersect(mixArtistKeys($chart['artist']),mixArtistKeys($extra))
-                            ? $extra.' '.$chart['song'] : $extra;
+                            ? $extra.' '.$chart['song'] : (isset($songs[$extra])?$extra.' '.$songs[$extra]:$extra);
                         $found+=onlineSongs($query,$minutes);
                         $pool['times'][$extra]=time();
                     } catch (UserError $e) {if (!$found) throw $e;}

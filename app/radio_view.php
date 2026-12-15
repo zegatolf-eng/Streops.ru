@@ -10,7 +10,7 @@ function artistPicker(array $ch,array $profile): string {
     // The full directory is a cacheable asset. The first page also works if it fails to load.
     $pool=['catalog'=>array_slice(artistDirectory(),0,18),'more'=>MIX_ARTISTS,'ai'=>$ai];
     foreach ($charts as $id=>$list) $pool[$id]=$list['items'];
-    $out='<streops-artists class="artist-picker" data-pool="'.h(j($pool)).'"><div class="artist-toolbar">'.
+    $out='<streops-artists class="artist-picker" data-luna="'.(int)(octavEnabled($ch) && (int)$ch['owner_id']===(int)($_SESSION['uid']??0)).'" data-pool="'.h(j($pool)).'"><div class="artist-toolbar">'.
         '<div role="group" aria-label="Список исполнителей">';
     foreach ($tabs as $id=>$tab) {
         $caption=isset($charts[$id])?ARTIST_FEEDS[$id][1].' · Топ песен · '.gmdate('d.m.Y',$charts[$id]['updated']).' · Номер на карточке — место песни':
@@ -19,7 +19,6 @@ function artistPicker(array $ch,array $profile): string {
             ($id==='mine'?' <span data-artist-count>'.count($profile['artists']).'</span>':'').'</button>';
     }
     $out.='</div><div class="artist-find"><input type="search" aria-label="Поиск и добавление исполнителя" name="extra" autocomplete="off" maxlength="1320" placeholder="Дора, Монеточка, Морген…"><button type="button" data-artist-add hidden>Добавить</button></div></div>'.
-        (octavEnabled($ch) && (int)$ch['owner_id']===(int)($_SESSION['uid']??0)?'<button type="button" class="button" data-find-ai hidden>Найти с ИИ</button>':'').
         '<div class="artist-caption" aria-live="polite">Загружаем исполнителей…</div>'.
         '<div class="artist-grid" role="group" aria-label="Исполнители"></div><div class="artist-empty" hidden></div>'.
         '<div class="artist-notice" role="status"></div><div data-artist-values hidden>';
