@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+ini_set('display_errors','0');
 require __DIR__.'/../app/bootstrap.php';
 require ROOT.'/app/auth.php';
 require ROOT.'/app/twitch.php';
@@ -13,7 +14,9 @@ require ROOT.'/app/views.php';
 require ROOT.'/app/orbit_error.php';
 require ROOT.'/app/screens.php';
 
+header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header('Referrer-Policy: same-origin');
 header('X-Frame-Options: SAMEORIGIN');
 header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; connect-src 'self' https://chat.eblo.id; img-src 'self' https://i.ytimg.com https://*.jamendo.com https://*.dzcdn.net https://*.deezer.com https://creatornode.audius.co https://*.mzstatic.com https://cdn.betterttv.net https://cdn.frankerfacez.com https://chat.eblo.id https://ws.chat.eblo.id https://static-cdn.jtvnw.net https://cdn.7tv.app; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com 'self'; form-action 'self' https://id.twitch.tv");

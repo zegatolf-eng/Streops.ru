@@ -2,5 +2,8 @@ DirectoryIndex index.php
 Options -Indexes
 RewriteEngine On
 RewriteRule "(^|/)\." - [F]
+RewriteRule ^(?:app|bin|db|docs|tests|var|vendor)(?:/|$) - [F,NC]
+RewriteRule (?:^|/)[^/]+\.(?:env|ini|sql|log|bak|old|swp|dist|tgz|zip|tar|gz)$ - [F,NC]
+RewriteRule ^(?:composer\.(?:json|lock)|package(?:-lock)?\.json|LICENSE|SECURITY\.md|README\.md)$ - [F,NC]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]

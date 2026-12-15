@@ -75,13 +75,15 @@ function limit(string $scope,int $max,int $seconds): void {
 function startSession(): void {
     session_name('streops');
     ini_set('session.use_strict_mode','1');
+    ini_set('session.use_only_cookies','1');
+    ini_set('session.use_trans_sid','0');
     session_set_cookie_params(['path'=>'/','secure'=>str_starts_with(appUrl(),'https://'),'httponly'=>true,'samesite'=>'Lax']);
-    session_start();
+    if (!session_start()) throw new RuntimeException('Session unavailable');
     $_SESSION['csrf'] ??= token();
 }
 function csrf(): string { return '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'">'; }
 function verifyCsrf(): void {
-    if (!hash_equals($_SESSION['csrf'],post('csrf'))) jsonOut(['error'=>'Сессия формы истекла. Откройте страницу снова.'],403);
+    if (!is_string($_SESSION['csrf']??null) || $_SESSION['csrf']==='' || !hash_equals($_SESSION['csrf'],post('csrf'))) jsonOut(['error'=>'Сессия формы истекла. Откройте страницу снова.'],403);
 }
 function user(): ?array {
     if (!isset($_SESSION['uid'],$_SESSION['sid'])) return null;
