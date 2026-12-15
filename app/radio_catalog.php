@@ -55,7 +55,7 @@ function mixFetch(array $ch,bool $preferSimilar=false): void {
         $key=mixFingerprint($ch);
         $pool=pref($ch,'mix-'.$mode);
         if (($pool['key']??'')!==$key) $pool=['key'=>$key,'items'=>[],'cursor'=>0,'times'=>[]];
-        if (($pool['attempt']??0)>time()-45) return;
+        if (!$preferSimilar && ($pool['attempt']??0)>time()-45) return;
         $profile=mixProfile($ch);
         $profile['similar']=similarArtists($ch,$profile);
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));

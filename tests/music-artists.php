@@ -42,6 +42,11 @@ function twitchHttp(string $url,string $method,array $headers,?string $payload):
         checkArtist($request['jsonObject']===true && !$request['completionOptions']['stream'],'Non-streaming JSON response');
         $criteria=data($request['messages'][1]['text']);
         $body=['result'=>['alternatives'=>[['message'=>['text'=>$content]]]]];
+    } elseif ($url==='https://octavapi.shop/v1/chat/completions') {
+        checkArtist($headers[0]==='Authorization: Bearer test' && $request['model']==='deepseek-v4-flash','OctavAPI credentials');
+        checkArtist($request['max_tokens']===128 && $request['thinking']['type']==='disabled' && !$request['stream'],'Economy');
+        $criteria=data($request['messages'][1]['content']);
+        $body=['choices'=>[['message'=>['content'=>$content]]]];
     } else {
         checkArtist($url==='https://api.openai.com/v1/chat/completions' && $headers[0]==='Authorization: Bearer test','OpenAI settings');
         checkArtist(!$request['store'] && $request['response_format']['type']==='json_schema','Structured output');
@@ -57,3 +62,8 @@ foreach (array_keys(MIX_AI_PROVIDERS) as $provider) {
     checkArtist($status===200 && mixAiParse($body,$profile)===['Artist A','Artist B'],'Provider response');
 }
 echo "AI provider contracts OK\n";
+
+$saved=['names'=>['New'],'taste'=>artistTasteId($profile),'created'=>time()];
+checkArtist(octavCached($saved,$profile),'reuse picks');
+checkArtist(!octavCached($saved,['artists'=>['Changed']]+$profile),'changed taste');
+checkArtist(!octavCached(['created'=>time()-31*86400]+$saved,$profile),'expired picks');

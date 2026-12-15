@@ -696,6 +696,8 @@ const aiProvider=document.querySelector('#mix-ai [name=provider]');
 aiProvider?.addEventListener('change',()=>{
   const form=aiProvider.form;
   for(const block of form.querySelectorAll('[data-provider-for]')) block.hidden=block.dataset.providerFor!==aiProvider.value;
+  form.elements.daily.disabled=aiProvider.value==='octav';
+  if(form.elements.daily.disabled)form.elements.daily.value='1';
   form.elements.folder.required=aiProvider.value==='yandex';
   const keep=aiProvider.value===aiProvider.dataset.activeProvider && aiProvider.dataset.configured==='1';
   const field=form.elements.api_key;

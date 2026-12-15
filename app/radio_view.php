@@ -33,6 +33,8 @@ function mixAiPanel(array $ch,array $profile): string {
     $used=mixAiUsed($ch);
     $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).' · '.$used.' из '.$opt['limit'].' попыток сегодня · '.$link.'</small></div>';
     if (!$profile['artists'] && !$profile['genres']) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
+    elseif (($opt['provider']??'')==='octav' && octavCached(pref($ch,'mix-ai-picks'),$profile))
+        $out.='<small>Подборка сохранена. Следующие треки выбираем без запросов к ИИ.</small>';
     elseif ($used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
     else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn('Подобрать с ИИ'),'','Отправить артистов, жанры и режим подбора в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
