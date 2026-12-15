@@ -9,7 +9,7 @@ function audiusRequest(string $path): array {
     $req=curl_init($url);
     curl_setopt_array($req,[CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_RETURNTRANSFER=>true,
         CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>5,CURLOPT_MAXFILESIZE=>2097152,
-        CURLOPT_USERAGENT=>'STREOPS/1.9 (+https://streops.ru)',CURLOPT_HTTPHEADER=>['Accept: application/json']]);
+        CURLOPT_USERAGENT=>'STREOPS/1.10 (+https://streops.ru)',CURLOPT_HTTPHEADER=>['Accept: application/json']]);
     $body=curl_exec($req);
     $code=(int)curl_getinfo($req,CURLINFO_RESPONSE_CODE);
     $result=is_string($body)?json_decode($body,true):null;
@@ -98,7 +98,13 @@ function findStreams(string $term,array $aliases): array {
     $cache=is_file($path)?data(file_get_contents($path)):[];
     if (($cache[$key]['time']??0)>time()-600) return $cache[$key]['items'];
     limit('audius:search',60,60);
-    $rows=audiusRequest('search?'.http_build_query(['query'=>$term,'limit'=>30]));
+    try {
+        $rows=audiusRequest('search?'.http_build_query(['query'=>$term,'limit'=>30]));
+    } catch (UserError $e) {
+        // Fall back to recent metadata only. audiusOrder rechecks playback permissions.
+        if (($cache[$key]['time']??0)>time()-86400 && !empty($cache[$key]['items'])) return $cache[$key]['items'];
+        throw $e;
+    }
     $items=[]; $seen=[];
     foreach ($rows as $raw) {
         if (!is_array($raw) || !($item=audiusItem($raw))) continue;
@@ -115,59 +121,83 @@ function findStreams(string $term,array $aliases): array {
     return $items;
 }
 
-// Native recordings can be started immediately or added without interrupting playback.
-function listeningRow(string $url,string $title,string $artist,string $art,string $detail,bool $native=true): string {
+// Require both artist and title. A match of just the artist, a remix, or
+// two different recordings with the same metadata must never start by accident.
+function songKey(string $text): string {
+    return str_replace('ё','е',mixText($text));
+}
+function sameRecording(array $target,string $artist,string $song,int $duration=0): bool {
+    if (!songKey($target['artist']) || !songKey($target['song'])) return false;
+    if ($duration && $target['duration'] && abs($duration-$target['duration'])>4) return false;
+    $wanted=songKey($target['artist'].' '.$target['song']);
+    if ((songKey($artist)===songKey($target['artist']) && songKey($song)===songKey($target['song'])) ||
+        songKey($song)===$wanted) return true;
+    // Spacing in an upload title may differ. Require both durations for this looser comparison.
+    if (!$duration || !$target['duration']) return false;
+    $compact=static fn($v)=>str_replace(' ','',songKey($v));
+    return ($compact($song)===$compact($target['song']) && songKey($artist)===songKey($target['artist'])) ||
+        (str_starts_with(songKey($song),songKey($target['artist']).' ') && $compact($song)===$compact($wanted));
+}
+function listeningRow(string $url,string $title,string $artist,string $art,string $detail,bool $native=true,int $seconds=0): string {
     $image='<img src="'.h($art).'" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" data-image-fallback="/assets/music/record.svg">';
     $name='<div class="result-name"><b>'.h($title).'</b><span>'.h($artist).'</span><small>'.h($detail).'</small></div>';
-    $play='<button class="button listen-now" type="'.($native?'submit':'button').'" '.
-        ($native?'name="intent" value="now"':'data-play-link="'.h($url).'" data-label="'.h($title).'" data-by="'.h($artist).'"').
-        ' aria-label="Слушать '.h($title).'">'.playerIcon('imgPause').'<span>Слушать</span></button>';
-    $actions=$native?actionForm('track-add',hidden('query',$url).$play.'<button class="button queue-add" type="submit" name="intent" value="queue" title="В очередь" aria-label="В очередь · '.h($title).'">+</button>','listen-actions'):$play;
+    if ($native) {
+        $play='<button class="button listen-now" type="submit" name="intent" value="now" aria-label="Слушать '.h($title).'">'.playerIcon('imgPause').'<span>Слушать</span></button>';
+        $actions=actionForm('track-add',hidden('query',$url).$play.'<button class="button queue-add" type="submit" name="intent" value="queue" title="В очередь" aria-label="В очередь · '.h($title).'">+</button>','listen-actions');
+    } else {
+        $actions='<button class="button find-recording" type="button" data-edition="'.h($url).'" data-label="'.h($title).'" data-by="'.h($artist).'" data-seconds="'.$seconds.'" aria-label="Найти запись '.h($title).'">Найти</button>';
+    }
     return '<article class="listen-row">'.$image.$name.$actions.'</article>';
 }
 function streamResults(array $ch,string $term,array $aliases): never {
-    $html='';$count=0;$hint='';
-    try {
-        foreach (findStreams($term,$aliases) as $item) {
-            $length=intdiv($item['duration'],60).':'.sprintf('%02d',$item['duration']%60);
-            $html.=listeningRow('audius:'.$item['id'],$item['song'],$item['artist'],audiusImage($item['cover']),'Audius · '.$length);
-            $count++;
-        }
-    } catch (UserError $e) {$hint=$e->getMessage();}
-    if (soundReady()) {
+    $html='';$count=0;$hint='';$exact=[];
+    $target=recordingMeta(query('artist'),query('song')?:$term,min(86400,max(0,(int)query('duration')))*1000);
+    try { $items=findStreams($term,$aliases); }
+    catch (UserError $e) { $items=[]; $hint=$e->getMessage(); }
+    // Some uploads are indexed only under the title. Restrict extra results
+    // to the requested artist even if the provider ignored part of the query.
+    if ($target['artist'] && !array_filter($items,fn($t)=>sameRecording($target,$t['artist'],$t['song'],$t['duration']))
+        && mb_strlen($target['artist'])>=2 && mb_strlen($target['artist'])<=90 && $term!==$target['artist']) {
         try {
-            if ($count<12) {
-                [$url,,$title]=soundOrder($term);
-                if (matchesMusic($title,$aliases)) {
-                    [$name,$artist]=trackParts(['url'=>$url,'title'=>$title]);
-                    $html.=listeningRow($url,$name,$artist,coverSource($ch,['url'=>$url]),'SoundCloud');
-                    $count++;
-                }
-            }
-        } catch (UserError $e) { /* An unavailable optional search must not suppress other tracks. */ }
+            $more=findStreams($target['artist'],artistNames($target['artist']));
+            foreach ($more as $t) if (sameRecording($target,$t['artist'],$t['song'],$t['duration']) ||
+                matchesMusic($t['artist'].' '.$t['song'],[$term])) $items[]=$t;
+        } catch (UserError) {}
     }
-    jsonOut(compact('html','count','hint'));
+    $seen=[];
+    foreach ($items as $item) {
+        $url='audius:'.$item['id'];
+        if (isset($seen[$url])) continue;
+        $seen[$url]=true;
+        $length=intdiv($item['duration'],60).':'.sprintf('%02d',$item['duration']%60);
+        if (sameRecording($target,$item['artist'],$item['song'],$item['duration'])) $exact[]=$url;
+        $html.=listeningRow($url,$item['song'],$item['artist'],audiusImage($item['cover']),'Audius · '.$length);
+        $count++;
+    }
+    if ($count) $hint='';
+    if (soundReady() && !$exact && $count<12) {
+        try {
+            [$url,,$title]=soundOrder($term);
+            if (matchesMusic($title,$aliases)) {
+                [$name,$artist]=trackParts(['url'=>$url,'title'=>$title]);
+                if (sameRecording($target,$artist,$name)) $exact[]=$url;
+                $html.=listeningRow($url,$name,$artist,coverSource($ch,['url'=>$url]),'SoundCloud');
+                $count++;
+            }
+        } catch (UserError) {}
+    }
+    jsonOut(compact('html','count','hint','exact'));
 }
-
-// The embedded recording lives in the panel, separate from the OBS output.
-// Save a channel-specific association only after an explicit choice by the owner.
-function browserEdition(array $ch): string {
-    $library=pref($ch,'library');
+function recordingTools(array $ch): string {
     $bindings=array_map(fn($item)=>$item['url'],pref($ch,'song-editions'));
-    $options='<option value="">Выберите эту песню из фонотеки</option>';
-    foreach ($library as $key=>$title) $options.='<option value="library:'.h($key).'">'.h($title).'</option>';
-    $binding=$library?'<details class="edition-pick"><summary>Использовать свой MP3 для этой песни</summary>'.
-        actionForm('track-add',hidden('intent','now').hidden('edition','').
-        '<select required name="query" aria-label="Запись из фонотеки">'.$options.'</select>'.btn('Запомнить и включить',true),'edition-form').'</details>':'';
-    return '<section id="listen-here" class="box" aria-label="Прослушивание на сайте" data-bindings="'.h(j($bindings)).'" hidden>'.
-        '<header><div><small>В браузере</small><h2></h2></div><button class="button" type="button" data-stop-inline>К очереди</button></header>'.
-        '<div class="inline-audio"></div><p role="status"></p>'.
+    return '<div class="recording-tools" data-bindings="'.h(j($bindings)).'" data-sound="'.(int)soundReady().'">'.
         '<div hidden>'.actionForm('track-add',hidden('intent','now').hidden('query',''),'edition-replay').'</div>'.
-        '<button type="button" class="button" data-find-full hidden>Найти полную версию</button>'.$binding.'</section>';
+        '<div class="recording-context" hidden><div><small>Поиск по ссылке</small><b></b></div>'.
+        '<button type="button" class="button" data-release-link>Сбросить</button></div></div>';
 }
 function saveEdition(array $ch,string $edition,string $url,string $title): void {
     // libraryOrder has already resolved this URL and checked its availability.
-    if (!preg_match('/^(?:ya:[0-9]{1,20}|sp:[a-zA-Z0-9]{22}|am:[0-9]{1,20})$/D',$edition) ||
+    if (!preg_match('/^(?:ya:[0-9]{1,20}|sp:[a-zA-Z0-9]{22}|am:[0-9]{1,20}|sc:[a-zA-Z0-9_-]{1,120}\/[a-zA-Z0-9_-]{1,180})$/D',$edition) ||
         !audioTrack(['url'=>$url])) throw new UserError('Выберите воспроизводимую запись для этой ссылки.');
     $list=pref($ch,'song-editions');
     unset($list[$edition]);

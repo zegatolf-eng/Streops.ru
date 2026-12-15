@@ -38,6 +38,22 @@ foreach (['https://music.yandex.ru.fake/track/345','https://music.yandex.ru/albu
           'https://music.apple.com/ru/album/name/456','https://open.spotify.com/track/invalid'] as $url) {
     try {externalSongTitle($url);throw new RuntimeException('Invalid link accepted');} catch(UserError) {}
 }
-$row=listeningRow('https://music.apple.com/ru/song/example/456','<script>','Кино','/assets/music/record.svg','Возможен фрагмент',false);
-verifyListening(!str_contains($row,'<script>') && !str_contains($row,'href=') && str_contains($row,'data-play-link='),'safe inline play');
+$row=listeningRow('am:456','<script>','Кино','/assets/music/record.svg','Поиск полной записи',false);
+verifyListening(!str_contains($row,'<script>') && !str_contains($row,'href=') && str_contains($row,'data-edition="am:456"') && !str_contains($row,'<iframe'),'safe inline play');
 echo "Direct playback, search, metadata and source restrictions OK\n";
+
+$ref=recordingMeta('Дора','Дорадура',134000);
+verifyListening(sameRecording($ref,'Дора','Дорадура',134),'exact track');
+verifyListening(sameRecording($ref,'Uploader','дора - Дора дура',134),'artist in title with spacing');
+verifyListening(!sameRecording($ref,'Дора','Дорадура (ремикс)',134),'no remix substitution');
+verifyListening(!sameRecording($ref,'Дора','Дорадура',80),'reject wrong duration');
+verifyListening(!sameRecording($ref,'Другой','Дорадура',134),'reject unrelated artist');
+verifyListening(!sameRecording(recordingMeta('','Дорадура'),'Дора','Дорадура',134),'insufficient metadata');
+$stream='https://playback.media-streaming.soundcloud.cloud/1/playlist.m3u8?x=y';
+verifyListening(scTranscoding(['hls_aac_160_url'=>$stream])===$stream,'full stream');
+foreach ([['preview_mp3_128_url'=>'https://preview.sndcdn.com/preview.mp3'],['hls_aac_160_url'=>'https://cf.sndcdn.com.invalid/x']] as $bad) {
+    try {scTranscoding($bad);throw new RuntimeException('Invalid stream accepted');} catch(UserError) {}
+}
+$sc=songMedia(['id'=>12,'url'=>'https://soundcloud.com/test/track']);
+verifyListening(str_contains($sc,'<audio ') && str_contains($sc,'?sound-id=12') && !str_contains($sc,'iframe'),'SC native transport');
+echo "Recording selection and native streaming OK\n";

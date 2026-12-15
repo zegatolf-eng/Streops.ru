@@ -45,6 +45,7 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
         }
         return $items;
     }
+    if ($mode==='soundcloud' && !soundReady()) $mode='audius';
     $pool=pref($ch,'mix-'.$mode);
     if (($pool['key']??'')===mixFingerprint($ch)) {
         foreach ($pool['items']??[] as $item) {

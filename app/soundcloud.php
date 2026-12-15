@@ -82,3 +82,53 @@ function songLabel(array $track): string {
     if (str_starts_with($track['url'],'library:')) return 'MP3';
     return str_starts_with($track['url'],'https://soundcloud.com/')?'SoundCloud':'Нужна аудиоверсия';
 }
+
+// Only a URL issued by the streaming API may reach the audio element. The
+// application token is sent solely to api.soundcloud.com, never to the CDN.
+function scTranscoding(array $streams): string {
+    foreach (['hls_aac_160_url','hls_aac_96_url','hls_mp3_128_url'] as $kind) {
+        $url=$streams[$kind]??'';
+        if (is_string($url) && preg_match('~^https://(?:[a-z0-9-]+\.)+(?:sndcdn\.com|soundcloud\.cloud)/[^\s]+$~iD',$url)) return $url;
+    }
+    throw new UserError('Полный поток SoundCloud для этой записи недоступен.');
+}
+function scTrackApi(string $path): array {
+    for ($attempt=0;$attempt<2;$attempt++) {
+        $token=soundToken($attempt===1);
+        try {
+            [$code,$result]=twitchHttp('https://api.soundcloud.com/tracks/'.$path,'GET',
+                ['Authorization: OAuth '.$token,'Accept: application/json']);
+        } catch (UserError) {throw new UserError('SoundCloud не отвечает.');}
+        if ($code===200) return $result;
+        if ($code!==401) break;
+    }
+    throw new UserError('SoundCloud не разрешил воспроизведение. Выберите другую версию песни.');
+}
+function scPlaybackUrl(string $url): string {
+    if (!soundReady()) throw new UserError('Поток SoundCloud не подключён. Найдите песню в «Полных треках».');
+    [$status,$info]=songLookup('https://soundcloud.com/oembed',['format'=>'json','url'=>soundUrl($url)]);
+    if ($status!==200 || !preg_match('~(?:%2F|/)tracks(?:%2F|/)([0-9]{1,20})~i',$info['html']??'',$m))
+        throw new UserError('SoundCloud не нашёл эту запись.');
+    $urn='soundcloud:tracks:'.$m[1];
+    $track=scTrackApi($urn);
+    if (($track['access']??'')!=='playable' || empty($track['streamable']) ||
+        ($track['sharing']??'')!=='public' || ($track['urn']??'')!==$urn)
+        throw new UserError('Полная запись SoundCloud недоступна для воспроизведения.');
+    return scTranscoding(scTrackApi($urn.'/streams'));
+}
+function scStreamResponse(array $ch,bool $obs=false): never {
+    if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
+    header('Cache-Control: private, no-store');
+    try {
+        $track=row("SELECT url,status,video_id FROM tracks WHERE channel_id=? AND id=?",[$ch['id'],(int)query('sound-id')]);
+        $preview=!$obs && $track && $track['status']==='queued' && !$track['video_id'];
+        if (!$track || (!$preview && $track['status']!=='playing') || !str_starts_with($track['url'],'https://soundcloud.com/'))
+            throw new UserError('Трек больше не активен.');
+        limit('sound-stream:'.$ch['id'],30,60);
+        jsonOut(['stream'=>scPlaybackUrl($track['url'])]);
+    } catch (UserError $e) {jsonOut(['error'=>$e->getMessage()],422);}
+}
+function scCredit(array $track): string {
+    if (!str_starts_with($track['url']??'','https://soundcloud.com/')) return '';
+    return '<a class="sc-credit" target="_blank" rel="noopener noreferrer" href="'.h(soundUrl($track['url'])).'"><img width="120" height="15" src="/assets/music/sc-logo.png" alt="SoundCloud"></a>';
+}

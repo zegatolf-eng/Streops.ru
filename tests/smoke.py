@@ -151,12 +151,13 @@ post("/panel/action", http("/panel/widgets"), action="widget-revoke", kind="stre
 assert "Виджет недоступен" in http(path, accepted=(404,))
 
 # Seed one approved audio order without contacting a third-party service.
-db_php("$owner=row('SELECT c.id FROM channels c JOIN twitch_accounts t ON c.owner_id=t.user_id WHERE t.twitch_id=?',[$argv[1]]); sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,1)',[$owner['id'],'Тестовый трек','https://soundcloud.com/test/fixture','sc0123456789']);", broadcaster)
+db_php("$owner=row('SELECT c.id FROM channels c JOIN twitch_accounts t ON c.owner_id=t.user_id WHERE t.twitch_id=?',[$argv[1]]); sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,1)',[$owner['id'],'Тестовый трек','audius:abc123','au0123456789']);", broadcaster)
 music = http("/panel/music")
 assert "Тестовый трек" in music
 track = re.search(r'name="id" value="(\d+)"', music).group(1)
 playing = post("/panel/action", music, action="track-change", id=track, operation="play")
-assert 'data-sc="https://soundcloud.com/test/fixture"' in playing and 'class="track-art"' in playing
+assert '<audio ' in playing and 'https://api.audius.co/v1/tracks/abc123/stream?' in playing and 'class="track-art"' in playing
+assert '<iframe' not in playing and 'listen-here' not in playing and 'audio controls' not in playing
 assert "youtube.com" not in playing and 'data-seek' in playing
 assert "История заказов" in post("/panel/action", http("/panel/music"), action="track-change", id=track, operation="skip")
 
