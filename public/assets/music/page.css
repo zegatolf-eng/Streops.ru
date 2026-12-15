@@ -299,31 +299,66 @@ streops-artists{display:block;min-width:0}
  #music-player .song-route-note{margin-top:10px}
 }
 
-#catalog-dialog{width:min(680px,94vw);max-height:84dvh;overflow:auto}
-#catalog-dialog p,#catalog-dialog small{color:#bdb8b3;font-size:13px;line-height:1.5}
-#catalog-dialog form{margin:0}
-#ru-results article{display:grid;align-items:center;grid-template-columns:48px minmax(0,1fr);gap:6px 12px;border-top:1px solid #ffffff17;padding:14px 0}
-#ru-results img{border-radius:8px;grid-row:span 2}
-#ru-results b{overflow-wrap:anywhere}
-#ru-results article>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
-#ru-results a{font-size:13px;color:#ffc39c}
-.library-bar .source-tabs{flex-wrap:wrap}
-.library-bar .source-tabs [data-scope]{margin-left:0}
-.library-bar [data-scope][aria-pressed=true]{background:#ffc39c;color:#201710}
-.library-bar .unified-search{display:grid;grid-template-columns:minmax(0,1fr) auto}
-.library-bar .unified-search input{min-width:0;width:100%}
-.library-bar :is(.search-note,#ru-results):empty{display:none}
-.library-bar #ru-results{max-height:440px;overflow:auto;overscroll-behavior:contain}
+/* One search surface for this channel, full streams and the regional catalog */
+.dashboard-music .library-bar{--peach:#ffc39c;min-width:0;padding:clamp(15px,2vw,24px);gap:14px;container-type:inline-size}
+.search-head,#listen-here header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.search-head h2,#listen-here h2{font:700 21px/1.2 var(--ui);letter-spacing:-.03em;margin:0;overflow-wrap:anywhere}
+.search-head .button,#listen-here header button{font-size:13px;white-space:nowrap}
+.library-bar .unified-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin:0}
+.library-bar .unified-search input{min-width:0;width:100%;border-radius:11px}
+.library-bar .unified-search button{background:var(--peach);color:#211308;font-weight:600;border:0;min-width:98px;border-radius:11px}
+.library-bar .source-tabs{gap:6px;flex-wrap:wrap}
+.library-bar .source-tabs [data-scope]{width:auto;margin:0;font:500 13px/1.2 var(--ui);border-radius:18px;padding:7px 12px;min-height:33px}
+.library-bar [data-scope][aria-pressed=true]{color:var(--peach);border:1px solid #8e6042;background:#38281f}
+.library-bar :is(.search-note,#ru-results,.matches):empty{display:none}
+.library-bar .search-note,#listen-here p,.edition-pick{color:#bdb6b1;line-height:1.5;font-size:13px}
+.library-bar .remember-choice:not([hidden]){display:flex;align-items:center;gap:9px;color:#ffd2b5;font-size:14px;line-height:1.4;cursor:pointer}
+.library-bar .remember-choice[hidden]{display:none}
+.library-bar .remember-choice input{flex:none;width:18px;height:18px;accent-color:#ffc39c}
+.library-bar #ru-results{max-height:min(570px,64dvh);overflow:auto;overscroll-behavior:contain;scrollbar-color:#534b45 transparent;scrollbar-width:thin}
+#ru-results article{display:grid;align-items:center;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;padding:12px 5px;border-top:1px solid #ffffff14}
+#ru-results article:hover{background:#ffffff04}
+#ru-results img{border-radius:9px;object-fit:cover}
 #ru-results .found-artist img{border-radius:50%}
-#service-player{width:min(600px,94vw)}
-.service-frame iframe{width:100%;height:188px;border:none;border-radius:12px;background:#171717}
-#service-player p,.library-bar .search-note{color:#c2bcb7;line-height:1.5;font-size:13px}
-#service-player audio{display:block;width:100%;margin-top:16px}
-@media(max-width:650px){
- .library-bar .source-tabs [data-scope]{width:auto;flex:1;font-size:13px;padding:8px 4px}
- .library-bar .source-tabs [data-open-dialog]{flex-basis:100%}
+.result-name{display:grid;gap:2px;min-width:0}
+#ru-results b,.result-name span{overflow-wrap:anywhere;font:600 15px/1.3 var(--ui)}
+.result-name span{font-size:13px;color:#ccc6c2;font-weight:400}
+.result-name small{color:#a59d98;font-size:12px}
+.matches-catalog .result-name small{color:#deba99}
+#ru-results .listen-actions{display:flex;align-items:center;gap:5px;margin:0}
+#ru-results .button{font-size:13px;padding:8px 11px;min-height:38px}
+#ru-results .listen-now{display:flex;align-items:center;gap:5px;border-radius:24px;color:#ffccad;background:#39271e;border:1px solid #604636}
+#ru-results .listen-now:hover{background:#ffc39c;color:#27190e}
+#ru-results .listen-now svg{width:18px;height:18px}
+.listen-now .a-pause{display:none}
+#ru-results .queue-add{width:38px;font-size:21px;line-height:1;padding:0;border-radius:50%}
+#ru-results .listen-actions[data-sending]{opacity:.6;pointer-events:none}
+#listen-here[hidden],#listen-here:not([hidden])+#music-player{display:none}
+#listen-here{background:linear-gradient(125deg,#271e18,#141414 80%);border:1px solid #43332b;border-radius:20px;min-width:0;padding:clamp(15px,2vw,24px);scroll-margin-top:15px}
+#listen-here header small{color:#ffc39c}
+#listen-here header h2{margin-top:5px}
+#listen-here p{margin:12px 0 0}
+.inline-audio{margin-top:16px}
+.inline-audio iframe,.inline-audio audio{display:block;width:100%;border:0;border-radius:12px}
+.inline-audio iframe{height:180px;background:#131313}
+#listen-here [data-find-full]{margin-top:12px}
+#listen-here [hidden]{display:none}
+#listen-here .edition-pick{border-top:1px solid #ffffff18;padding-top:12px;margin-top:14px}
+.edition-pick summary{color:#ffc39c;cursor:pointer}
+.edition-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.edition-form select{min-width:0;max-width:100%;flex:1 1 220px}
+@container(max-width:480px){
+ .search-head h2{font-size:18px}
+ .library-bar .unified-search button{min-width:74px;padding:8px;font-size:13px}
+ .library-bar .source-tabs [data-scope]{flex:auto;font-size:12px;padding:7px}
+ #ru-results article{grid-template-columns:40px minmax(0,1fr) auto;gap:9px;padding:11px 0}
+ #ru-results img{width:40px;height:40px}
+ #ru-results .listen-now span{display:none}
+ #ru-results .listen-now{justify-content:center;width:38px;padding:0}
+ #ru-results .button{font-size:12px}
+ #ru-results .queue-add{font-size:20px}
+ #ru-results b{font-size:14px}
 }
-#ru-results details{font-size:13px;color:#ffc39c}
-#ru-results summary{cursor:pointer;padding:5px 0}
-#ru-results details a{display:block;padding:7px 0}
-#ru-results .button{font-size:13px;min-height:38px;padding:7px 10px}
+@container(max-width:350px){
+ .library-bar .source-tabs{display:grid;grid-template-columns:1fr 1fr}
+}

@@ -37,7 +37,7 @@ function trackUrl(string $url): array {
 }
 // Preserve old titles, URLs, history and queue positions. Only audio can start automatically.
 function reviewVideoOrders(array $ch): void {
-    sql("UPDATE tracks SET status='queued',video_id=NULL WHERE channel_id=? AND status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'https://soundcloud.com/%'",[$ch['id']]);
+    sql("UPDATE tracks SET status='queued',video_id=NULL WHERE channel_id=? AND status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'audius:%' AND url NOT LIKE 'https://soundcloud.com/%'",[$ch['id']]);
 }
 function modifyTrack(array $ch,string $action,int $id): void {
     atomic(function() use($ch,$action,$id) {
@@ -231,13 +231,28 @@ function panelPost(array $u,array $ch): never {
         if ($title==='') $title=$resolvedTitle;
         $owner=(int)$ch['owner_id']===$uid;
         if (!$owner || !$video) throw new UserError('Добавлять музыку в панели может владелец канала.');
-        atomic(function() use($cid,$title,$url,$video,$owner) {
+        $now=post('intent')==='now';
+        atomic(function() use($ch,$cid,$title,$url,$video,$now) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
-            reviewVideoOrders(['id'=>$cid]);
-            if (songOptions(['id'=>$cid])['duplicates'] && row("SELECT id FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing')",[$cid,$url])) throw new UserError('Трек уже в очереди.');
-            if ((int)row("SELECT COUNT(*) AS total FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['total']>=100) throw new UserError('В очереди уже 100 заказов.');
+            reviewVideoOrders($ch);
+            if ($now && post('edition')!=='') saveEdition($ch,post('edition'),$url,$title);
+            $existing=row("SELECT id,status FROM tracks WHERE channel_id=? AND url=? AND status IN ('queued','playing') ORDER BY (status='playing') DESC,position,id LIMIT 1",[$cid,$url]);
+            if ($existing && $now && $existing['status']==='playing') return;
+            if ($existing && !$now && songOptions($ch)['duplicates']) throw new UserError('Трек уже в очереди.');
+            if (!$now && (int)row("SELECT COUNT(*) AS total FROM tracks WHERE channel_id=? AND status='queued'",[$cid])['total']>=100) throw new UserError('В очереди уже 100 заказов.');
+            if ($now) {
+                $prior=row("SELECT id,title,url FROM tracks WHERE channel_id=? AND status='playing'",[$cid]);
+                if ($prior) {
+                    mixRemember($ch,$prior);
+                    sql("UPDATE tracks SET status='skipped' WHERE id=?",[$prior['id']]);
+                }
+                if ($existing) {
+                    sql("UPDATE tracks SET status='playing' WHERE id=?",[$existing['id']]);
+                    return;
+                }
+            }
             $position=(int)row('SELECT COALESCE(MAX(position),0)+1 AS next FROM tracks WHERE channel_id=?',[$cid])['next'];
-            $start=$owner && $video && !row("SELECT id FROM tracks WHERE channel_id=? AND (status='playing' OR (status='queued' AND video_id IS NOT NULL)) LIMIT 1",[$cid]);
+            $start=$now || (post('intent')!=='queue' && !row("SELECT id FROM tracks WHERE channel_id=? AND (status='playing' OR (status='queued' AND video_id IS NOT NULL)) LIMIT 1",[$cid]));
             sql('INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,?)',[$cid,$title,$url,$video,$position,$start?'playing':'queued']);
         });
         go('/panel/music');

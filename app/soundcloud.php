@@ -78,6 +78,7 @@ function soundOrder(string $input,int $maxMinutes=0,?array $limits=null): array 
     return [$url,($limits && !$limits['autocheck'])?null:'sc'.substr(hash('sha256',$url),0,10),mb_substr($name,0,160)];
 }
 function songLabel(array $track): string {
+    if (str_starts_with($track['url'],'audius:')) return 'Audius';
     if (str_starts_with($track['url'],'library:')) return 'MP3';
     return str_starts_with($track['url'],'https://soundcloud.com/')?'SoundCloud':'Нужна аудиоверсия';
 }

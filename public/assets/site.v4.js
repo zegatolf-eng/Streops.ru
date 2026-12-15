@@ -342,6 +342,12 @@ if (music) {
     const form=event.target;
     if(event.defaultPrevented || !form.matches('.dashboard-music form[action="/panel/action"]')) return;
     const body=new FormData(form);
+    if(event.submitter?.name==='intent')body.set('intent',event.submitter.value);
+    if(form.matches('.unified-search'))body.set('intent','now');
+    if(form.matches('.listen-actions') && body.get('intent')==='now' && document.querySelector('[data-remember]:checked')){
+      const edition=document.querySelector('#listen-here:not([hidden])')?.dataset.edition;
+      if(edition)body.set('edition',edition);
+    }
     if(!['mix-ai','mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
@@ -369,6 +375,7 @@ if (music) {
       form.after(status);
       form.querySelector('button').disabled=true;
     }
+    if(form.matches('.edition-form') && !form.closest('#listen-here').hidden)status=document.querySelector('#listen-here [role=status]');
     status.textContent=body.get('action').startsWith('mix-')||body.get('action')==='song-auto'?'Обновляем подборку…':'Сохранение…';
     commands=commands.then(async()=>{
       if(body.get('action')==='music-output' && body.get('mode')==='obs' && document.querySelector('#music-player[data-route=browser]')){
@@ -380,6 +387,7 @@ if (music) {
         const response=await fetch(form.getAttribute('action'),{method:'POST',body});
         if(response.headers.get('content-type')?.includes('application/json')) {
           const data=await response.json();status.textContent=data.error||'Проверьте заказ.';
+          if(form.matches('.edition-replay'))status.textContent+=' Чтобы сбросить выбор, откройте «Фонотека» → «Запомненные ссылки».';
           if(body.get('action')==='mix-ai'){
             const block=form.closest('.artist-ai');
             await refreshMixPicks(musicRevision);
@@ -392,6 +400,11 @@ if (music) {
         if(!response.ok || !fresh) throw Error();
         musicRevision++;
         const current=document.getElementById('music-player');
+        const same=current.dataset.track===fresh.dataset.track;
+        const playNow=body.get('intent')==='now';
+        if(playNow || ['mix-next','music-output','track-source'].includes(body.get('action')) || (body.get('action')==='track-change' && (!same || body.get('operation')==='play'))){
+          window.dispatchEvent(new Event('listen-clear'));
+        }
         if(current.dataset.track!==fresh.dataset.track) current.replaceWith(fresh);
         else {
           const deck=current.querySelector('.song-deck');
@@ -405,11 +418,28 @@ if (music) {
         if(dialog?.open) dialog.close();
         for(const selector of ['#mix-strip','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
           if(selector==='#mix-picks' && !doc.querySelector('#mix-picks'))continue;
-          if(selector==='.library-bar' && !form.closest('.library-bar') && body.get('action')!=='library')continue;
+          if(selector==='.library-bar' && body.get('action')!=='library')continue;
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
         }
-        feedback.textContent=body.get('op')==='cover'?'Обложка обновлена.':body.get('action')==='track-add'?'Заказ принят.':'';
+        if(body.get('action')==='library'||body.get('edition')){
+          const stage=document.getElementById('listen-here');
+          const replacement=doc.getElementById('listen-here');
+          if(stage && replacement){
+            stage.dataset.bindings=replacement.dataset.bindings;
+            stage.querySelector('.edition-pick')?.remove();
+            if(replacement.querySelector('.edition-pick')){
+              stage.append(replacement.querySelector('.edition-pick'));
+              stage.querySelector('.edition-form [name=edition]').value=stage.dataset.edition||'';
+              stage.querySelector('.edition-pick').hidden=!stage.dataset.edition;
+            }
+          }
+        }
+        if(playNow){
+          if(same)window.dispatchEvent(new Event('listen-replay'));
+          window.dispatchEvent(new Event('listen-focus'));
+        }
+        feedback.textContent=playNow?'':body.get('op')==='cover'?'Обложка обновлена.':body.get('action')==='track-add'?'Заказ принят.':'';
         if(body.get('op')==='upload'){
           const library=document.getElementById('library-dialog');
           const row=library.querySelector('.event-row');
@@ -668,110 +698,3 @@ aiProvider?.addEventListener('change',()=>{
   field.required=!keep;
   field.placeholder=keep?'Оставьте пустым, чтобы сохранить ключ':'Введите ключ проекта';
 });
-
-if(music){
-  let controller,timer;
-  const field=()=>document.querySelector('.unified-search [name=query]');
-  const note=()=>document.querySelector('.search-note');
-  const results=()=>document.querySelector('#ru-results');
-  const isLink=text=>/^(?:https?:\/\/|(?:[\w-]+\.)+[a-z]+\/|spotify:)/i.test(text);
-  function external(text){
-    let url;
-    try{url=new URL(text.startsWith('spotify:track:')?text.replace('spotify:track:','https://open.spotify.com/track/'):text.includes('://')?text:'https://'+text);}
-    catch{return false;}
-    if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.port)return false;
-    const path=url.pathname.replace(/\/$/,'');
-    const spotify=path.match(/^\/(?:intl-[a-z]+\/)?track\/([a-zA-Z0-9]{22})$/);
-    let src,who;
-    if(url.hostname==='open.spotify.com' && spotify){
-      src='https://open.spotify.com/embed/track/'+spotify[1]+'?autoplay=1';who='Spotify';
-    }else if(/^music\.yandex\.(ru|com|kz|by)$/.test(url.hostname) && /^\/(?:album\/\d+\/)?track\/\d+$/.test(path)){
-      src='https://music.yandex.ru/iframe'+path+'?autoplay=1';who='Яндекс Музыка';
-    }else if(url.hostname==='music.apple.com' && /^\/[a-z]{2}\/(album|song)\/(?:[^/]+\/)?\d+$/.test(path)){
-      const id=url.searchParams.get('i');
-      if(path.includes('/album/')&&!/^\d+$/.test(id||''))return false;
-      src='https://embed.music.apple.com'+path+(id?'?i='+encodeURIComponent(id):'');who='Apple Music';
-    }else if(url.protocol==='https:' && /\.mp3$/i.test(path)){
-      src=url.href;who='MP3';
-    }else return false;
-    const dialog=document.querySelector('#service-player');
-    const direct=who==='MP3';
-    const media=document.createElement(direct?'audio':'iframe');
-    media.title=who;
-    if(direct){
-      media.controls=true;media.autoplay=true;
-    }else{
-      media.allow='autoplay; encrypted-media; fullscreen';media.referrerPolicy='strict-origin';
-      url.protocol='https:';url.search='';url.hash='';
-      if(who==='Apple Music' && src.includes('?'))url.search=new URL(src).search;
-    }
-    dialog.querySelector('a').href=url.href;
-    dialog.querySelector('h2').textContent=who+' · В браузере';
-    dialog.querySelector('.service-frame').replaceChildren(media);
-    dialog.onclose=()=>{
-      if(direct){media.pause();media.removeAttribute('src');media.load();}
-      media.remove();window.dispatchEvent(new Event('service-close'));
-    };
-    window.dispatchEvent(new Event('service-open'));
-    dialog.showModal();media.src=src;
-    if(direct)media.play().catch(()=>{});
-    return true;
-  }
-  function resetSearch(){
-    clearTimeout(timer);controller?.abort();
-    results()?.replaceChildren();if(note())note().textContent='';
-  }
-  async function search(){
-    resetSearch();
-    const term=field().value.trim();
-    if(term.length<2 || isLink(term))return;
-    const active=controller=new AbortController();
-    const scope=document.querySelector('[data-scope][aria-pressed=true]').dataset.scope;
-    note().textContent='Ищем треки…';
-    try{
-      const res=await fetch('/panel/music?'+new URLSearchParams({'catalog-search':term,scope}),{signal:active.signal});
-      const data=await res.json();
-      if(active.signal.aborted||!field()||field().value.trim()!==term)return;
-      note().textContent=data.error||data.hint||'Выберите трек · '+data.count;
-      results().innerHTML=data.html||'';
-    }catch(e){if(!active.signal.aborted)note().textContent='Поиск недоступен. Повторите через минуту.';}
-  }
-  document.addEventListener('input',e=>{
-    if(!e.target.matches('.unified-search input'))return;
-    resetSearch();
-    const q=e.target.value.trim();
-    e.target.form.querySelector('button').textContent=isLink(q)?'Включить':'Найти';
-    if(!isLink(q))timer=setTimeout(search,550);
-    else if(e.inputType==='insertFromPaste' && /^(?:https?:\/\/)?(?:music\.yandex\.(?:ru|com|kz|by)|open\.spotify\.com|music\.apple\.com)\//i.test(q))external(q);
-  });
-  document.addEventListener('submit',e=>{
-    if(!e.target.matches('.unified-search'))return;
-    const q=field().value.trim();
-    resetSearch();
-    if(/^(?:https?:\/\/)?(?:(?:m|www)\.)?soundcloud\.com\//i.test(q))return;
-    e.preventDefault();
-    if(isLink(q)){
-      if(!external(q))note().textContent='Вставьте полную ссылку на отдельный трек Spotify, Яндекс Музыки, Apple Music, SoundCloud или HTTPS-ссылку на MP3.';
-    }else if(q.length<2)note().textContent='Введите хотя бы два символа.';
-    else search();
-  },true);
-  document.addEventListener('click',e=>{
-    const button=e.target.closest('button');if(!button)return;
-    if(button.dataset.openDialog==='song-add'){
-      field().scrollIntoView({block:'center'});field().focus();field().select();
-    }
-    if(button.dataset.scope){
-      for(const tab of document.querySelectorAll('[data-scope]'))tab.setAttribute('aria-pressed',String(tab===button));
-      field().focus();search();
-    }
-    if(button.dataset.playLink)external(button.dataset.playLink);
-    if(button.dataset.taste){
-      const dialog=document.querySelector('#mix-dialog'), picker=dialog.querySelector('streops-artists');
-      dialog.showModal();
-      picker.search.value=button.dataset.taste;
-      picker.search.dispatchEvent(new Event('input'));
-      picker.suggested=picker.byName.get(button.dataset.taste.toLowerCase());
-      picker.addTyped();
-    }
-  });
-}

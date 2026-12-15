@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/soundcloud.php';
 require_once __DIR__.'/covers.php';
+require_once __DIR__.'/listening.php';
 
 function libraryPath(array $ch,string $id): string {
     if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) throw new UserError('Неверный код записи.');
@@ -11,6 +12,10 @@ function libraryPath(array $ch,string $id): string {
 function libraryOrder(array $ch,string $query,string $hint='',?array $limits=null): array {
     $query=trim($query);
     if ($query==='' || mb_strlen($query)>700) throw new UserError('Введите название или ссылку длиной до 700 символов.');
+    if (str_starts_with($query,'audius:')) {
+        if ($limits!==null) throw new UserError('Выберите запись из источника заказов канала.');
+        return audiusOrder($query);
+    }
     if (str_starts_with($query,'library:')) {
         $id=substr($query,8);
         $items=pref($ch,'library');
@@ -44,6 +49,15 @@ function libraryManage(array $ch): never {
         setPref($ch,'library-mode',['enabled'=>post('source')==='library','source'=>post('source')]);
         $auto=mixOptions($ch);
         if ($auto['enabled'] && $auto['activeUntil']>time()) mixRefill($ch,true);
+        go('/panel/music');
+    }
+    if ($op==='unlink') {
+        atomic(function() use ($ch) {
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+            $bindings=pref($ch,'song-editions');
+            unset($bindings[post('key')]);
+            setPref($ch,'song-editions',$bindings);
+        });
         go('/panel/music');
     }
     if ($op==='cover') {
@@ -90,6 +104,7 @@ function libraryManage(array $ch): never {
             $items=pref($ch,'library');
             unset($items[$id]);
             setPref($ch,'library',$items);
+            setPref($ch,'song-editions',array_filter(pref($ch,'song-editions'),fn($item)=>$item['url']!=='library:'.$id));
             setPref($ch,'song-favorites',array_values(array_diff(pref($ch,'song-favorites'),['library:'.$id])));
         });
         if (is_file($path)) unlink($path);
@@ -128,8 +143,11 @@ function songMedia(array $track,string $client=''): string {
     if (songLabel($track)==='SoundCloud') {
         return ($client===''?'<details class="sc-provider"><summary>Открыть плеер SoundCloud</summary>':'').'<iframe title="SoundCloud" data-sc="'.h(soundUrl($track['url'])).'" data-song="'.h($track['id']).'" referrerpolicy="strict-origin" allow="autoplay; encrypted-media"></iframe>'.($client===''?'</details>':'').'<div class="audio-status" role="status"></div>';
     }
-    if (!str_starts_with($track['url'],'library:')) return '';
-    $src='?audio='.$track['video_id'].($client!==''?'&client='.$client:'');
+    if (str_starts_with($track['url'],'audius:')) {
+        $src=audiusSource($track['url']);
+        if ($src==='') return '';
+    } elseif (!str_starts_with($track['url'],'library:')) return '';
+    else $src='?audio='.$track['video_id'].($client!==''?'&client='.$client:'');
     return '<audio preload="metadata" data-song="'.h($track['id']).'" src="'.h($src).'"></audio><small class="audio-status" role="status"></small>';
 }
 function libraryControls(array $ch): string {
@@ -137,10 +155,20 @@ function libraryControls(array $ch): string {
     $cover='<label>Обложка · необязательно<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp"></label>';
     $upload=actionForm('library',hidden('op','upload').'<label>MP3 · до 20 МБ, лимит PHP '.h(ini_get('upload_max_filesize')).'<input name="audio" type="file" accept=".mp3,audio/mpeg" required></label><label>Исполнитель и название<input name="title" maxlength="160" placeholder="Из тегов MP3 или имени файла"></label>'.$cover.btn('Загрузить',true),'stack');
     $list=$upload;
+    $bindings=pref($ch,'song-editions');
     foreach (array_reverse($items,true) as $id=>$title) {
         $list.='<div class="event-row">'.coverTag($ch,['url'=>'library:'.$id]).'<b>'.h($title).'</b>'.actionForm('track-add',hidden('query','library:'.$id).btn('В очередь')).
             '<details><summary class="button">Обложка</summary>'.actionForm('library',hidden('op','cover').hidden('key',$id).'<label>JPG, PNG или WebP до 4 МБ<input type="file" required name="artwork" accept="image/jpeg,image/png,image/webp"></label>'.btn('Сохранить'),'stack').'</details>'.
             actionForm('library',hidden('op','delete').hidden('key',$id).btn('Удалить'),'','Удалить запись из фонотеки?').'</div>';
+    }
+    if ($bindings) {
+        $list.='<h3>Запомненные ссылки</h3>';
+        foreach (array_reverse($bindings,true) as $key=>$item) {
+            [$type,$id]=explode(':',$key,2);
+            $provider=['ya'=>'Яндекс Музыка','sp'=>'Spotify','am'=>'Apple Music'][$type];
+            $list.='<div class="event-row"><div><small>'.h($provider.' · '.$id).'</small><br><b>'.h($item['title']).'</b></div>'.
+                actionForm('library',hidden('op','unlink').hidden('key',$key).btn('Отвязать')).'</div>';
+        }
     }
     $list=str_replace('<form method=', '<form enctype="multipart/form-data" method=', $list);
     $mode=sourceMode($ch);
@@ -148,10 +176,13 @@ function libraryControls(array $ch): string {
     foreach (['library'=>'Мои MP3','soundcloud'=>'SoundCloud'] as $key=>$label) {
         $buttons.=actionForm('library',hidden('op','mode').hidden('source',$key).'<button class="button" aria-pressed="'.($mode===$key?'true':'false').'">'.$label.'</button>');
     }
-    $search=actionForm('track-add','<input name="query" type="search" required autocomplete="off" maxlength="700" aria-label="Исполнитель, трек или ссылка" placeholder="Артист, песня или ссылка…">'.btn('Найти',true),'studio-search unified-search');
-    return '<section class="box library-bar"><div class="source-tabs"><button type="button" class="button" data-scope="all" aria-pressed="true">Всё</button><button type="button" class="button" data-scope="mp3" aria-pressed="false">Мои MP3</button><button type="button" class="button" data-scope="ru" aria-pressed="false">По России</button><button type="button" class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
-        $search.'<p>Spotify · Яндекс Музыка · Apple Music · SoundCloud · MP3</p><small role="status" class="search-note"></small><div id="ru-results"></div></section>'.
-        musicDialog('service-player','Слушать в браузере','<div class="service-frame"></div><p>Если музыка не началась, нажмите ▶ в плеере. Длина записи зависит от сервиса и подписки. Звук этого окна не передаётся в виджет OBS.</p><a class="button" target="_blank" rel="noopener noreferrer">Открыть в сервисе</a>').
+    $search=actionForm('track-add','<input name="query" type="search" required autocomplete="off" maxlength="700" aria-label="Исполнитель, трек или ссылка" placeholder="Имя, название или ссылка на песню">'.btn('Найти',true),'studio-search unified-search');
+    $tabs='';
+    foreach (['all'=>'Всё','full'=>'Полные треки','mp3'=>'Мои MP3','ru'=>'По России'] as $scope=>$label) {
+        $tabs.='<button type="button" class="button" data-scope="'.$scope.'" aria-pressed="'.($scope==='all'?'true':'false').'">'.$label.'</button>';
+    }
+    return '<section class="box library-bar"><div class="search-head"><h2>Поиск музыки</h2><button type="button" class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
+        $search.'<div class="source-tabs">'.$tabs.'</div><label class="remember-choice" hidden><input type="checkbox" data-remember> Запомнить мой выбор для этой ссылки</label><small role="status" class="search-note"></small><div id="ru-results"></div></section>'.
         musicDialog('library-dialog','Моя фонотека','<p>Источник для заказов зрителей и микса</p><div class="source-tabs">'.$buttons.'</div><p>Используйте записи, разрешённые для эфира. Если не выбрана картинка, возьмём обложку из MP3.</p>'.$list);
 }
 
@@ -169,19 +200,21 @@ function catalogResults(array $ch,string $term): never {
     $term=trim($term);
     if (mb_strlen($term)<2 || mb_strlen($term)>90) jsonOut(['error'=>'Введите от 2 до 90 символов.']);
     if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
-    limit('catalog:'.$ch['id'],20,60);
     $scope=query('scope');
+    limit('catalog:'.($scope==='streams'?'streams:':'local:').$ch['id'],40,60);
     $aliases=artistNames($term);
-    $library=$scope==='ru'?[]:pref($ch,'library');
+    if ($scope==='streams') streamResults($ch,$aliases[0],$aliases);
+    $library=pref($ch,'library');
+    $editions=pref($ch,'song-editions');
     $byName=[]; $rows=[];
     foreach ($library as $key=>$title) {
         $byName[mixText($title)]=$key;
-        if (array_filter($aliases,fn($alias)=>mb_stripos($title,$alias)!==false)) $rows[$key]=['library:'.$key,$title,'',''];
+        if ($scope!=='ru' && array_filter($aliases,fn($alias)=>mb_stripos($title,$alias)!==false)) $rows[$key]=['library:'.$key,$title,''];
     }
     $hint=''; $artists=[];
     $term=$aliases[0];
-    if ($scope!=='mp3') try {
-        $file=ROOT.'/var/catalog-ru-'.(int)$ch['id'].'.json';
+    if (!in_array($scope,['mp3','full'],true)) try {
+        $file=ROOT.'/var/catalog-ru2-'.(int)$ch['id'].'.json';
         $cache=is_file($file)?data(file_get_contents($file)):[];
         $key=hash('sha256',mb_strtolower($term));
         if (($cache[$key]['time']??0)<time()-3600) {
@@ -194,42 +227,40 @@ function catalogResults(array $ch,string $term): never {
                 $art=$item['artworkUrl100']??'';
                 if (!preg_match('~^https://[a-z0-9-]+\.mzstatic\.com/~i',$art)) $art='';
                 $link=$item['trackViewUrl']??'';
-                $artist=$item['artistViewUrl']??'';
                 if (!str_starts_with($link,'https://music.apple.com/')) continue;
-                if (!str_starts_with($artist,'https://music.apple.com/')) $artist='';
-                $items[]=[(int)$item['trackId'],$item['artistName'].' — '.$item['trackName'],$art,$link,$artist];
+                $items[]=[(int)$item['trackId'],$item['artistName'].' — '.$item['trackName'],$art,$link];
             }
             unset($cache[$key]);
             $cache[$key]=['time'=>time(),'items'=>$items];
             file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
         }
-        foreach ($cache[$key]['items'] as [$id,$title,$art,$link,$artist]) {
+        foreach ($cache[$key]['items'] as [$id,$title,$art,$link]) {
             $name=explode(' — ',$title,2)[0];
-            if (mb_strlen($name)<=64 && !isset($artists[$name])) $artists[$name]=['name'=>$name,'cover'=>$art,'link'=>$artist];
+            if (mb_strlen($name)<=64 && !isset($artists[$name])) $artists[$name]=['name'=>$name,'cover'=>$art];
+            $saved=$editions['am:'.$id]??null;
+            if ($saved) {
+                $rows[str_starts_with($saved['url'],'library:')?substr($saved['url'],8):$id]=[$saved['url'],$saved['title'],$art];
+                continue;
+            }
             $local=$byName[mixText($title)]??null;
-            $rows[$local??$id]=[$local?'library:'.$local:$link,$title,$art,$artist];
+            $rows[$local??$id]=[$local?'library:'.$local:$link,$local?$library[$local]:$title,$art];
         }
     } catch (UserError $e) { $hint='Поиск Apple временно недоступен. Показаны совпадения из фонотеки.'; }
     if (query('artists')==='1') jsonOut(['artists'=>array_slice(array_values($artists),0,6)]);
-    $html='';
+    $artistCard=''; $html=''; $more='';
     if ($artists) {
         $first=reset($artists);
         foreach ($artists as $candidate) if (artistKey($candidate['name'])===artistKey($term)) { $first=$candidate; break; }
-        $html.='<article class="found-artist"><img width="48" height="48" alt="" src="'.h($first['cover']?:'/assets/music/record.svg').'" data-image-fallback="/assets/music/record.svg"><b>'.h($first['name']).'</b><div><button class="button" type="button" data-taste="'.h($first['name']).'">В мои вкусы</button>'.($first['link']?'<a target="_blank" rel="noopener noreferrer" href="'.h($first['link']).'">Страница артиста</a>':'').'</div></article>';
+        $artistCard='<article class="found-artist"><img width="48" height="48" alt="" src="'.h($first['cover']?:'/assets/music/record.svg').'" data-image-fallback="/assets/music/record.svg"><b>'.h($first['name']).'</b><button class="button" type="button" data-taste="'.h($first['name']).'">В мои вкусы</button></article>';
     }
-    foreach ($rows as [$url,$title,$art,$artist]) {
-        $local=str_starts_with($url,'library:');
-        $pic=$art?:coverSource($ch,['url'=>$url]);
-        $html.='<article><img src="'.h($pic).'" alt="" width="48" height="48" loading="lazy" data-image-fallback="/assets/music/record.svg"><b>'.h($title).'</b><div>';
-        if ($local) $html.=actionForm('track-add',hidden('query',$url).btn('В очередь · MP3',true));
-        else {
-            $html.='<button class="button primary" type="button" data-play-link="'.h($url).'">Слушать в Apple Music</button><details><summary>Другие сервисы</summary>';
-            $html.='<a target="_blank" rel="noopener noreferrer" href="https://music.yandex.ru/search?text='.rawurlencode(str_replace(' — ',' ',$title)).'">Яндекс Музыка</a>';
-            if (soundReady() && sourceMode($ch)==='soundcloud') $html.=actionForm('track-add',hidden('query',$title).btn('Найти в SoundCloud и добавить'));
-            else $html.='<a target="_blank" rel="noopener noreferrer" href="https://soundcloud.com/search/sounds?q='.rawurlencode($title).'">Поиск SoundCloud</a>';
-            $html.='</details>';
+    foreach ($rows as [$url,$title,$art]) {
+        [$name,$artist]=trackParts(['url'=>$url,'title'=>$title]);
+        if (audioTrack(['url'=>$url])) {
+            $label=str_starts_with($url,'library:')?'Моя фонотека':'Выбранная версия · '.songLabel(['url'=>$url]);
+            $html.=listeningRow($url,$name,$artist,coverSource($ch,['url'=>$url]),$label);
+        } else {
+            $more.=listeningRow($url,$name,$artist,$art?:'/assets/music/record.svg','Возможен фрагмент',false);
         }
-        $html.='</div></article>';
     }
-    jsonOut(['html'=>$html,'count'=>count($rows),'hint'=>$hint?:($html?'':'Ничего не найдено. Уточните имя или название.')]);
+    jsonOut(['html'=>$html,'more'=>$more,'card'=>$artistCard,'count'=>count($rows),'hint'=>$hint]);
 }

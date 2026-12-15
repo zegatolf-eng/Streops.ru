@@ -120,6 +120,10 @@ function cacheSoundCover(string $url,mixed $raw): void {
 }
 function coverSource(array $ch,array $track,string $widget=''): string {
     $url=$track['url']??'';
+    if (str_starts_with($url,'audius:')) {
+        $entry=audiusRead(substr($url,7));
+        return audiusImage($entry['item']['cover']??'');
+    }
     if (str_starts_with($url,'library:')) {
         $id=substr($url,8);
         if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) return '/assets/music/record.svg';
@@ -143,7 +147,7 @@ function coverTag(array $ch,array $track,string $widget='',bool $main=false): st
     return '<img class="track-art" src="'.h($src).'" data-image-fallback="/assets/music/record.svg" alt="" width="56" height="56" referrerpolicy="no-referrer"'.($main?'':' loading="lazy"').'>';
 }
 function audioTrack(array $track): bool {
-    return str_starts_with($track['url'],'library:') || str_starts_with($track['url'],'https://soundcloud.com/');
+    return (bool)preg_match('/^audius:[a-zA-Z0-9]{3,16}$/D',$track['url']) || str_starts_with($track['url'],'library:') || str_starts_with($track['url'],'https://soundcloud.com/');
 }
 function trackParts(array $track): array {
     $title=$track['title'];

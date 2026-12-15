@@ -5,10 +5,10 @@ web="$HOME/www/streops.ru"
 test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.8.2.tar.gz -o "$tmp/release.tgz"
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.9.0.tar.gz -o "$tmp/release.tgz"
 tar -xzf "$tmp/release.tgz" -C "$tmp"
-cd "$tmp/Streops.ru-1.8.2"
-for file in app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
+cd "$tmp/Streops.ru-1.9.0"
+for file in app/listening.php app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
     /opt/php/8.3/bin/php -l "$file" >/dev/null
 done
 /opt/php/8.3/bin/php -r 'json_decode(file_get_contents("app/artist_seed.json"),true,512,JSON_THROW_ON_ERROR);'
@@ -34,7 +34,7 @@ for root in "$app/public" "$web"; do
     install -m 644 public/assets/emoji.v1.json public/assets/extra-global.json public/assets/unicode-license.txt public/assets/chat.v1.js public/assets/chat.v1.css public/assets/plus.v1.js public/assets/site.v4.js "$root/assets/"
     cp public/assets/site.v5.css public/assets/moderation.v1.css "$root/assets/"
 done
-for file in app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/orbit_error.php app/emotes.php app/twitch.php app/rules.php app/jobs.php bin/worker.php app/panel.php app/screens.php app/views.php public/index.php; do
+for file in app/listening.php app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/orbit_error.php app/emotes.php app/twitch.php app/rules.php app/jobs.php bin/worker.php app/panel.php app/screens.php app/views.php public/index.php; do
     stage=$(mktemp "$app/$file.XXXXXX")
     install -m 644 "$file" "$stage"
     mv "$stage" "$app/$file"
@@ -61,6 +61,7 @@ if (!str_contains($old,'https://*.sndcdn.com')) $old=str_replace("img-src 'self'
 $old=str_replace([' https://www.youtube-nocookie.com',' https://www.youtube.com',' https://s.ytimg.com'],'',$old);
 if (!str_contains($old,'https://embed.music.apple.com')) $old=str_replace('frame-src ','frame-src https://open.spotify.com https://music.yandex.ru https://embed.music.apple.com ',$old);
 if (!str_contains($old,'media-src ')) $old=str_replace('frame-src ',"media-src 'self' https:; frame-src ",$old);
+if (!str_contains($old,'https://creatornode.audius.co')) $old=str_replace("img-src 'self'","img-src 'self' https://creatornode.audius.co",$old);
 file_put_contents($out,$old);
 PATCH
     /opt/php/8.3/bin/php -l "$stage" >/dev/null
@@ -68,5 +69,5 @@ PATCH
         install -m 644 "$stage" "$web/index.php"
     fi
 fi
-echo 'STREOPS 1.8.2 установлен. Откройте раздел «Музыка» и обновите страницу.'
+echo 'STREOPS 1.9.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
 echo 'Если используете OBS, обновите источник «Текущий трек» в OBS.'

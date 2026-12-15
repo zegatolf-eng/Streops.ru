@@ -99,11 +99,21 @@
   window.addEventListener('service-open',()=>{
     serviceOpen=true;
     if(panel && ready && player.getPlayerState()===1){interrupted=frame;player.pause();}
+    if('mediaSession' in navigator){
+      navigator.mediaSession.metadata=null;
+      for(const action of ['play','pause','nexttrack','previoustrack','seekto','seekbackward','seekforward']){
+        try{navigator.mediaSession.setActionHandler(action,null);}catch{}
+      }
+    }
   });
-  window.addEventListener('service-close',()=>{
+  window.addEventListener('service-close',e=>{
     serviceOpen=false;
-    if(interrupted && interrupted===frame && ready && !suspended && frame.isConnected)player.play();
+    if(e.detail?.resume && interrupted && interrupted===frame && ready && !suspended && frame.isConnected)player.play();
     interrupted=null;
+    metadata();
+  });
+  window.addEventListener('listen-replay',()=>{
+    if(ready && !serviceOpen && frame?.isConnected){changePosition(0);playOrPause(true);}
   });
   let soundScript;
   function mountSound(node) {
@@ -225,7 +235,7 @@
       failure=error.name!=='NotAllowedError';
       playback(failure?'failed':'blocked');
       if (start) start.hidden=false;
-      status.textContent=error.name==='NotAllowedError'?'Нажмите «Включить трек», чтобы разрешить звук.':'Не удалось воспроизвести MP3. Проверьте файл или выберите следующий трек.';
+      status.textContent=error.name==='NotAllowedError'?'Нажмите «Включить трек», чтобы разрешить звук.':'Запись недоступна. Повторите попытку или выберите другую песню.';
     });
     player={
       play:play, pause:()=>{audio.pause();incoming?.audio.pause();}, setVolume:v=>{audio.volume=v/100;if(incoming)blend();},
@@ -241,6 +251,12 @@
       if (frame!==audio || !audio.isConnected) return;
       if(widget) window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:audio.dataset.song}));
       else audio.parentElement.querySelector('.song-ended')?.requestSubmit();
+    };
+    audio.onerror=()=>{
+      if(frame!==audio || !audio.isConnected)return;
+      failure=true;playback('failed');
+      status.textContent='Не удалось загрузить запись. Проверьте соединение или выберите другую песню.';
+      if(start)start.hidden=false;
     };
     ready=true;
     const quiet=widget?!!latestRemote?.quiet:suspended;
@@ -344,7 +360,10 @@
     if(suspended && play)apply(volume,false);
     if(remote())saveRemote(play?'play':'pause');
     else if(play && failure && frame?.dataset.sc){frame=null;mount();}
-    else if(ready)play?player.play():player.pause();
+    else if(ready){
+      if(play && failure && frame?.tagName==='AUDIO')frame.load();
+      play?player.play():player.pause();
+    }
   }
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-volume]')){
@@ -381,7 +400,7 @@
   });
   // Rebind media keys when the queue advances, without replacing an active audio element.
   function metadata(){
-    if(!panel || !('mediaSession' in navigator) || !window.MediaMetadata)return;
+    if(serviceOpen || !panel || !('mediaSession' in navigator) || !window.MediaMetadata)return;
     const root=document.querySelector('#music-player');
     if(!root || root.dataset.route!=='browser' || root.dataset.id==='0' || !outputGranted){navigator.mediaSession.metadata=null;return;}
     const cover=root.querySelector('.track-art');

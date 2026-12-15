@@ -10,8 +10,8 @@ if (!function_exists('mb_substr')) {
 function cfg($name){global $key;return $key;}
 function check($ok,$case){if (!$ok)throw new Exception($case);}
 function twitchHttp($url,$method){
+    if (str_starts_with($url,'https://open.spotify.com/oembed?'))return [200,['author_name'=>'Artist','title'=>'Song']];
     if (str_contains($url,'/oembed?'))return [200,['title'=>'Track by Artist','html'=>'/tracks/123']];
-    if (str_contains($url,'api.song.link')) return [200,['entityUniqueId'=>'song','entitiesByUniqueId'=>['song'=>['type'=>'song','artistName'=>'Artist','title'=>'Song']]]];
     throw new Exception('Unexpected external call');
 }
 $limits=['autocheck'=>true,'minutes'=>7];
@@ -29,6 +29,6 @@ check(musicScore(['title'=>'Sweden','genre'=>'Ambient'])>0,'SC music');
 $url='https://soundcloud.com/test/track';
 check(soundOrder($url,0,$limits)[1]===null,'SC review');
 check(soundOrder($url)[1]!==null,'SC owner');
-check(externalSongTitle('https://open.spotify.com/track/123')==='Artist Song','external song metadata');
+check(externalSongTitle('https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl')==='Artist Song','external song metadata');
 try {externalSongTitle('https://youtu.be/aaaaaaaaaaa');throw new Exception('video accepted');} catch(UserError){}
 echo "Music filter OK\n";
