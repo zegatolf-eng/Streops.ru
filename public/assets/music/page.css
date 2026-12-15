@@ -382,3 +382,6 @@ streops-artists{display:block;min-width:0}
 .yt-stage iframe{display:block;width:100%;height:100%;min-height:200px;border:0}
 #ru-results .listen-now{width:auto;padding:7px 10px}
 .library-bar .source-tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px}
+.yt-help{margin:10px auto;max-width:520px;font:14px/1.5 var(--ui);color:#e7dfd9}
+.yt-help summary{cursor:pointer;color:#ffc39c}
+.yt-help .button{margin:4px 4px 4px 0;white-space:normal}

@@ -94,7 +94,7 @@
       frame.fallbackChecked=true;
       if(!window.dispatchEvent(new CustomEvent('stream-failed',{detail:frame.dataset.song,cancelable:true})))return;
     }
-    if (state==='failed' && !local){
+    if (state==='failed' && !local && !frame?.parentElement?.querySelector('.yt-help[open]')){
       clearTimeout(failedTimer);
       const failedFrame=frame;
       failedTimer=setTimeout(()=>{
@@ -346,6 +346,32 @@
   }
   async function mountYoutube(stage){
     const status=stage.parentElement.querySelector('.audio-status');
+    let standard=false;
+    if(panel && !widget){
+      try{standard=sessionStorage.getItem('yt-standard')==='1';}catch{}
+      const help=document.createElement('details');
+      help.className='yt-help';
+      help.innerHTML='<summary>Войти в YouTube или повторить проверку</summary>'+
+        '<p>Откройте трек в новой вкладке, войдите в Google на YouTube и запустите видео. Вернитесь сюда и загрузите трек заново. Обычный плеер YouTube может использовать cookie в этой вкладке.</p>'+
+        '<a class="button" target="_blank" rel="noopener noreferrer">Открыть трек на YouTube ↗</a> '+
+        '<button type="button" class="button">Перезагрузить через YouTube</button>';
+      help.querySelector('a').href='https://www.youtube.com/watch?v='+encodeURIComponent(stage.dataset.video);
+      const reload=enabled=>{
+        try{sessionStorage.setItem('yt-standard',enabled?'1':'0');}
+        catch{help.querySelector('p').textContent='Разрешите хранение данных сайта в браузере.';return;}
+        location.reload();
+      };
+      help.querySelector('button').onclick=()=>reload(true);
+      if(standard){
+        const back=document.createElement('button');
+        back.type='button';back.className='button';back.textContent='Вернуть приватный режим';
+        back.onclick=()=>reload(false);help.append(back);
+      }
+      stage.parentElement.querySelector('.yt-help')?.remove();
+      stage.after(help);
+      help.ontoggle=()=>{if(help.open)clearTimeout(failedTimer);};
+    }
+    const host=standard?'https://www.youtube.com':'https://www.youtube-nocookie.com';
     const start=stage.parentElement.querySelector('.song-start');
     const active=()=>stage===frame&&stage.isConnected;
     const message=text=>{if(status)status.textContent=text;};
@@ -363,10 +389,10 @@
       embed.title='YouTube';
       embed.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
       embed.referrerPolicy='strict-origin-when-cross-origin';
-      embed.src='https://www.youtube-nocookie.com/embed/'+stage.dataset.video+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin);
+      embed.src=host+'/embed/'+stage.dataset.video+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin);
       stage.replaceChildren(embed);
       stage.timeout=setTimeout(()=>fail('Нет ответа от YouTube. Проверьте подключение.'),15000);
-      stage.yt=new api.Player(embed,{host:'https://www.youtube-nocookie.com',events:{
+      stage.yt=new api.Player(embed,{host,events:{
         onReady:({target:p})=>{
           if(!active()||stage.yt!==p)return;
           clearTimeout(stage.timeout);
@@ -399,7 +425,7 @@
       fallback.title='YouTube';
       fallback.referrerPolicy='strict-origin-when-cross-origin';
       fallback.allow='fullscreen; encrypted-media';
-      fallback.src='https://www.youtube-nocookie.com/embed/'+stage.dataset.video+'?playsinline=1';
+      fallback.src=host+'/embed/'+stage.dataset.video+'?playsinline=1';
       stage.replaceChildren(fallback);
       playback('blocked');
       message('Управление YouTube не загрузилось. Используйте кнопки на видео или повторите подключение.');
