@@ -59,7 +59,17 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         $profile=mixProfile($ch);
         $profile['similar']=similarArtists($ch,$profile);
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));
-        if ($profile['style']!=='close' || !$topics) array_splice($topics,min(1,count($topics)),0,['']);
+        $resting=mixResting(pref($ch,'mix-recent'),time());
+        $playing=row("SELECT title FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
+        if ($playing) foreach (mixCredits($playing) as $artist) $resting[$artist]=true;
+        $profile['similar']=mixAvailableTopics($profile['similar'],$resting);
+        $profile['artists']=mixAvailableTopics($profile['artists'],$resting);
+        $topics=mixAvailableTopics($topics,$resting);
+        if ($profile['style']!=='close' || !$topics) $topics[]='';
+        if (mixOptions($ch)['waiting']) {
+            usort($topics,fn($a,$b)=>($pool['times'][$a]??0)<=>($pool['times'][$b]??0));
+            $pool['cursor']=0;
+        }
         if ($force && $profile['similar'] && !$pool['items'] && $profile['style']==='explore') $preferSimilar=true;
         if ($preferSimilar && $profile['similar']) {
             $pool['cursor']=array_search($profile['similar'][0],$topics,true)?:0;
@@ -72,16 +82,22 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         if ($topic===null) return;
         $pool['attempt']=time();
         try {
-            $found=onlineSongs($topic,songOptions($ch)['minutes']);
+            $minutes=songOptions($ch)['minutes'];
+            $found=onlineSongs($topic,$minutes);
             $pool['times'][$topic]=time();
-            // Seed a new profile with familiar music and one discovery in the same refresh.
-            if ($force && !$pool['items'] && $profile['similar']) {
-                $extra=$topic===$profile['similar'][0]?($profile['artists'][0]??null):$profile['similar'][0];
-                if ($extra!==null && $extra!==$topic) {
+            // Rotate discovery across artists. Fetch at most one additional search per refresh.
+            if ($preferSimilar || ($force && !$pool['items']) || mixOptions($ch)['waiting']) {
+                $extraTopics=array_unique([...$profile['similar'],...$profile['artists'],...$topics]);
+                if (!$preferSimilar && in_array($topic,$profile['similar'],true))
+                    $extraTopics=array_unique([...$profile['artists'],...$extraTopics]);
+                foreach ($extraTopics as $extra) {
+                    if ($extra===$topic || array_intersect(mixArtistKeys($topic),mixArtistKeys($extra))) continue;
+                    if (!$preferSimilar && $pool['items'] && isset($pool['times'][$extra])) continue;
                     try {
-                        $found+=onlineSongs($extra,songOptions($ch)['minutes']);
+                        $found+=onlineSongs($extra,$minutes);
                         $pool['times'][$extra]=time();
                     } catch (UserError $e) {if (!$found) throw $e;}
+                    break;
                 }
             }
             $pool['times']=array_filter($pool['times'],fn($time)=>$time>time()-21600);

@@ -37,7 +37,7 @@ function mixAiPanel(array $ch,array $profile): string {
     if ($octav && ($error['taste']??'')===artistTasteId($profile)) $out.='<small role="status">'.h($error['message']).'</small>';
     if (!$profile['artists'] && !$profile['genres']) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
     elseif (!$octav && $used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
-    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить артистов, жанры и режим подбора в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, прошлые рекомендации в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
 }
@@ -86,7 +86,7 @@ function mixBar(array $ch,array $state,?array $current): string {
 function mixSuggestions(array $ch): string {
     $items=mixWeighted($ch);
     $profile=mixProfile($ch);
-    $msg=MIX_STYLES[$profile['style']].' · без каверов по метаданным · без повторов '.$profile['hours'].' ч';
+    $msg=MIX_STYLES[$profile['style']].' · пауза артиста 3 трека, после пропуска 5 · без повторов '.$profile['hours'].' ч';
     $out='<section id="mix-picks" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
         actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
     if (!$items) {
@@ -94,18 +94,23 @@ function mixSuggestions(array $ch): string {
         return $out.'<p>'.h($msg).'</p></section>';
     }
     $out.='<div class="mix-cards">';
+    $discoveries=[];
+    foreach (similarArtists($ch,$profile) as $name) $discoveries=array_merge($discoveries,mixArtistKeys($name));
     for ($i=0;$i<3 && $items;$i++) {
         $choices=$items;
         if ($i===0) $choices=array_filter($items,fn($t)=>$t['match']>=2)?:$items;
-        if ($i===1) $choices=array_filter($items,fn($t)=>$t['match']===1)?:$items;
+        if ($i===0 && $choices===$items)
+            $choices=array_filter($items,fn($t)=>array_intersect($discoveries,mixCredits($t)))?:$items;
+        if ($i===1) $choices=array_filter($items,fn($t)=>array_intersect($discoveries,mixCredits($t)))?:
+            (array_filter($items,fn($t)=>$t['match']===1)?:$items);
         $pick=mixDraw($choices);
         $out.='<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
             actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
         unset($items[$pick['url']]);
-        $artist=mixArtist($pick['title']);
+        $artists=mixCredits($pick);
         foreach ($items as $url=>$other) {
             if (mixIdentity($other['title'])===mixIdentity($pick['title'])) unset($items[$url]);
-            elseif ($artist!=='' && mixArtist($other['title'])===$artist) $items[$url]['weight']*=.1;
+            elseif (array_intersect($artists,mixCredits($other))) unset($items[$url]);
         }
     }
     return $out.'</div></section>';

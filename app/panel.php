@@ -225,6 +225,10 @@ function panelPost(array $u,array $ch): never {
             }
             if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,false,post('failed')==='1');
         });
+        if ($action==='song-ended' && mixOptions($ch)['waiting']) {
+            if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
+            mixRefill($ch,true,true);
+        }
         go('/panel/music');
     }
     if ($action==='track-add') {

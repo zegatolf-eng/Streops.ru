@@ -47,6 +47,47 @@ function mixArtist(string $title): string {
     $bits=preg_split('/\s+[—–-]\s+/u',$title,2);
     return count($bits)===2 && mb_strlen($bits[0])<=64?trim($bits[0]):'';
 }
+// Normalize aliases before comparing credits, including collaborations and channel suffixes.
+function mixArtistKeys(string $credit): array {
+    static $aliases;
+    if (!isset($aliases)) {
+        $aliases=[];
+        foreach (artistDirectory() as $artist) {
+            $canonical=str_replace(' ','',mixText(artistKey($artist['name'])));
+            foreach ([$artist['name'],...($artist['aliases']??[])] as $alias)
+                $aliases[str_replace(' ','',mixText(artistKey($alias)))]=$canonical;
+        }
+    }
+    $credit=preg_replace('~(?:\s*[-–—]?\s*(?:VEVO|\bTopic|\bOfficial(?: Music)?(?: Channel)?))$~iu','',trim($credit));
+    $key=str_replace(' ','',mixText(artistKey($credit)));
+    if ($key==='') return [];
+    if (isset($aliases[$key])) return [$aliases[$key]];
+    $out=[];
+    foreach (preg_split('~\s*(?:,|&|\+|;|\bfeat(?:uring)?\.?|\bft\.?|\s[xх×]\s)\s*~iu',$credit) as $part) {
+        $key=str_replace(' ','',mixText(artistKey($part)));
+        if ($key!=='') $out[]=$aliases[$key]??$key;
+    }
+    return array_unique($out);
+}
+function mixCredits(array $item): array {
+    $credit=mixArtist($item['title']??'');
+    $keys=mixArtistKeys($credit);
+    if (!$keys || ($item['originalScore']??0)===3) $keys=array_merge($keys,mixArtistKeys($item['artist']??''));
+    if (preg_match('/\b(?:feat(?:uring)?|ft)\.?\s+([^\])]+)/iu',$item['title']??'',$m))
+        $keys=array_merge($keys,mixArtistKeys($m[1]));
+    return array_values(array_unique($keys));
+}
+function mixResting(array $recent,int $now): array {
+    $blocked=[];
+    foreach (array_reverse(array_slice($recent,-5)) as $i=>$entry) {
+        if ($entry[2]<=$now-3600 || ($i>=3 && empty($entry[4]))) continue;
+        foreach ($entry[3]??[] as $key) $blocked[$key]=true;
+    }
+    return $blocked;
+}
+function mixAvailableTopics(array $topics,array $blocked): array {
+    return array_values(array_filter($topics,fn($name)=>!array_intersect_key(array_flip(mixArtistKeys($name)),$blocked)));
+}
 function mixSource(string $url): string {
     if (str_starts_with($url,'yt:')) return 'youtube';
     if (str_starts_with($url,'jamendo:')) return 'jamendo';
@@ -102,17 +143,19 @@ function mixRecordSkip(array $ch,int $id,bool $failed): void {
     $skips['t'.$id]=$failed?-1:min((int)$value,86400);
     setPref($ch,'mix-skips',array_slice($skips,-200,null,true));
 }
-function mixRemember(array $ch,array $track): void {
+function mixRemember(array $ch,array $track,bool $skipped=false): void {
     if (empty($track['url'])) return;
     $recent=pref($ch,'mix-recent');
-    $recent[]=[$track['url'],mixIdentity($track['title']),time()];
+    $metadata=pref($ch,'mix-'.sourceMode($ch))['items'][$track['url']]??[];
+    $recent[]=[$track['url'],mixIdentity($track['title']),time(),mixCredits($track+$metadata),$skipped];
     setPref($ch,'mix-recent',array_values(array_filter($recent,fn($r)=>$r[2]>time()-72*3600)));
 }
 function mixWeights(array $items,array $profile,array $history,array $recent,array $favorites,array $hidden,int $now): array {
     $until=$now-$profile['hours']*3600;
     $blocked=array_fill_keys($hidden,true); $titles=[]; $heard=[];
     $affinity=mixAffinity($history,$favorites);
-    $lastArtist=mixText(mixArtist($history[0]['title']??''));
+    $resting=mixResting($recent,$now);
+    if (isset($profile['playing'])) foreach (mixCredits($profile['playing']) as $key) $resting[$key]=true;
     foreach ($history as $h) {
         $heard[$h['url']]=true;
         if (strtotime($h['created'])>$until) $recent[]=[$h['url'],mixIdentity($h['title']),strtotime($h['created'])];
@@ -178,7 +221,7 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
             $weight+=($style==='explore'?3:1);
             if (!$known) $why='Популярная музыка';
         }
-        if ($artist!=='' && $artist===$lastArtist) $weight*=.22;
+        if (array_intersect_key(array_flip(mixCredits($item)),$resting)) continue;
         $weight*=1+0.25*($item['originalScore']??0);
         if (!empty($item['originalScore']) && $item['originalScore']===3) $why.=' · Topic';
         $item['why']=$why; $item['weight']=$weight;
@@ -224,8 +267,11 @@ function mixWeighted(array $ch): array {
     $history=mixHistory($ch);
     $favorites=pref($ch,'song-favorites');
     $blocked=pref($ch,'mix-hidden');
-    foreach (sql("SELECT url FROM tracks WHERE channel_id=? AND status IN ('playing','queued')",[$ch['id']]) as $row) $blocked[]=$row['url'];
     $profile=mixProfile($ch);
+    foreach (sql("SELECT url,title,status FROM tracks WHERE channel_id=? AND status IN ('playing','queued')",[$ch['id']]) as $row) {
+        $blocked[]=$row['url'];
+        if ($row['status']==='playing') $profile['playing']=$row;
+    }
     $profile['similar']=similarArtists($ch,$profile);
     return mixWeights(mixCandidates($ch,$history,$favorites),$profile,$history,
         pref($ch,'mix-recent'),$favorites,$blocked,time());
@@ -287,12 +333,12 @@ function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false
     $skip=$skip || $failed;
     if ($skip) mixRecordSkip($ch,(int)$track['id'],$failed);
     sql("UPDATE tracks SET status=? WHERE id=? AND channel_id=? AND status='playing'",[$skip?'skipped':'played',$track['id'],$ch['id']]);
-    mixRemember($ch,$track);
+    mixRemember($ch,$track,$skip);
     playNextSong($ch);
 }
 // Start only on an explicit request, or when a previously requested refill was pending.
 function mixRefill(array $ch,bool $explicit=false,bool $force=false): void {
-    mixFetch($ch,false,$force);
+    mixFetch($ch,false,$force || ($explicit && mixOptions($ch)['waiting']));
     atomic(function() use($ch,$explicit) {
         $cid=$ch['id'];
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
@@ -383,7 +429,7 @@ function mixAction(array $ch,string $action): never {
         }
         if ($action==='mix-preview') mixFetch($ch,false,true);
         elseif ($action!=='mix-profile' || $changed || $autoTaste || mixOptions($ch)['enabled'] || !mixWeighted($ch)) {
-            mixRefill($ch,true,$action==='mix-refresh' || $changed || $autoTaste!==null);
+            mixRefill($ch,true,in_array($action,['mix-refresh','mix-next','mix-hide'],true) || $changed || $autoTaste!==null);
         }
     }
     go('/panel/music');

@@ -43,3 +43,23 @@ $filtered=mixWeights($versions,$profile,[],[],[],[],$now);
 verify(!isset($filtered['a']) && !isset($filtered['b']) && isset($filtered['c']),'preferred original and no duplicate');
 verify($filtered['d']['match']===0,'search keyword is not an artist credit');
 echo "Preferred originals and accurate affinity OK\n";
+$skip=[['track0','zero',$now,mixArtistKeys('Дора'),true]];
+$normal=$skip;
+$normal[0][4]=false;
+for ($i=0;$i<=5;$i++) {
+    verify(isset(mixResting($skip,$now)['дора'])===($i<5),'five other songs after skipping');
+    verify(isset(mixResting($normal,$now)['дора'])===($i<3),'three other songs after completion');
+    $skip[]=$normal[]=['song'.$i,'later',$now,['new'.$i],false];
+}
+verify(!mixResting([['old','old',$now-3700,['дора'],true]],$now),'pause expires after one hour');
+verify(mixArtistKeys('Dora - Topic')===mixArtistKeys('Дора'),'channel alias');
+verify(mixArtistKeys('Моргенштерн')===mixArtistKeys('MORGENSHTERN'),'Cyrillic alias');
+$rotated=mixWeights([
+    ['title'=>'Dora — New song','url'=>'same'],
+    ['title'=>'Кино feat. Дора — Song','url'=>'duet'],
+    ['title'=>'Кино — Song (feat. Dora)','url'=>'featured'],
+    ['title'=>'Кино — Другой трек','url'=>'new'],
+],$profile,[],[$skip[0]],['same'],[],$now);
+verify(array_keys($rotated)===['new'],'skip excludes aliases even for favorites or a featured guest');
+verify(!mixWeights([['url'=>'fav','title'=>'Дора — Новый трек']],$profile,[],[$skip[0]],['fav'],[],$now),'no repeat when the pool is empty');
+echo "Artist separation, aliases and featured credits OK\n";

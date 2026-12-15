@@ -43,8 +43,9 @@ function twitchHttp(string $url,string $method,array $headers,?string $payload):
         $criteria=data($request['messages'][1]['text']);
         $body=['result'=>['alternatives'=>[['message'=>['text'=>$content]]]]];
     } elseif ($url==='https://octavapi.shop/v1/chat/completions') {
+        $providerFields=['artists','genres','discovery','exclude'];
         checkArtist($headers[0]==='Authorization: Bearer test' && $request['model']==='deepseek-v4-flash','OctavAPI credentials');
-        checkArtist($request['max_tokens']===128 && $request['thinking']['type']==='disabled' && !$request['stream'],'Economy');
+        checkArtist($request['max_tokens']===512 && $request['thinking']['type']==='disabled' && !$request['stream'],'Economy');
         $criteria=data($request['messages'][1]['content']);
         $body=['choices'=>[['message'=>['content'=>$content]]]];
     } else {
@@ -53,7 +54,7 @@ function twitchHttp(string $url,string $method,array $headers,?string $payload):
         $criteria=data($request['messages'][1]['content']);
         $body=['choices'=>[['message'=>['content'=>$content]]]];
     }
-    checkArtist(array_keys($criteria)===['artists','genres','discovery'],'Only send declared preferences');
+    checkArtist(array_keys($criteria)===($providerFields??['artists','genres','discovery']),'Only send declared preferences');
     return [200,$body];
 }
 $config['APP_KEY']=base64_encode(random_bytes(32));
@@ -62,3 +63,9 @@ foreach (array_keys(MIX_AI_PROVIDERS) as $provider) {
     checkArtist($status===200 && mixAiParse($body,$profile)===['Artist A','Artist B'],'Provider response');
 }
 echo "AI provider contracts OK\n";
+$recent=['artists'=>['Дора'],'exclude'=>['Моргенштерн','Кино'],'resting'=>array_fill_keys(mixArtistKeys('Баста'),true)];
+$reply=j(['artists'=>['DORA','MORGENSHTERN','Кино','Баста','Монеточка','монеточка','Земфира']]);
+checkArtist(mixAiParse(['choices'=>[['message'=>['content'=>$reply]]]],$recent)===['Монеточка','Земфира'],'AI excludes prior names and aliases');
+$payload=mixDiscoveryInput(['artists'=>array_fill(0,20,str_repeat('Я',64)),'genres'=>array_keys(MIX_GENRES),'discovery'=>'balanced'],array_fill(0,24,str_repeat('Я',64)));
+checkArtist(strlen($payload)<=3200 && count(data($payload)['artists'])===20,'bounded UTF-8 input');
+echo "Discovery diversity and request budget OK\n";
