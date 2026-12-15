@@ -134,13 +134,6 @@ function coverSource(array $ch,array $track,string $widget=''): string {
         $base=$widget===''?'/panel/music?':'?client='.$widget.'&';
         return $base.'cover='.$id.'&v='.$stamp;
     }
-    if (str_starts_with($url,'https://soundcloud.com/')) {
-        static $cache=[];
-        $key=hash('sha256',$url);
-        $path=ROOT.'/var/sc-covers-'.$key[0].'.json';
-        $cache[$path]??=is_file($path)?data(file_get_contents($path)):[];
-        if ($pic=scPicture($cache[$path][$key]??null)) return $pic;
-    }
     return '/assets/music/record.svg';
 }
 function coverTag(array $ch,array $track,string $widget='',bool $main=false): string {
@@ -148,7 +141,7 @@ function coverTag(array $ch,array $track,string $widget='',bool $main=false): st
     return '<img class="track-art" src="'.h($src).'" data-image-fallback="/assets/music/record.svg" alt="" width="56" height="56" referrerpolicy="no-referrer"'.($main?'':' loading="lazy"').'>';
 }
 function audioTrack(array $track): bool {
-    return preg_match('/^jamendo:[0-9]{1,18}$/D',$track['url']) || (bool)preg_match('/^audius:[a-zA-Z0-9]{3,16}$/D',$track['url']) || str_starts_with($track['url'],'library:') || str_starts_with($track['url'],'https://soundcloud.com/');
+    return preg_match('/^jamendo:[0-9]{1,18}$/D',$track['url']) || (bool)preg_match('/^audius:[a-zA-Z0-9]{3,16}$/D',$track['url']) || str_starts_with($track['url'],'library:');
 }
 function trackParts(array $track): array {
     $title=$track['title'];

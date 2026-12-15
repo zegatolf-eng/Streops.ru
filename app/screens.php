@@ -337,8 +337,8 @@ function settingsScreen(array $u,array $ch): string {
         $main.='<div class="event-row"><div><b>FACEIT</b><small>'.h($faceit['nickname']??'Профиль игрока и статистика матчей').'</small></div><small>'.h(providerCredential('faceit')===''?'Требуется ключ API':(isset($faceit['nickname'])?'Elo '.($faceit['elo']??'—').' · Матчи '.($faceit['matches']??'—'):'Готов к настройке')).'</small></div>';
         if (providerCredential('faceit')!=='') $main.='<details><summary>Настроить FACEIT</summary>'.actionForm('faceit',
             '<label>Никнейм<input name="nickname" value="'.h($faceit['nickname']??'').'" maxlength="32"></label><p>Пустой никнейм отключает профиль.</p>'.btn('Проверить и сохранить',true),'stack').'</details>';
-        foreach (['SoundCloud'=>'Воспроизведение по ссылке','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
-            $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='SoundCloud'?(soundReady()?'Поиск настроен':'По ссылке'):'Подключение недоступно').'</small></div>';
+        foreach (['Audius'=>'Поиск и воспроизведение','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
+            $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='Audius'?'Без ключа':'Подключение недоступно').'</small></div>';
         }
         $main.=mixAiSettings($ch);
     }

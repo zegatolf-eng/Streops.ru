@@ -14,3 +14,7 @@ $track=['id'=>1,'url'=>'jamendo:123'];
 verifyCatalog(audioTrack($track) && songLabel($track)==='Jamendo' && str_contains(songMedia($track),'?jamendo=123'));
 verifyCatalog(!audioTrack(['url'=>'dz:123']));
 echo "Additional catalogs OK\n";
+$record=['id'=>'c56990a3-4f4f-411a-88a5-506f1d977289','title'=>'Песня','length'=>124000,
+    'artist-credit'=>[['name'=>'Дора','joinphrase'=>' и '],['name'=>'Гость']]];
+$rows=brainzRows([$record,$record,['id'=>'bad']]);
+verifyCatalog(count($rows)===1 && $rows[0]['seconds']===124 && $rows[0]['artist']==='Дора и Гость');

@@ -33,10 +33,6 @@ function editionMeta(string $edition,string $market='ru'): array {
             if ($status===200 && ($track['kind']??'')==='song' && (string)($track['trackId']??'')===$match[1] && !empty($track['trackName']))
                 return recordingMeta($track['artistName']??'',$track['trackName'],(int)($track['trackTimeMillis']??0));
         }
-    } elseif (str_starts_with($edition,'sc:')) {
-        [$url,,$title]=soundOrder('https://soundcloud.com/'.substr($edition,3));
-        [$song,$artist]=trackParts(compact('url','title'));
-        return recordingMeta($artist,$song);
     }
     throw new UserError('Сервис не передал название. Введите исполнителя и песню в строке поиска.');
 }

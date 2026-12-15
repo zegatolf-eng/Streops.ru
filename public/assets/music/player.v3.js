@@ -114,47 +114,12 @@
     const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
     if(label){label.textContent=labels[state];label.closest('.deck-state').dataset.state=state;}
   }
-  let local=null, hlsScript;
+  let local=null;
   window.addEventListener('listen-replay',()=>{
     if(remote() || (ready && frame?.isConnected)){changePosition(0);playOrPause(true);}
   });
-  function hlsLibrary(){
-    if(!hlsScript)hlsScript=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');
-      script.onload=()=>resolve(window.Hls);
-      script.onerror=()=>{hlsScript=null;reject(Error('Модуль HLS не загрузился. Обновите страницу.'));};
-      script.src='/assets/music/hls-1.6.15.light.min.js';
-      document.head.append(script);
-    });
-    return hlsScript;
-  }
-  // A temporary signed URL is scoped to the current native audio element.
-  async function attachStream(audio,start,fail){
-    const id=audio.request=new AbortController();
-    const active=()=>audio.isConnected && audio.request===id && !id.signal.aborted;
-    try{
-      const res=await fetch(audio.dataset.stream,{cache:'no-store',signal:id.signal});
-      const data=await res.json();
-      if(!active())return;
-      if(!res.ok || !data.stream)throw Error(data.error||'Не удалось получить полный поток.');
-      // Chromium reports "maybe" even on builds without working native HLS.
-      const Hls=window.MediaSource?await hlsLibrary():null;
-      if(!active())return;
-      if(!Hls?.isSupported()){
-        if(!audio.canPlayType('application/vnd.apple.mpegurl'))throw Error('Этот браузер не воспроизводит HLS.');
-        audio.src=data.stream;start();return;
-      }
-      const hls=audio.hls=new Hls({enableWorker:false,maxBufferLength:25});
-      hls.on(Hls.Events.ERROR,(_,e)=>{
-        if(e.fatal && active())fail('Соединение с потоком прервано. Повторите попытку.');
-      });
-      hls.once(Hls.Events.MANIFEST_PARSED,()=>{if(active())start();});
-      hls.loadSource(data.stream);hls.attachMedia(audio);
-    }catch(error){if(active())fail(error.message);}
-  }
   function dispose(audio){
     if(!audio)return;
-    audio.request?.abort();audio.hls?.destroy();
     audio.pause();audio.removeAttribute('src');audio.load();
   }
   // Keep the next element detached until the server confirms the new queue head.
@@ -280,8 +245,7 @@
     };
     audio.wantPlay=true;
     if(quiet){resume=true;playback('paused');}
-    if(audio.dataset.stream)attachStream(audio,begin,fail);
-    else if(!quiet)begin();
+    if(!quiet)begin();
   }
   let outputGranted=!panel || !navigator.locks;
   if (!outputGranted) {
@@ -324,7 +288,7 @@
       return;
     }
     const item=e.detail;
-    if(item.sound ? !/^\d+$/.test(item.sound) : !/^https:\/\//.test(item.src))return;
+    if(!/^https:\/\//.test(item.src))return;
     const playing=local?local.playing:ready && (player.getPlayerState()===1 || resume);
     stopLocal(false);clearTimeout(failedTimer);clearFade();
     const deck=root.querySelector('.song-deck'),current=deck.cloneNode(true);
@@ -359,8 +323,7 @@
     const start=document.createElement('button');start.type='button';start.className='button song-start';start.hidden=true;
     start.textContent='Включить трек';
     audio.dataset.song='local';
-    if(item.sound)audio.dataset.stream='?sound-id='+item.sound;
-    else audio.src=item.src;
+    audio.src=item.src;
     holder.append(audio,start,status);
     deck.replaceWith(current);current.after(holder);
     frame=audio;failure=false;resume=false;
@@ -456,14 +419,8 @@
       frame.wantPlay=play;
       if(play && failure){
         clearTimeout(failedTimer);failure=false;
-        if(frame.dataset.stream){
-          const audio=frame;
-          frame=null;dispose(audio);frame=audio;
-          playback('loading');mountAudio(audio);return;
-        }
         frame.load();
       }
-      if(play && frame.dataset.stream && !frame.src)return;
       play?player.play():player.pause();
     }
   }

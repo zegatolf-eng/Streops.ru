@@ -51,7 +51,7 @@ function mixSource(string $url): string {
     if (str_starts_with($url,'jamendo:')) return 'jamendo';
     if (str_starts_with($url,'audius:')) return 'audius';
     if (str_starts_with($url,'library:')) return 'library';
-    return str_starts_with($url,'https://soundcloud.com/')?'soundcloud':'legacy';
+    return 'legacy';
 }
 // Explicit choices dominate. A viewer request alone does not teach the channel a preference.
 function mixAffinity(array $history,array $favorites): array {

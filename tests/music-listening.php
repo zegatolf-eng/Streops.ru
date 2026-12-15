@@ -49,11 +49,5 @@ verifyListening(!sameRecording($ref,'Дора','Дорадура (ремикс)'
 verifyListening(!sameRecording($ref,'Дора','Дорадура',80),'reject wrong duration');
 verifyListening(!sameRecording($ref,'Другой','Дорадура',134),'reject unrelated artist');
 verifyListening(!sameRecording(recordingMeta('','Дорадура'),'Дора','Дорадура',134),'insufficient metadata');
-$stream='https://playback.media-streaming.soundcloud.cloud/1/playlist.m3u8?x=y';
-verifyListening(scTranscoding(['hls_aac_160_url'=>$stream])===$stream,'full stream');
-foreach ([['preview_mp3_128_url'=>'https://preview.sndcdn.com/preview.mp3'],['hls_aac_160_url'=>'https://cf.sndcdn.com.invalid/x']] as $bad) {
-    try {scTranscoding($bad);throw new RuntimeException('Invalid stream accepted');} catch(UserError) {}
-}
-$sc=songMedia(['id'=>12,'url'=>'https://soundcloud.com/test/track']);
-verifyListening(str_contains($sc,'<audio ') && str_contains($sc,'?sound-id=12') && !str_contains($sc,'iframe'),'SC native transport');
+verifyListening(songMedia(['id'=>12,'url'=>'https://soundcloud.com/test/track'])==='','legacy stream disabled');
 echo "Recording selection and native streaming OK\n";

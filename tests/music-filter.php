@@ -26,9 +26,7 @@ check(musicScore(['title'=>'Testing','description'=>'music'])===0,'weak evidence
 check(musicScore(['title'=>'Artist - Song','liveBroadcastContent'=>'live'])<0,'live');
 check(musicScore(['title'=>'Song','genre'=>'Podcast'])<0,'podcast');
 check(musicScore(['title'=>'Sweden','genre'=>'Ambient'])>0,'SC music');
-$url='https://soundcloud.com/test/track';
-check(soundOrder($url,0,$limits)[1]===null,'SC review');
-check(soundOrder($url)[1]!==null,'SC owner');
+check(!audioTrack(['url'=>'https://soundcloud.com/test/track']),'legacy unavailable');
 check(externalSongTitle('https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl')==='Artist Song','external song metadata');
 try {externalSongTitle('https://youtu.be/aaaaaaaaaaa');throw new Exception('video accepted');} catch(UserError){}
 echo "Music filter OK\n";

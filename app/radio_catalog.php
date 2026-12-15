@@ -2,32 +2,27 @@
 declare(strict_types=1);
 
 // Discovery runs outside channel transactions. Never request provider data during a live poll.
-function mixSoundcloud(string $topic,array $limits): array {
-    $params=['q'=>$topic===''?'popular music':(gameRequest($topic)?songSearchText($topic):$topic),
-        'limit'=>32,'access'=>'playable','linked_partitioning'=>'true','duration[to]'=>$limits['minutes']*60000];
-    try {
-        for ($i=0;$i<2;$i++) {
-            [$code,$data]=twitchHttp('https://api.soundcloud.com/tracks?'.http_build_query($params),'GET',[
-                'Authorization: OAuth '.soundToken($i===1),'Accept: application/json']);
-            if ($code!==401) break;
-        }
-    } catch (UserError) {throw new UserError('Не удалось подключиться к SoundCloud. Проверьте ключи.');}
-    if ($code!==200) throw new UserError('SoundCloud не вернул список треков.');
-    $items=[];
-    foreach ($data['collection']??$data as $item) {
-        if (($item['access']??'')!=='playable' || ($item['embeddable_by']??'all')!=='all' ||
-            empty($item['duration']) || $item['duration']>$limits['minutes']*60000 || musicScore($item,$topic)<=0) continue;
-        try { $url=soundUrl($item['permalink_url']??''); } catch (UserError) {continue;}
-        cacheSoundCover($url,$item['artwork_url']??'');
-        $artist=$item['user']['username']??'';
-        $items[$url]=['url'=>$url,'video_id'=>'sc'.substr(hash('sha256',$url),0,10),
-            'duration'=>(int)round($item['duration']/1000),'title'=>mb_substr(trim($artist.' — '.$item['title']),0,160),'artist'=>mb_substr($artist,0,80),
-            'tags'=>mb_substr($item['genre']??'',0,80).' '.$topic,'fetched'=>time()];
+function onlineSongs(string $topic,int $minutes): array {
+    $query=gameRequest($topic)?songSearchText($topic):$topic;
+    if ($query==='') {
+        limit('audius:search',60,60);
+        $rows=array_filter(array_map('audiusItem',audiusRequest('trending?limit=30')));
+    } else {
+        $rows=findStreams($query,artistNames($query));
     }
+    $items=[];
+    foreach ($rows as $item) {
+        if ($minutes && $item['duration']>$minutes*60) continue;
+        $url='audius:'.$item['id'];
+        $items[$url]=['url'=>$url,'video_id'=>'au'.substr(hash('sha256',$url),0,10),
+            'duration'=>$item['duration'],'title'=>$item['artist'].' — '.$item['song'],
+            'artist'=>$item['artist'],'tags'=>$topic,'fetched'=>time()];
+    }
+    if ($query==='') cacheAudius($rows);
     return $items;
 }
 function mixOnline(string $mode): bool {
-    return $mode==='soundcloud' && soundReady();
+    return $mode==='audius';
 }
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
@@ -45,7 +40,6 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
         }
         return $items;
     }
-    if ($mode==='soundcloud' && !soundReady()) $mode='audius';
     $pool=pref($ch,'mix-'.$mode);
     if (($pool['key']??'')===mixFingerprint($ch)) {
         foreach ($pool['items']??[] as $item) {
@@ -91,7 +85,7 @@ function mixFetch(array $ch,bool $preferSimilar=false): void {
         if ($topic===null) return;
         $pool['attempt']=time();
         try {
-            $found=mixSoundcloud($topic,songOptions($ch));
+            $found=onlineSongs($topic,songOptions($ch)['minutes']);
             $pool['times'][$topic]=time();
             $pool['times']=array_filter($pool['times'],fn($time)=>$time>time()-21600);
             $pool['items']=array_slice($found+array_filter($pool['items'],fn($t)=>$t['fetched']>time()-86400),0,140,true);

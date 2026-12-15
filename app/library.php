@@ -30,16 +30,19 @@ function libraryOrder(array $ch,string $query,string $hint='',?array $limits=nul
     }
     $mode=sourceMode($ch);
     if (preg_match('~^(?:https?://)?(?:(?:m|www)\.)?soundcloud\.com/~i',$query)) {
-        if (!soundReady() && !$limits) throw new UserError('Для SoundCloud выберите доступную версию в поиске.');
-        return soundOrder($query,0,$limits);
+        throw new UserError('Введите исполнителя и название песни.');
     }
     if (preg_match('~^(?:www\.|[a-z0-9.-]+\.[a-z]{2,}/)~i',$query)) $query='https://'.$query;
     if (preg_match('~^https?://~i',$query)) {
-        if (!$hint && $mode==='soundcloud' && soundReady()) $hint=externalSongTitle($query);
-        if (!$hint || str_starts_with($hint,'YouTube · ')) throw new UserError('Нужна аудиоверсия. Введите название из фонотеки или ссылку на трек SoundCloud.');
+        if (!$hint && $mode==='audius') $hint=externalSongTitle($query);
+        if (!$hint || str_starts_with($hint,'YouTube · ')) throw new UserError('Нужна аудиоверсия. Введите название песни.');
         $query=$hint;
     }
-    if ($mode==='soundcloud') return soundOrder($query,$limits['minutes']??0,$limits);
+    if ($mode==='audius') {
+        $songs=onlineSongs($query,$limits['minutes']??0);
+        if (!$songs) throw new UserError('Нет доступных записей. Уточните исполнителя и название.');
+        return audiusOrder(array_key_first($songs));
+    }
     $q=mb_strtolower(trim($query));
     if ($q==='') throw new UserError('Введите название.');
     $matches=[];
@@ -54,7 +57,7 @@ function libraryOrder(array $ch,string $query,string $hint='',?array $limits=nul
 function libraryManage(array $ch): never {
     $op=post('op');
     if ($op==='mode') {
-        if (!in_array(post('source'),['library','soundcloud'],true)) throw new UserError('Выберите источник музыки.');
+        if (!in_array(post('source'),['library','audius'],true)) throw new UserError('Выберите источник музыки.');
         setPref($ch,'library-mode',['enabled'=>post('source')==='library','source'=>post('source')]);
         $auto=mixOptions($ch);
         if ($auto['enabled'] && $auto['activeUntil']>time()) mixRefill($ch,true);
@@ -149,10 +152,6 @@ function libraryStream(array $ch): never {
     fclose($fp); exit;
 }
 function songMedia(array $track,string $client=''): string {
-    if (songLabel($track)==='SoundCloud') {
-        $endpoint='?sound-id='.(int)$track['id'].($client!==''?'&client='.$client:'');
-        return '<audio preload="none" data-song="'.h($track['id']).'" data-sc="'.h(soundUrl($track['url'])).'" data-stream="'.h($endpoint).'"></audio><small class="audio-status" role="status"></small>';
-    }
     if (str_starts_with($track['url'],'jamendo:')) {
         $src='?jamendo='.substr($track['url'],8).($client!==''?'&client='.$client:'');
     } elseif (str_starts_with($track['url'],'audius:')) {
@@ -177,7 +176,7 @@ function libraryControls(array $ch): string {
         $list.='<h3>Запомненные ссылки</h3>';
         foreach (array_reverse($bindings,true) as $key=>$item) {
             [$type,$id]=explode(':',$key,2);
-            $provider=['ya'=>'Яндекс Музыка','sp'=>'Spotify','dz'=>'Deezer','am'=>'Apple Music','sc'=>'SoundCloud'][$type];
+            $provider=['ya'=>'Яндекс Музыка','sp'=>'Spotify','dz'=>'Deezer','am'=>'Apple Music','sc'=>'Архив','mb'=>'MusicBrainz'][$type];
             $list.='<div class="event-row"><div><small>'.h($provider.' · '.$id).'</small><br><b>'.h($item['title']).'</b></div>'.
                 actionForm('library',hidden('op','unlink').hidden('key',$key).btn('Отвязать')).'</div>';
         }
@@ -185,12 +184,12 @@ function libraryControls(array $ch): string {
     $list=str_replace('<form method=', '<form enctype="multipart/form-data" method=', $list);
     $mode=sourceMode($ch);
     $buttons='';
-    foreach (['library'=>'Мои MP3','soundcloud'=>'SoundCloud'] as $key=>$label) {
+    foreach (['library'=>'Мои MP3','audius'=>'Audius'] as $key=>$label) {
         $buttons.=actionForm('library',hidden('op','mode').hidden('source',$key).'<button class="button" aria-pressed="'.($mode===$key?'true':'false').'">'.$label.'</button>');
     }
     $search=actionForm('track-add','<input name="query" type="search" required autocomplete="off" maxlength="700" aria-label="Исполнитель, трек или ссылка" placeholder="Имя, название или ссылка на песню">'.btn('Найти',true),'studio-search unified-search');
     $tabs='';
-    foreach (['all'=>'Всё','full'=>'Полные треки','mp3'=>'Мои MP3','ru'=>'По России'] as $scope=>$label) {
+    foreach (['all'=>'Всё','full'=>'Полные треки','mp3'=>'Мои MP3','ru'=>'По России','brainz'=>'MusicBrainz'] as $scope=>$label) {
         $tabs.='<button type="button" class="button" data-scope="'.$scope.'" aria-pressed="'.($scope==='all'?'true':'false').'">'.$label.'</button>';
     }
     return '<section class="box library-bar"><div class="search-head"><h2>Поиск музыки</h2><button type="button" class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
@@ -221,9 +220,10 @@ function catalogResults(array $ch,string $term): never {
     if (mb_strlen($term)<2 || mb_strlen($term)>90) jsonOut(['error'=>'Введите от 2 до 90 символов.']);
     if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
     $scope=query('scope');
-    limit('catalog:'.(in_array($scope,['streams','deezer','soundcloud','jamendo'],true)?$scope.':':'local:').$ch['id'],40,60);
+    limit('catalog:'.(in_array($scope,['streams','deezer','jamendo'],true)?$scope.':':'local:').$ch['id'],40,60);
     $aliases=artistNames($term);
-    if (in_array($scope,['jamendo','deezer','soundcloud'],true)) additionalResults($ch,$scope,$aliases[0],$aliases);
+    if (in_array($scope,['jamendo','deezer'],true)) additionalResults($ch,$scope,$aliases[0],$aliases);
+    if ($scope==='brainz') brainzResults($term);
     if ($scope==='streams') streamResults($ch,$aliases[0],$aliases);
     $library=pref($ch,'library');
     $editions=pref($ch,'song-editions');
@@ -260,7 +260,7 @@ function catalogResults(array $ch,string $term): never {
             $name=explode(' — ',$title,2)[0];
             if (mb_strlen($name)<=64 && !isset($artists[$name])) $artists[$name]=['name'=>$name,'cover'=>$art];
             $saved=$editions['am:'.$id]??null;
-            if ($saved && (soundReady() || !str_starts_with($saved['url'],'https://soundcloud.com/'))) {
+            if ($saved && audioTrack($saved)) {
                 $rows[str_starts_with($saved['url'],'library:')?substr($saved['url'],8):$id]=[$saved['url'],$saved['title'],$art];
                 continue;
             }

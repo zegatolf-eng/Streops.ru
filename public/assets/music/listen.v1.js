@@ -55,7 +55,7 @@
       return null;
     }
     if(/^(?:(?:m|www)\.)?soundcloud\.com$/.test(url.hostname) && /^\/[a-z0-9_-]{1,120}\/[a-z0-9_-]{1,180}$/i.test(path)){
-      return {key:'sc:'+path.slice(1),name:'SoundCloud',sound:'https://soundcloud.com'+path};
+      return {key:'sc:'+path.slice(1),name:'Архив'};
     }
     if(url.protocol==='https:' && /\.mp3$/i.test(path)){
       let title=path.split('/').pop().slice(0,-4);
@@ -107,12 +107,11 @@
     const mode=scope(),active=lookup=new AbortController();
     const sources=['streams'];
     if(tools().dataset.jam==='1')sources.push('jamendo');
-    if(tools().dataset.sound==='1')sources.push('soundcloud');
     sources.unshift(...sources.splice(sources.indexOf(priority().value),1));
     const panes={},health={};
     const report=(key,ok)=>{
       health[key]=ok?'доступен':'нет ответа';
-      const names={streams:'Audius',deezer:'Deezer',jamendo:'Jamendo',soundcloud:'SoundCloud',all:'Apple',ru:'Apple',mp3:'MP3',full:'MP3'};
+      const names={streams:'Audius',deezer:'Deezer',jamendo:'Jamendo',all:'Apple',ru:'Apple',brainz:'MusicBrainz',mp3:'MP3',full:'MP3'};
       document.querySelector('[data-health]').textContent=Object.entries(health).map(([k,v])=>names[k]+' · '+v).join(' / ');
     };
     for(const name of ['card','library',...sources,'catalog','deezer']){
@@ -165,7 +164,7 @@
         play(exact[0]);return;
       }
     }else{
-      await Promise.all((mode==='mp3'?[mode]:mode==='ru'?[mode,'deezer']:[mode,...sources,...(mode==='all'?['deezer']:[])]).map(load));
+      await Promise.all((['mp3','brainz'].includes(mode)?[mode]:mode==='ru'?[mode,'deezer']:[mode,...sources,...(mode==='all'?['deezer']:[])]).map(load));
     }
     if(!current())return;
     const summary=target?(count?'Выберите подходящую версию.':'Полная запись не найдена. Уточните название или выберите свой MP3.'):
@@ -177,8 +176,7 @@
     if(!item){note().textContent='Нужна полная ссылка на одну песню или HTTPS-адрес MP3.';return;}
     if(item.src){window.dispatchEvent(new CustomEvent('local-listen',{detail:item}));return;}
     const saved=JSON.parse(tools().dataset.bindings)[item.key];
-    if(!item.review && saved && (!saved.startsWith('jamendo:')||tools().dataset.jam==='1') && (!saved.startsWith('https://soundcloud.com/') || tools().dataset.sound==='1')){play(saved);return;}
-    if(item.sound && tools().dataset.sound==='1'){play(item.sound);return;}
+    if(!item.review && saved && (!saved.startsWith('jamendo:')||tools().dataset.jam==='1') && (!saved.startsWith('https://soundcloud.com/'))){play(saved);return;}
     const active=lookup=new AbortController();
     tab('full');
     const context=tools().querySelector('.recording-context');
@@ -215,6 +213,7 @@
     const text=e.target.value.trim();
     if(linkLike(text))forget();
     e.target.form.querySelector('button').textContent=linkLike(text)?'Включить':'Найти';
+    if(!linkLike(text)&&scope()==='brainz'){note().textContent='Нажмите «Найти» для поиска по каталогу MusicBrainz.';return;}
     if(!linkLike(text))delay=setTimeout(()=>search(),550);
     else if(e.inputType==='insertFromPaste')resolve(parseLink(text));
   });
@@ -244,26 +243,21 @@
     if(button.matches('[data-release-link]')){reset();forget();tab('all');setField('');field().focus();}
     if(button.matches('.library-bar [data-scope]')){
       tab(data.scope);
-      if(['all','ru'].includes(data.scope))forget();
+      if(['all','ru','brainz'].includes(data.scope))forget();
       if(linkLike(field().value.trim()))setField('');
       field().focus();search();
     }
     if(data.edition){
-      resolve({key:data.edition,name:data.edition.startsWith('dz:')?'Deezer':'Apple Music',meta:{artist:data.by,song:data.label,
+      resolve({key:data.edition,name:data.edition.startsWith('mb:')?'MusicBrainz':data.edition.startsWith('dz:')?'Deezer':'Apple Music',meta:{artist:data.by,song:data.label,
         title:(data.by+' '+data.label).trim().slice(0,90),duration:Number(data.seconds)||0}});
     }
     if(data.findFavorite){
       button.closest('dialog').close();
-      resolve(parseLink(data.findFavorite));
+      const name=button.closest('.event-row').querySelector('b').textContent;
+      reset();forget();tab('full');setField(name.slice(0,90));search();
     }
     if(data.review){
-      if(tools().dataset.sound==='1'){
-        window.dispatchEvent(new CustomEvent('local-listen',{detail:{sound:data.review,title:data.label,name:data.by||'SoundCloud',cover:button.closest('article').querySelector('img')?.src}}));
-      }else{
-        const link=parseLink(data.playLink);
-        if(!link)return;
-        resolve({...link,review:data.review,meta:{artist:data.by,song:data.label,title:(data.by+' '+data.label).trim().slice(0,90)}});
-      }
+      resolve({key:'legacy',name:'Замена заказа',review:data.review,meta:{artist:data.by,song:data.label,title:(data.by+' '+data.label).trim().slice(0,90)}});
     }
     if(data.taste){
       const dialog=document.querySelector('#mix-dialog'), picker=dialog.querySelector('streops-artists');

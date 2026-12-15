@@ -79,22 +79,12 @@ function additionalResults(array $ch,string $source,string $term,array $aliases)
         else {
             limit('provider:'.$source,35,60);
             $items=[];
-            if ($source==='soundcloud') {
-                if (!soundReady()) throw new UserError('SoundCloud не подключён.');
-                foreach (mixSoundcloud($term,['minutes'=>60]) as $track) {
-                    [$song,$artist]=trackParts($track);
-                    if (!matchesMusic($track['title'],$aliases)) continue;
-                    $items[]=['artist'=>$artist,'song'=>$song,'url'=>$track['url'],'duration'=>$track['duration']??0];
-                    if (count($items)>=6) break;
-                }
-            } else {
-                foreach (catalogFetch($source,[($source==='jamendo'?'search':'q')=>$term,'limit'=>12]) as $row) {
-                    $item=catalogItem($source,$row);
-                    if (!$item || !matchesMusic($item['artist'].' '.$item['song'],$aliases)) continue;
-                    if ($source==='jamendo') jamendoIndex($item['id'],$item);
-                    unset($item['audio']);
-                    $items[]=$item;
-                }
+            foreach (catalogFetch($source,[($source==='jamendo'?'search':'q')=>$term,'limit'=>12]) as $row) {
+                $item=catalogItem($source,$row);
+                if (!$item || !matchesMusic($item['artist'].' '.$item['song'],$aliases)) continue;
+                if ($source==='jamendo') jamendoIndex($item['id'],$item);
+                unset($item['audio']);
+                $items[]=$item;
             }
             $cache[$key]=['items'=>$items,'time'=>time()];
             file_put_contents($file,j(array_slice($cache,-16,null,true)),LOCK_EX);
@@ -103,10 +93,67 @@ function additionalResults(array $ch,string $source,string $term,array $aliases)
             $native=$source!=='deezer';
             $url=$t['url']??($native?'jamendo:':'dz:').$t['id'];
             if ($native && sameRecording($target,$t['artist'],$t['song'],$t['duration'])) $exact[]=$url;
-            $label=['deezer'=>'Deezer · Поиск полной записи','jamendo'=>'Jamendo','soundcloud'=>'SoundCloud'][$source];
+            $label=['deezer'=>'Deezer · Поиск полной записи','jamendo'=>'Jamendo'][$source];
             $html.=listeningRow($url,$t['song'],$t['artist'],$t['art']??coverSource($ch,['url'=>$url]),$label,$native,$t['duration']);
             $count++;
         }
     } catch (UserError $e) {$hint=$e->getMessage();}
     jsonOut(compact('count','html','exact','hint'));
+}
+
+// MusicBrainz only identifies recordings. Playback still requires a separate source.
+function brainzRows(array $records): array {
+    $items=[];
+    foreach ($records as $row) {
+        $id=$row['id']??'';
+        if (!preg_match('/^[a-f0-9-]{36}$/D',$id)) continue;
+        $artist='';
+        foreach ($row['artist-credit']??[] as $credit) $artist.=($credit['name']??'').($credit['joinphrase']??'');
+        $song=trim($row['title']??'');
+        $key=mixText($artist.' '.$song);
+        if (!$artist || !$song || isset($items[$key])) continue;
+        $items[$key]=['id'=>$id,'artist'=>mb_substr($artist,0,80),'song'=>mb_substr($song,0,100),
+            'seconds'=>(int)round(($row['length']??0)/1000)];
+    }
+    return array_values($items);
+}
+function brainzResults(string $term): never {
+    $key=hash('sha256',mb_strtolower($term));
+    $file=ROOT.'/var/mb-'.$key[0].'.json';
+    $cache=is_file($file)?data(file_get_contents($file)):[];
+    $entry=$cache[$key]??[];
+    $hint='';
+    if (($entry['time']??0)<time()-86400) {
+        $gate=fopen(ROOT.'/var/mb.lock','c+');
+        if (!$gate || !flock($gate,LOCK_EX|LOCK_NB) || microtime(true)-(float)stream_get_contents($gate)<1.1) {
+            jsonOut(['error'=>'Повторите поиск MusicBrainz через пару секунд.']);
+        }
+        rewind($gate);
+        ftruncate($gate,0);
+        fwrite($gate,(string)microtime(true));
+        fclose($gate);
+        $phrase=addcslashes($term,'"\\');
+        $params=['query'=>'artist:"'.$phrase.'" OR recording:"'.$phrase.'"','fmt'=>'json','limit'=>20];
+        $req=function_exists('curl_init')?curl_init('https://musicbrainz.org/ws/2/recording/?'.http_build_query($params)):null;
+        $result=null;
+        if ($req) {
+            curl_setopt_array($req,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>6,
+                CURLOPT_MAXFILESIZE=>2097152,CURLOPT_USERAGENT=>'STREOPS/1.12 (https://streops.ru)']);
+            $result=json_decode((string)curl_exec($req),true);
+        }
+        if (is_array($result['recordings']??null)) {
+            $entry=$cache[$key]=['time'=>time(),'items'=>brainzRows($result['recordings'])];
+            file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
+        } elseif (!isset($entry['items'])) jsonOut(['error'=>'MusicBrainz временно недоступен. Попробуйте «Полные треки».']);
+        else $hint='Показаны сохранённые результаты.';
+    }
+    $html='';
+    $needle=mixText($term);
+    $rank=fn($item)=>mixText($item["artist"])===$needle?0:(mixText($item["song"])===$needle?1:2);
+    usort($entry["items"],fn($a,$b)=>$rank($a)<=>$rank($b));
+    foreach ($entry['items'] as $item) {
+        $html.=listeningRow('mb:'.$item['id'],$item['song'],$item['artist'],'/assets/music/record.svg',
+            'MusicBrainz · Найти полную запись',false,$item['seconds']);
+    }
+    jsonOut(['more'=>$html,'count'=>count($entry['items']),'hint'=>$hint]);
 }

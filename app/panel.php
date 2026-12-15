@@ -38,7 +38,7 @@ function trackUrl(string $url): array {
 // Preserve old titles, URLs, history and queue positions. Only audio can start automatically.
 function unavailableOrders(): string {
     $filter="status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'audius:%' AND url NOT LIKE 'jamendo:%'";
-    return $filter.(soundReady()?" AND url NOT LIKE 'https://soundcloud.com/%'":'');
+    return $filter;
 }
 function reviewVideoOrders(array $ch): void {
     sql("UPDATE tracks SET status='queued',video_id=NULL WHERE channel_id=? AND ".unavailableOrders(),[$ch['id']]);
@@ -265,13 +265,7 @@ function panelPost(array $u,array $ch): never {
         $id=(int)post('id');
         $item=row("SELECT * FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid]);
         if (!$item) throw new UserError('Этот заказ уже изменился.');
-        if (post('url')==='' && soundReady() && str_starts_with($item['url'],'https://soundcloud.com/')) {
-            $url=soundUrl($item['url']);
-            $video='sc'.substr(hash('sha256',$url),0,10);
-            $title=$item['title'];
-        } else {
-            [$url,$video,$title]=libraryOrder($ch,post('url'));
-        }
+        [$url,$video,$title]=libraryOrder($ch,post('url'));
         atomic(function() use($cid,$url,$video,$title,$id) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             if (!row("SELECT id FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid])) throw new UserError('Этот заказ уже изменился.');
@@ -423,11 +417,6 @@ function widgetResponse(string $hash): never {
         libraryCover($record,query('cover'));
     }
     if ($record['kind']==='track' && $obsClient && query('jamendo')!=='') jamendoStream($record,$client);
-    if ($record['kind']==='track' && $obsClient && query('sound-id')!=='') {
-        $state=musicOutput($record);
-        if ($state['mode']!=='obs' || $state['client']!==$client || $state['hash']!==$hash) jsonOut(['error'=>'Выход изменён.'],403);
-        scStreamResponse($record,true);
-    }
     if ($record['kind']==='track' && $obsClient && query('audio')!=='') {
         $state=musicOutput($record);
         if ($state['mode']!=='obs' || $state['client']!==$client ||
@@ -462,7 +451,7 @@ function widgetResponse(string $hash): never {
             });
         }
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
-        $html='<div class="obs-track">'.($playing && $obsClient?coverTag($record,$playing,$client,true):'').'<h2>'.h($playing['title']??'Очередь пуста').'</h2>'.scCredit($playing??[]).'</div>';
+        $html='<div class="obs-track">'.($playing && $obsClient?coverTag($record,$playing,$client,true):'').'<h2>'.h($playing['title']??'Очередь пуста').'</h2>'.'</div>';
         $output=musicOutput($record);
         if ($playing && audioTrack($playing) && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
             $auto=mixOptions($record);
