@@ -140,3 +140,20 @@
 #obs iframe[data-song] { width:100%; min-height:200px; aspect-ratio:16/9; border:0 }
 .home-playing .cover .track-art,.queue-preview-row .track-art{display:block;width:100%;height:100%;object-fit:cover;border-radius:8px}
 .queue-preview-row .track-art{width:26px;height:26px;border-radius:5px}
+
+/* Playback controls share the existing home card. */
+.home-playing .home-fold{border:0;background:none;padding:3px 0 3px 10px;font:inherit;font-size:12px;color:#c9bfb6;cursor:pointer}
+.home-playing .home-fold:hover{color:var(--accent)}
+.home-playing .home-transport{display:flex;align-items:center;gap:5px;margin:10px 0;max-width:290px;flex-wrap:wrap}
+.home-playing .home-transport[hidden]{display:none}
+.home-transport .home-key{display:grid;place-items:center;border:0;border-radius:50%;padding:0;width:34px;height:34px;background:#292724;color:#fff;cursor:pointer}
+.home-transport .home-key:first-child{color:#181511;background:var(--accent,#ffc39c)}
+.home-transport .home-key:disabled{opacity:.4;cursor:default}
+.home-transport .home-key:enabled:hover{filter:brightness(1.2)}
+.home-transport .home-key svg{width:18px;height:18px}
+.home-transport input[type=range]{flex:1 1 58px;width:60px;min-width:44px;height:24px;margin:0 4px;padding:0;accent-color:var(--accent,#ffc39c);cursor:pointer}
+.home-transport .a-pause,.home-transport.playing .a-play,.home-transport .a-muted,.home-transport.quiet .a-loud{display:none}
+.home-transport.playing .a-pause,.home-transport.quiet .a-muted{display:block}
+@media(max-width:520px){#home-music .home-playing{grid-template-columns:64px minmax(0,1fr);gap:10px}#home-music .home-playing h2{overflow-wrap:anywhere;font-size:17px}}
+#home-music .home-playing:has(.home-transport[hidden]){grid-template-columns:54px minmax(0,1fr);min-height:0;gap:12px;align-self:start}
+#home-music .home-playing:has(.home-transport[hidden]) h2{font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
