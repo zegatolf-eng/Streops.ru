@@ -94,7 +94,10 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
                     if ($extra===$topic || array_intersect(mixArtistKeys($topic),mixArtistKeys($extra))) continue;
                     if (!$preferSimilar && $pool['items'] && isset($pool['times'][$extra])) continue;
                     try {
-                        $found+=onlineSongs($extra,$minutes);
+                        $chart=pref($ch,'mix-ai-picks')['chart']??null;
+                        $query=$chart && array_intersect(mixArtistKeys($chart['artist']),mixArtistKeys($extra))
+                            ? $extra.' '.$chart['song'] : $extra;
+                        $found+=onlineSongs($query,$minutes);
                         $pool['times'][$extra]=time();
                     } catch (UserError $e) {if (!$found) throw $e;}
                     break;

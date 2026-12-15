@@ -12,6 +12,9 @@ if (PHP_SAPI!=='cli') exit(1);
 $lock=fopen(ROOT.'/var/worker.lock','c');
 if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit;
 $deadline=microtime(true)+43;
+try { mixFeedbackWorker($deadline); }
+catch (Throwable) { error_log('STREOPS: automatic music feedback unavailable'); }
+
 if (mailReady()) {
     foreach (sql('SELECT * FROM mail_queue WHERE attempts<6 AND next_attempt<=UTC_TIMESTAMP() ORDER BY id LIMIT 10')->fetchAll() as $mail) {
         if (microtime(true)>$deadline-12) break;
@@ -46,8 +49,6 @@ if ($channel && microtime(true)<$deadline-16) {
 }
 workProviderJobs($deadline);
 mixWorker($deadline);
-try { mixFeedbackWorker($deadline); }
-catch (Throwable) { error_log('STREOPS: automatic music feedback unavailable'); }
 try { refreshArtistCharts($deadline); }
 catch (Throwable $e) { error_log('STREOPS: artist chart unavailable'); }
 if ($channel && twitchReady()) {

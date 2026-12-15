@@ -183,6 +183,7 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
         $genreText=$haystack.mixText($item['tags']??'').' ';
         $favorite=in_array($url,$favorites,true);
         $weight=1.0;
+        $item['heard']=isset($heard[$url]) || $favorite;
         $item['match']=$favorite?2:0;
         $why='Новое для вас';
         if (isset($heard[$url])) { $weight*=0.65; $why='Из истории канала'; }
@@ -246,6 +247,17 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
     }
     return $out;
 }
+function mixDiscoveries(array $items,array $profile,array $suggested): array {
+    if (!$suggested) return [];
+    $known=$new=[];
+    foreach ($profile['artists'] as $name) $known=array_merge($known,mixArtistKeys($name));
+    foreach ($suggested as $name) $new=array_merge($new,mixArtistKeys($name));
+    $pool=array_filter($items,static function($item) use($known,$new) {
+        $keys=mixCredits($item);
+        return !array_intersect($keys,$known) && array_intersect($keys,$new);
+    });
+    return array_filter($pool,fn($item)=>empty($item['heard']))?:$pool;
+}
 function mixDraw(array $weighted,bool $first=false): ?array {
     if (!$weighted) return null;
     if ($first) {
@@ -303,12 +315,18 @@ function playNextSong(array $ch): void {
         sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
     } elseif ($state['enabled']) {
         $options=mixWeighted($ch);
-        $pick=mixDraw($options,!empty($state['first']));
+        $profile=mixProfile($ch);
+        $turn=$state['turn']??0;
+        $period=match($profile['style']) {'close'=>4,'explore'=>3,default=>2};
+        $discover=$profile['style']==='explore' ? $turn%$period!==2 : $turn%$period===0;
+        $fresh=$discover ? mixDiscoveries($options,$profile,similarArtists($ch,$profile)) : [];
+        $pick=mixDraw($fresh?:$options,!empty($state['first']));
         if ($pick) {
             $pos=(int)row('SELECT COALESCE(MAX(position),0)+1 AS pos FROM tracks WHERE channel_id=?',[$cid])['pos'];
             sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,'playing')",
                 [$cid,$pick['title'],$pick['url'],$pick['video_id'],$pos]);
             $state['activeUntil']=time()+3600;
+            $state['turn']=$turn+1;
             $state['first']=false;
             $state['song']=(int)db()->lastInsertId();
             $state['why']=$pick['why'];

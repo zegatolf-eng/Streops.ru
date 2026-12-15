@@ -21,7 +21,7 @@ function twitchCallback(): string { return appUrl().'/oauth/twitch/callback'; }
 function twitchHttp(string $url,string $method,array $headers=[],?string $payload=null): array {
     $req=curl_init($url);
     curl_setopt_array($req,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>3,
-        CURLOPT_TIMEOUT=>7,CURLOPT_HTTPHEADER=>$headers,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS]);
+        CURLOPT_TIMEOUT=>($url==='https://octavapi.shop/v1/chat/completions'?18:7),CURLOPT_HTTPHEADER=>$headers,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS]);
     if ($payload!==null) curl_setopt($req,CURLOPT_POSTFIELDS,$payload);
     $body=curl_exec($req); $status=curl_getinfo($req,CURLINFO_RESPONSE_CODE);
     if ($body===false) throw new UserError('Twitch временно недоступен.');

@@ -129,9 +129,12 @@ async function syncTaste(){
   syncingTaste=true;
   try{
     const response=await fetch(form.getAttribute('action'),{method:'POST',body:new FormData(form)});
-    if(!response.ok || !(await response.json()).ok)return;
+    if(!response.ok || !(await response.json()).ok)throw Error();
     await refreshMixPicks(musicRevision);
-  }catch{ /* Cron also processes pending feedback. */ }
+  }catch{
+    const status=form.closest('.artist-ai')?.querySelector('[role=status]');
+    if(status)status.textContent='Не удалось подтвердить обновление. Проверьте подключение и задачу cron.';
+  }
   finally{
     syncingTaste=false;
     const next=document.querySelector('#mix-picks form.mix-sync');
@@ -218,7 +221,9 @@ async function poll() {
             }
           } else if (current && next && !current.querySelector('details[open]') && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
-        if (switched) refreshMixPicks(revision);
+        const feedback=updated.querySelector('#mix-strip')?.dataset.feedback;
+        if (switched || (feedback && feedback!==document.getElementById('mix-picks')?.dataset.feedback))
+          refreshMixPicks(revision);
       }
       if (Array.isArray(data.seen)) {
         const seen = new Set(data.seen);

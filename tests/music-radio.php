@@ -63,3 +63,9 @@ $rotated=mixWeights([
 verify(array_keys($rotated)===['new'],'skip excludes aliases even for favorites or a featured guest');
 verify(!mixWeights([['url'=>'fav','title'=>'Дора — Новый трек']],$profile,[],[$skip[0]],['fav'],[],$now),'no repeat when the pool is empty');
 echo "Artist separation, aliases and featured credits OK\n";
+$discovery=mixDiscoveries([
+    'heard'=>['title'=>'Кино — Песня','heard'=>true],
+    'alias'=>['title'=>'Dora — Трек'],
+    'fresh'=>['title'=>'Кино — Другая песня'],
+],['artists'=>['Дора']],['Кино','Dora']);
+verify(array_keys($discovery)===['fresh'],'discoveries avoid selected aliases and prefer unheard songs');
