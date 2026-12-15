@@ -48,3 +48,7 @@ foreach ([[$one,null],[$one,$sc],[$sc,$two],[null,$one]] as [$from,$to])
     checkAudio(str_contains(fadePlan([],$from,$to),'data-src=""'),'unsupported transition');
 checkAudio(str_contains(fadePlan(['fade'=>0],$one,$two),'data-src=""'),'disabled overlap');
 echo "Crossfade planning OK\n";
+$video=['url'=>'yt:abcdefghijk','id'=>7];
+checkAudio(str_contains(fadePlan(['fade'=>0],$video,null),'data-seconds="4"'),'legacy forced zero migrated');
+checkAudio(str_contains(fadePlan(['fade'=>0,'yt_fade'=>true],$video,null),'data-seconds="0"'),'user can disable transitions');
+checkAudio(str_contains(fadePlan(['fade'=>6,'yt_fade'=>true],$video,null,'obs'),'data-seconds="6"'),'OBS transition');

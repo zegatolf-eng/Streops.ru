@@ -122,6 +122,23 @@ function replaceIfChanged(element, html) {
   }
 }
 
+let syncingTaste=false;
+async function syncTaste(){
+  const form=document.querySelector('#mix-picks form.mix-sync');
+  if(!form || syncingTaste)return;
+  syncingTaste=true;
+  try{
+    const response=await fetch(form.getAttribute('action'),{method:'POST',body:new FormData(form)});
+    if(!response.ok || !(await response.json()).ok)return;
+    await refreshMixPicks(musicRevision);
+  }catch{ /* Cron also processes pending feedback. */ }
+  finally{
+    syncingTaste=false;
+    const next=document.querySelector('#mix-picks form.mix-sync');
+    if(next && next.elements.batch.value!==form.elements.batch.value)setTimeout(syncTaste,300);
+  }
+}
+if(music)syncTaste();
 async function refreshMixPicks(revision) {
   const target=document.getElementById('mix-picks');
   if(!target) return;
@@ -131,6 +148,7 @@ async function refreshMixPicks(revision) {
     const data=await response.json();
     if(revision===musicRevision && data.channel===document.getElementById('music-player')?.dataset.channel && data.html) {
       target.outerHTML=data.html;
+      syncTaste();
     }
   } catch { /* The manual refresh remains available. */ }
 }
@@ -412,7 +430,10 @@ if (music) {
         if(document.querySelector('#music-player[data-local]') || playNow || ['mix-next','music-output','track-source'].includes(body.get('action')) || (body.get('action')==='track-change' && (!same || body.get('operation')==='play'))){
           window.dispatchEvent(new CustomEvent('listen-clear',{detail:{resume:same&&!playNow}}));
         }
-        if(current.dataset.track!==fresh.dataset.track) current.replaceWith(fresh);
+        if(current.dataset.track!==fresh.dataset.track) {
+          if(body.get('action')!=='song-ended')await current.querySelector('.yt-stage')?.fadeBeforeChange?.();
+          current.replaceWith(fresh);
+        }
         else {
           const deck=current.querySelector('.song-deck');
           const freshDeck=fresh.querySelector('.song-deck');
@@ -429,6 +450,7 @@ if (music) {
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
         }
+        syncTaste();
         if(body.get('action')==='library')window.dispatchEvent(new Event('library-update'));
         if(body.get('edition')){
           document.querySelector('.recording-tools').dataset.bindings=doc.querySelector('.recording-tools').dataset.bindings;

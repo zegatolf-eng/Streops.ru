@@ -120,7 +120,7 @@
   });
   function dispose(audio){
     if(!audio)return;
-    if(audio.dataset.video){clearTimeout(audio.timeout);audio.yt?.destroy();audio.replaceChildren();return;}
+    if(audio.dataset.video){clearInterval(audio.fadeTimer);clearTimeout(audio.timeout);audio.yt?.destroy();audio.replaceChildren();return;}
     audio.pause();audio.removeAttribute('src');audio.load();
   }
   // Keep the next element detached until the server confirms the new queue head.
@@ -396,8 +396,32 @@
         onReady:({target:p})=>{
           if(!active()||stage.yt!==p)return;
           clearTimeout(stage.timeout);
+          // One visible YouTube player. Scale the requested level without changing
+          // the saved slider value, including after an OBS volume command or seek.
+          let base=volume,last=-1;
+          const envelope=()=>{
+            if(!active()||stage.yt!==p)return;
+            const seconds=Number(stage.parentElement.querySelector('.fade-plan')?.dataset.seconds)||0;
+            const length=p.getDuration()||0;
+            const t=Math.max(0,p.getCurrentTime()||0);
+            const edge=Math.min(seconds,length/2);
+            const progress=edge?Math.max(0,Math.min(1,t/edge,(length-t)/edge)):(seconds&&!t?0:1);
+            const ramp=stage.fadeEnd?Math.max(0,Math.min(1,(stage.fadeEnd-performance.now())/320)):1;
+            const gain=progress*progress*(3-2*progress)*ramp;
+            const level=Math.round(base*gain);
+            if(level!==last){p.setVolume(level);last=level;}
+          };
+          stage.fadeTimer=setInterval(envelope,80);
+          stage.fadeBeforeChange=async()=>{
+            const seconds=Number(stage.parentElement?.querySelector('.fade-plan')?.dataset.seconds);
+            if(!seconds || !active() || p.getPlayerState()!==1 || document.hidden)return;
+            stage.fadeEnd=performance.now()+320;
+            await new Promise(resolve=>setTimeout(resolve,330));
+            envelope();
+            delete stage.fadeEnd;
+          };
           player={play:()=>p.playVideo(),pause:()=>p.pauseVideo(),mute:()=>p.mute(),unMute:()=>p.unMute(),
-            setVolume:v=>p.setVolume(v),getDuration:()=>p.getDuration(),getCurrentTime:()=>p.getCurrentTime(),
+            setVolume:v=>{base=v;envelope();},getDuration:()=>p.getDuration(),getCurrentTime:()=>p.getCurrentTime(),
             getPlayerState:()=>p.getPlayerState(),seekTo:t=>p.seekTo(t,true)};
           ready=true;failure=false;
           const quiet=widget?!!latestRemote?.quiet:suspended;

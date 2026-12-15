@@ -95,7 +95,7 @@ function panelPost(array $u,array $ch): never {
         $_SESSION=[]; session_destroy(); go('/login');
     }
     if ($action==='channel-switch') switchChannel($u);
-    if (in_array($action,['mix-ai-settings','mix-ai'],true)) mixAiAction($ch,$action);
+    if (in_array($action,['mix-ai-settings','mix-ai','mix-sync'],true)) mixAiAction($ch,$action);
     if (in_array($action,['team-add','team-remove'],true)) teamChange($u,$ch,$action);
     if ($action==='faceit') {
         $nickname=post('nickname');
@@ -127,6 +127,7 @@ function panelPost(array $u,array $ch): never {
     if ($action==='song-options') {
         if (plan($ch)==='start') throw new UserError('Настройки заказов доступны на тарифах Плюс и Про.');
         $options=['chat'=>post('chat')==='1','reward'=>post('reward'),'autocheck'=>post('autocheck')==='1','duplicates'=>post('duplicates')==='1','review'=>post('review')==='1'];
+        $options['yt_fade']=true;
         $options['fade']=in_array(post('fade'),['0','2','4','6','8'],true)?(int)post('fade'):4;
         if ($options['reward']!=='' && !preg_match('/^[a-f0-9-]{36}$/Di',$options['reward'])) throw new UserError('Укажите ID награды из списка.');
         if ($options['reward']!=='') {
@@ -221,6 +222,7 @@ function panelPost(array $u,array $ch): never {
                 if (in_array($track['url'],$favorites,true)) $favorites=array_diff($favorites,[$track['url']]);
                 else { if (count($favorites)>=100) throw new UserError('В избранном уже 100 треков.'); $favorites[]=$track['url']; }
                 setPref($ch,'song-favorites',array_values($favorites));
+                mixQueueFeedback($ch);
                 return;
             }
             if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,false,post('failed')==='1');

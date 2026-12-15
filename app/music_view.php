@@ -137,7 +137,11 @@ function musicScreen(array $ch): array {
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
-    $settings.='<h3>YouTube</h3><p>Видео воспроизводится в браузере или в подключённом виджете OBS. Выберите один выход. Для поиска по названию нужен YouTube Data API v3.</p>'.hidden('fade',0).btn('Сохранить',true);
+    $seconds=empty($opts['yt_fade'])?4:(int)$opts['fade'];
+    $settings.='<label>Плавный переход<select name="fade">';
+    foreach ([0,2,4,6,8] as $length) $settings.='<option value="'.$length.'"'.($length===$seconds?' selected':'').'>'.($length?$length.' сек.':'Выключен').'</option>';
+    $settings.='</select></label><small>Громкость плавно снижается в конце трека и нарастает в начале следующего. Загрузка видео может занять время.</small>';
+    $settings.='<h3>YouTube</h3><p>Видео воспроизводится в браузере или в подключённом виджете OBS. Выберите один выход. Для поиска по названию нужен YouTube Data API v3.</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
     $history='';
     foreach (sql("SELECT title,url,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';

@@ -173,7 +173,9 @@ function nextAudioOrder(array $ch): ?array {
     return row("SELECT id,url,video_id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$ch['id']]);
 }
 function fadePlan(array $ch,?array $current,?array $next,string $client=''): string {
-    $seconds=(int)(songOptions($ch)['fade']??4);
+    $settings=songOptions($ch);
+    $seconds=(int)($settings['fade']??4);
+    if (str_starts_with($current['url']??'','yt:') && empty($settings['yt_fade'])) $seconds=4;
     $compatible=fn($t)=>$t && preg_match('/^(library|audius|jamendo):/D',$t['url']);
     $eligible=$seconds && $compatible($current) && $compatible($next);
     $src='';

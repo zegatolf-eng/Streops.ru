@@ -67,5 +67,5 @@ $recent=['artists'=>['Дора'],'exclude'=>['Моргенштерн','Кино'
 $reply=j(['artists'=>['DORA','MORGENSHTERN','Кино','Баста','Монеточка','монеточка','Земфира']]);
 checkArtist(mixAiParse(['choices'=>[['message'=>['content'=>$reply]]]],$recent)===['Монеточка','Земфира'],'AI excludes prior names and aliases');
 $payload=mixDiscoveryInput(['artists'=>array_fill(0,20,str_repeat('Я',64)),'genres'=>array_keys(MIX_GENRES),'discovery'=>'balanced'],array_fill(0,24,str_repeat('Я',64)));
-checkArtist(strlen($payload)<=3200 && count(data($payload)['artists'])===20,'bounded UTF-8 input');
+checkArtist(strlen($payload)>3200 && count(data($payload)['artists'])===20 && count(data($payload)['exclude'])===24,'full UTF-8 input');
 echo "Discovery diversity and request budget OK\n";

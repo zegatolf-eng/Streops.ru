@@ -332,6 +332,11 @@ function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false
     setPref($ch,'song-auto',$state);
     $skip=$skip || $failed;
     if ($skip) mixRecordSkip($ch,(int)$track['id'],$failed);
+    if (!$failed) {
+        $event=['track'=>$track['title'],'result'=>$skip?'skipped':'completed'];
+        if ($skip) $event['seconds']=pref($ch,'mix-skips')['t'.$track['id']]??null;
+        mixQueueFeedback($ch,$event);
+    }
     sql("UPDATE tracks SET status=? WHERE id=? AND channel_id=? AND status='playing'",[$skip?'skipped':'played',$track['id'],$ch['id']]);
     mixRemember($ch,$track,$skip);
     playNextSong($ch);
@@ -373,7 +378,8 @@ function mixAction(array $ch,string $action): never {
         if ($action==='mix-profile') {
             $previous=mixProfile($ch);
             $profile=mixInput($_POST);
-            $profile['ai_auto']=octavEnabled($ch) && post('ai_auto')==='1';
+            $profile['ai_auto']=octavEnabled($ch) && (post('ai_auto')==='1' || post('ai_feedback')==='1');
+            $profile['ai_feedback']=octavEnabled($ch) && post('ai_feedback')==='1';
             $changed=artistTasteId($previous)!==artistTasteId($profile);
             if ($profile['ai_auto'] && ($profile['artists'] || $profile['genres']) &&
                 ($changed || (empty($previous['ai_auto']) && !similarArtists($ch,$profile)))) {
@@ -382,6 +388,11 @@ function mixAction(array $ch,string $action): never {
                 setPref($ch,'mix-ai-error',[]);
             }
             setPref($ch,'song-taste',$profile);
+            if ($profile['ai_feedback']) {
+                requirePermission($ch,'owner');
+                if ($changed || empty($previous['ai_feedback']) || $autoTaste!==null) mixQueueFeedback($ch);
+                $autoTaste=null;
+            } elseif (!empty($previous['ai_feedback'])) setPref($ch,'mix-feedback',[]);
             if (post('restore')==='1') setPref($ch,'mix-hidden',[]);
             $refresh=true;
         }

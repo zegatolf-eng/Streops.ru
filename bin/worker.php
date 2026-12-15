@@ -46,6 +46,8 @@ if ($channel && microtime(true)<$deadline-16) {
 }
 workProviderJobs($deadline);
 mixWorker($deadline);
+try { mixFeedbackWorker($deadline); }
+catch (Throwable) { error_log('STREOPS: automatic music feedback unavailable'); }
 try { refreshArtistCharts($deadline); }
 catch (Throwable $e) { error_log('STREOPS: artist chart unavailable'); }
 if ($channel && twitchReady()) {
