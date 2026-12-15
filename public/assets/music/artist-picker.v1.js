@@ -45,7 +45,7 @@
   };
   let directory;
   function loadDirectory(){
-    return directory??=fetch('/assets/music/russian.v1.json').then(response=>{
+    return directory??=fetch('/assets/music/russian.v1.json?v=182').then(response=>{
       if(!response.ok)throw Error();
       return response.json();
     }).then(list=>{
@@ -77,6 +77,19 @@
         this.notice.textContent='';
         this.touched=false;
         this.render();
+        clearTimeout(this.lookup);
+        const q=this.search.value.trim();
+        if(q.length>=3 && q.length<=64 && !/[,;:/]/.test(q) && !this.byName.has(lower(q))){
+          this.lookup=setTimeout(async()=>{
+            try{
+              const res=await fetch('/panel/music?artists=1&catalog-search='+encodeURIComponent(q));
+              const {artists}=await res.json();
+              if(!artists?.length || !this.isConnected || this.search.value.trim()!==q || this.touched)return;
+              this.pool.online=artists.map(item=>({...item,term:q}));
+              this.index();this.render();
+            }catch{}
+          },650);
+        }
       });
       this.search.addEventListener('keydown',e=>{
         if(e.isComposing)return;
@@ -162,6 +175,9 @@
         }
         matched.sort((a,b)=>a.score-b.score);
         this.results=matched.map(match=>match.entry);
+        for(const entry of this.groups.online||[]){
+          if(entry.records.online.term===query && !this.results.includes(entry))this.results.push(entry);
+        }
         const exact=matched[0]?.score===0;
         caption=exact?'Точное совпадение':matched.length?'Поиск по всем спискам · найдено '+matched.length:'Поиск по всем спискам';
         if(exact && matched.length>1)caption+=' и похожие имена';
@@ -208,7 +224,7 @@
     }
     card(entry){
       const {name,records}=entry;
-      const record=(!this.search.value.trim() && records[this.tab])||records.catalog||records.ru||records.us||{};
+      const record=(!this.search.value.trim() && records[this.tab])||records.catalog||records.ru||records.us||records.online||{};
       const label=element('label','artist-card');
       label.title=name;
       const field=document.createElement('input');

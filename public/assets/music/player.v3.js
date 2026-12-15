@@ -90,10 +90,21 @@
     }else if(state==='playing' || state==='blocked') clearTimeout(failedTimer);
     const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите «Включить трек»',failed:'Ошибка воспроизведения'};
     if(widget) widget.dataset.state=state;
+    if(state==='playing' && serviceOpen){interrupted=frame;player.pause();return;}
     if(state==='playing')failure=false;
     const label=document.querySelector('#music-player[data-route="browser"] [data-playback]');
     if(label && label.textContent!==labels[state]) label.textContent=labels[state];
   }
+  let interrupted=null,serviceOpen=false;
+  window.addEventListener('service-open',()=>{
+    serviceOpen=true;
+    if(panel && ready && player.getPlayerState()===1){interrupted=frame;player.pause();}
+  });
+  window.addEventListener('service-close',()=>{
+    serviceOpen=false;
+    if(interrupted && interrupted===frame && ready && !suspended && frame.isConnected)player.play();
+    interrupted=null;
+  });
   let soundScript;
   function mountSound(node) {
     const parent=node.closest('#music-player,#obs');

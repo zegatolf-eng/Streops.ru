@@ -308,3 +308,22 @@ streops-artists{display:block;min-width:0}
 #ru-results article>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
 #ru-results a{font-size:13px;color:#ffc39c}
 .library-bar .source-tabs{flex-wrap:wrap}
+.library-bar .source-tabs [data-scope]{margin-left:0}
+.library-bar [data-scope][aria-pressed=true]{background:#ffc39c;color:#201710}
+.library-bar .unified-search{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.library-bar .unified-search input{min-width:0;width:100%}
+.library-bar :is(.search-note,#ru-results):empty{display:none}
+.library-bar #ru-results{max-height:440px;overflow:auto;overscroll-behavior:contain}
+#ru-results .found-artist img{border-radius:50%}
+#service-player{width:min(600px,94vw)}
+.service-frame iframe{width:100%;height:188px;border:none;border-radius:12px;background:#171717}
+#service-player p,.library-bar .search-note{color:#c2bcb7;line-height:1.5;font-size:13px}
+#service-player audio{display:block;width:100%;margin-top:16px}
+@media(max-width:650px){
+ .library-bar .source-tabs [data-scope]{width:auto;flex:1;font-size:13px;padding:8px 4px}
+ .library-bar .source-tabs [data-open-dialog]{flex-basis:100%}
+}
+#ru-results details{font-size:13px;color:#ffc39c}
+#ru-results summary{cursor:pointer;padding:5px 0}
+#ru-results details a{display:block;padding:7px 0}
+#ru-results .button{font-size:13px;min-height:38px;padding:7px 10px}

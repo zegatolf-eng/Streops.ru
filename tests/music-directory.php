@@ -30,4 +30,6 @@ $profile=mixInput(['artists'=>['ДОРА','Моргенштерн','Монето
 checkDirectory($profile['artists']===['Дора','MORGENSHTERN','Монеточка'],'Aliases are de-duplicated');
 $items=[['url'=>'a','title'=>'Моргенштерн — Трек'],['url'=>'b','title'=>'Monetochka — Song'],['url'=>'c','title'=>'DORA — Song']];
 foreach(mixWeights($items,$profile,[],[],[],[],time()) as $item) checkDirectory($item['match']===3,'Alias weighting');
+checkDirectory(artistNames('toxis')[0]==='Toxi$', 'Latin artist spelling');
+checkDirectory(artistNames('mp 3 мяу')[0]==='nyan.mp3', 'Spaced search suggestion');
 echo count($directory)." artist cards, related names, aliases and favorites OK\n";

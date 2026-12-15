@@ -669,19 +669,109 @@ aiProvider?.addEventListener('change',()=>{
   field.placeholder=keep?'Оставьте пустым, чтобы сохранить ключ':'Введите ключ проекта';
 });
 
-let catalogController;
-document.addEventListener('submit',async event=>{
-  if(event.target.id!=='ru-search')return;
-  event.preventDefault();
-  const form=event.target, root=form.closest('dialog');
-  const status=root.querySelector('small'), results=root.querySelector('#ru-results');
-  catalogController?.abort();
-  const controller=catalogController=new AbortController();
-  status.textContent='Ищем треки…';results.replaceChildren();
-  try{
-    const response=await fetch('/panel/music?catalog-search='+encodeURIComponent(form.elements.term.value.trim()),{signal:controller.signal});
-    const data=await response.json();
-    status.textContent=data.error||data.hint||'';
-    results.innerHTML=data.html||'';
-  }catch(e){if(e.name!=='AbortError')status.textContent='Поиск недоступен. Повторите через минуту.';}
-});
+if(music){
+  let controller,timer;
+  const field=()=>document.querySelector('.unified-search [name=query]');
+  const note=()=>document.querySelector('.search-note');
+  const results=()=>document.querySelector('#ru-results');
+  const isLink=text=>/^(?:https?:\/\/|(?:[\w-]+\.)+[a-z]+\/|spotify:)/i.test(text);
+  function external(text){
+    let url;
+    try{url=new URL(text.startsWith('spotify:track:')?text.replace('spotify:track:','https://open.spotify.com/track/'):text.includes('://')?text:'https://'+text);}
+    catch{return false;}
+    if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.port)return false;
+    const path=url.pathname.replace(/\/$/,'');
+    const spotify=path.match(/^\/(?:intl-[a-z]+\/)?track\/([a-zA-Z0-9]{22})$/);
+    let src,who;
+    if(url.hostname==='open.spotify.com' && spotify){
+      src='https://open.spotify.com/embed/track/'+spotify[1]+'?autoplay=1';who='Spotify';
+    }else if(/^music\.yandex\.(ru|com|kz|by)$/.test(url.hostname) && /^\/(?:album\/\d+\/)?track\/\d+$/.test(path)){
+      src='https://music.yandex.ru/iframe'+path+'?autoplay=1';who='Яндекс Музыка';
+    }else if(url.hostname==='music.apple.com' && /^\/[a-z]{2}\/(album|song)\/(?:[^/]+\/)?\d+$/.test(path)){
+      const id=url.searchParams.get('i');
+      if(path.includes('/album/')&&!/^\d+$/.test(id||''))return false;
+      src='https://embed.music.apple.com'+path+(id?'?i='+encodeURIComponent(id):'');who='Apple Music';
+    }else if(url.protocol==='https:' && /\.mp3$/i.test(path)){
+      src=url.href;who='MP3';
+    }else return false;
+    const dialog=document.querySelector('#service-player');
+    const direct=who==='MP3';
+    const media=document.createElement(direct?'audio':'iframe');
+    media.title=who;
+    if(direct){
+      media.controls=true;media.autoplay=true;
+    }else{
+      media.allow='autoplay; encrypted-media; fullscreen';media.referrerPolicy='strict-origin';
+      url.protocol='https:';url.search='';url.hash='';
+      if(who==='Apple Music' && src.includes('?'))url.search=new URL(src).search;
+    }
+    dialog.querySelector('a').href=url.href;
+    dialog.querySelector('h2').textContent=who+' · В браузере';
+    dialog.querySelector('.service-frame').replaceChildren(media);
+    dialog.onclose=()=>{
+      if(direct){media.pause();media.removeAttribute('src');media.load();}
+      media.remove();window.dispatchEvent(new Event('service-close'));
+    };
+    window.dispatchEvent(new Event('service-open'));
+    dialog.showModal();media.src=src;
+    if(direct)media.play().catch(()=>{});
+    return true;
+  }
+  function resetSearch(){
+    clearTimeout(timer);controller?.abort();
+    results()?.replaceChildren();if(note())note().textContent='';
+  }
+  async function search(){
+    resetSearch();
+    const term=field().value.trim();
+    if(term.length<2 || isLink(term))return;
+    const active=controller=new AbortController();
+    const scope=document.querySelector('[data-scope][aria-pressed=true]').dataset.scope;
+    note().textContent='Ищем треки…';
+    try{
+      const res=await fetch('/panel/music?'+new URLSearchParams({'catalog-search':term,scope}),{signal:active.signal});
+      const data=await res.json();
+      if(active.signal.aborted||!field()||field().value.trim()!==term)return;
+      note().textContent=data.error||data.hint||'Выберите трек · '+data.count;
+      results().innerHTML=data.html||'';
+    }catch(e){if(!active.signal.aborted)note().textContent='Поиск недоступен. Повторите через минуту.';}
+  }
+  document.addEventListener('input',e=>{
+    if(!e.target.matches('.unified-search input'))return;
+    resetSearch();
+    const q=e.target.value.trim();
+    e.target.form.querySelector('button').textContent=isLink(q)?'Включить':'Найти';
+    if(!isLink(q))timer=setTimeout(search,550);
+    else if(e.inputType==='insertFromPaste' && /^(?:https?:\/\/)?(?:music\.yandex\.(?:ru|com|kz|by)|open\.spotify\.com|music\.apple\.com)\//i.test(q))external(q);
+  });
+  document.addEventListener('submit',e=>{
+    if(!e.target.matches('.unified-search'))return;
+    const q=field().value.trim();
+    resetSearch();
+    if(/^(?:https?:\/\/)?(?:(?:m|www)\.)?soundcloud\.com\//i.test(q))return;
+    e.preventDefault();
+    if(isLink(q)){
+      if(!external(q))note().textContent='Вставьте полную ссылку на отдельный трек Spotify, Яндекс Музыки, Apple Music, SoundCloud или HTTPS-ссылку на MP3.';
+    }else if(q.length<2)note().textContent='Введите хотя бы два символа.';
+    else search();
+  },true);
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('button');if(!button)return;
+    if(button.dataset.openDialog==='song-add'){
+      field().scrollIntoView({block:'center'});field().focus();field().select();
+    }
+    if(button.dataset.scope){
+      for(const tab of document.querySelectorAll('[data-scope]'))tab.setAttribute('aria-pressed',String(tab===button));
+      field().focus();search();
+    }
+    if(button.dataset.playLink)external(button.dataset.playLink);
+    if(button.dataset.taste){
+      const dialog=document.querySelector('#mix-dialog'), picker=dialog.querySelector('streops-artists');
+      dialog.showModal();
+      picker.search.value=button.dataset.taste;
+      picker.search.dispatchEvent(new Event('input'));
+      picker.suggested=picker.byName.get(button.dataset.taste.toLowerCase());
+      picker.addTyped();
+    }
+  });
+}
