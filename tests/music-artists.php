@@ -69,3 +69,9 @@ checkArtist(mixAiParse(['choices'=>[['message'=>['content'=>$reply]]]],$recent)=
 $payload=mixDiscoveryInput(['artists'=>array_fill(0,20,str_repeat('Я',64)),'genres'=>array_keys(MIX_GENRES),'discovery'=>'balanced'],array_fill(0,24,str_repeat('Я',64)));
 checkArtist(strlen($payload)>3200 && count(data($payload)['artists'])===20 && count(data($payload)['exclude'])===24,'full UTF-8 input');
 echo "Discovery diversity and request budget OK\n";
+$config['OCTAVAPI_KEY']='test';
+$shared=['shared'=>true,'secret'=>hash('sha256','test'),'provider'=>'octav'];
+[$status,$body]=mixAiCall($profile,$shared);
+checkArtist($status===200 && mixAiParse($body,$profile)===['Artist A','Artist B'],'shared OctavAPI request');
+$config['OCTAVAPI_KEY']='rotated';
+try {mixAiCall($profile,$shared);throw new RuntimeException('stale credential sent');} catch(UserError) {}

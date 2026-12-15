@@ -4,6 +4,7 @@ require __DIR__.'/../app/mix_ai.php';
 class UserError extends RuntimeException {}
 function atomic($fn){return $fn();}
 function row(...$args){}
+function cfg($key){return $GLOBALS["fixtureConfig"][$key]??"";}
 function pref($ch,$name){return $GLOBALS['prefs'][$name]??[];}
 function setPref($ch,$name,$value){$GLOBALS['prefs'][$name]=$value;}
 function j($v){return json_encode($v);}
@@ -37,3 +38,14 @@ $state=mixFeedbackEvent($state,['track'=>'A','result'=>'completed']);
 $state=mixFeedbackEvent($state,null);
 if(!isset($state['pending']) || $state['count']!==1)throw new RuntimeException('Like must preserve the listening count');
 echo "Three-track cadence and independent like signals OK\n";
+$GLOBALS['fixtureConfig']['OCTAVAPI_KEY']='sk-octava-'.str_repeat('s',24);
+$before=pref($ch,'mix-ai');
+foreach ([$ch,['id'=>200]] as $channel) {
+    $effective=mixAiOptions($channel);
+    if (!$effective['shared'] || !octavEnabled($channel) || str_contains(j($effective),'sk-octava-')) throw new RuntimeException('Shared access');
+}
+expectBlocked(fn()=>mixAiConfigure($ch,'',1,false,'openai',''));
+if (pref($ch,'mix-ai')!==$before) throw new RuntimeException('Personal preference overwritten');
+unset($GLOBALS['fixtureConfig']['OCTAVAPI_KEY']);
+if (mixAiOptions($ch)!==$before) throw new RuntimeException('Personal settings not restored');
+echo "Shared OctavAPI access OK\n";

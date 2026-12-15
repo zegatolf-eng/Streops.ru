@@ -5,9 +5,9 @@ web="$HOME/www/streops.ru"
 test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.17.0.tar.gz -o "$tmp/release.tgz"
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.17.1.tar.gz -o "$tmp/release.tgz"
 tar -xzf "$tmp/release.tgz" -C "$tmp"
-cd "$tmp/Streops.ru-1.17.0"
+cd "$tmp/Streops.ru-1.17.1"
 for file in app/catalogs.php app/listening.php app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
     /opt/php/8.3/bin/php -l "$file" >/dev/null
 done
@@ -69,5 +69,41 @@ PATCH
         install -m 644 "$stage" "$web/index.php"
     fi
 fi
-echo 'STREOPS 1.17.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
+echo 'STREOPS 1.17.1 установлен. Откройте раздел «Музыка» и обновите страницу.'
 echo 'Если используете OBS, обновите источник «Текущий трек» в OBS.'
+
+if [ "${1:-}" = "--octav" ]; then
+    test -f "$app/.env" && test ! -L "$app/.env" || { echo 'Закрытый .env недоступен.' >&2; exit 1; }
+    (
+        set +x
+        tty_state=$(stty -g)
+        trap 'stty "$tty_state"' EXIT
+        trap 'exit 1' INT TERM HUP
+        printf 'Вставьте ключ OctavAPI и нажмите Enter (ввод скрыт): ' >&2
+        stty -echo
+        IFS= read -r shared_token
+        stty "$tty_state"
+        printf '\n' >&2
+        printf '%s' "$shared_token" | /opt/php/8.3/bin/php -r '
+            $file=$argv[1];
+            $key=trim(stream_get_contents(STDIN));
+            if (!preg_match("/^sk-octava-[a-zA-Z0-9_=-]{16,490}$/D",$key)) {
+                fwrite(STDERR,"Ожидается только ключ OctavAPI. Конфигурация не изменена.\n"); exit(1);
+            }
+            $old=file_get_contents($file);
+            if ($old===false || $old==="") exit(1);
+            $new=rtrim(preg_replace("/^[ \\t]*OCTAVAPI_KEY[ \\t]*=.*(?:\\n|$)/m","",$old),"\r\n")."\nOCTAVAPI_KEY=".$key."\n";
+            $before=parse_ini_string($old,false,INI_SCANNER_RAW);
+            $after=parse_ini_string($new,false,INI_SCANNER_RAW);
+            if (!is_array($before) || !is_array($after) || ($after["OCTAVAPI_KEY"]??"")!==$key) exit(1);
+            unset($before["OCTAVAPI_KEY"],$after["OCTAVAPI_KEY"]);
+            if ($before!==$after) exit(1);
+            $temp=tempnam(dirname($file),".octav-");
+            if (!$temp) exit(1);
+            if (!chmod($temp,0600) || file_put_contents($temp,$new)!==strlen($new) || !rename($temp,$file)) {
+                @unlink($temp); exit(1);
+            }
+            echo "Общий ключ OctavAPI сохранён для всех каналов.\n";
+        ' "$app/.env"
+    )
+fi

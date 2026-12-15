@@ -26,13 +26,13 @@ function artistPicker(array $ch,array $profile): string {
     return $out.'</div></streops-artists>';
 }
 function mixAiPanel(array $ch,array $profile): string {
-    $opt=pref($ch,'mix-ai');
+    $opt=mixAiOptions($ch);
     $names=similarArtists($ch,$profile);
     $link='<a href="/panel/settings?tab=integrations#mix-ai">'.($opt?'Настройки ИИ':'Подключить ИИ').'</a>';
     if (!$opt) return '<div class="artist-ai"><small>Найти похожих исполнителей с помощью ИИ</small>'.$link.'</div>';
     $used=mixAiUsed($ch);
     $octav=octavEnabled($ch);
-    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).' · запросов сегодня '.$used.($octav?'':' из '.$opt['limit']).' · '.$link.'</small></div>';
+    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).(!empty($opt['shared'])?' · общий доступ':'').' · запросов сегодня '.$used.($octav?'':' из '.$opt['limit']).' · '.$link.'</small></div>';
     $error=pref($ch,'mix-ai-error');
     if ($octav && ($error['taste']??'')===artistTasteId($profile)) $out.='<small role="status">'.h($error['message']).'</small>';
     $feedback=$octav?pref($ch,'mix-feedback'):[];
@@ -42,7 +42,7 @@ function mixAiPanel(array $ch,array $profile): string {
     }
     if (!$profile['artists'] && !$profile['genres'] && !($octav && (pref($ch,'song-favorites') || !empty($feedback['recent'])))) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
     elseif (!$octav && $used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
-    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? Один платный запрос с вашего баланса API.');
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? '.(!empty($opt['shared'])?'Запрос оплатит STREOPS.':'Один платный запрос с вашего баланса API.'));
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
 }
