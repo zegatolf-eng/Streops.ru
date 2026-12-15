@@ -344,7 +344,7 @@ streops-artists{display:block;min-width:0}
  .library-bar .source-tabs{display:grid;grid-template-columns:1fr 1fr}
 }
 
-.recording-tools:has(.recording-context[hidden]),.recording-tools [hidden]{display:none}
+.recording-tools [hidden]{display:none}
 .recording-context{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#281f1b;border:1px solid #473328;border-radius:12px}
 .recording-context div{display:grid;gap:3px;min-width:0}
 .recording-context b{font-weight:600;overflow-wrap:anywhere}
@@ -369,3 +369,9 @@ streops-artists{display:block;min-width:0}
 .library-bar:has(.recording-tools[data-review]) .listen-now{padding:8px 10px!important;width:auto!important}
 .library-bar:has(.recording-tools[data-review]) .listen-now svg{display:none}
 .library-bar:has(.recording-tools[data-review]) .listen-now span{display:block!important}
+.source-settings summary{font-size:13px;color:#d5c6bb;cursor:pointer}
+.source-settings[open]{padding:12px;background:#1d1c1b;border-radius:12px}
+.source-settings label,.source-settings small{display:flex;gap:9px;align-items:center;font-size:13px;margin-top:12px;flex-wrap:wrap}
+.source-settings small{color:#bab3ad}
+.source-settings input[type=checkbox]{width:18px;height:18px;accent-color:#ffc39c}
+.source-settings select{width:auto;max-width:100%}

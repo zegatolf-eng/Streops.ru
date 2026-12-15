@@ -9,6 +9,35 @@
   const scope=()=>document.querySelector('.library-bar [data-scope][aria-pressed=true]').dataset.scope;
   const linkLike=text=>/^(?:https?:\/\/|(?:[\w-]+\.)+[a-z]+\/|spotify:)/i.test(text);
   let lookup,delay;
+  const priority=()=>document.querySelector('[data-priority]');
+  function configure(){
+    try{priority().value=localStorage.getItem('music-first')||'streams';}catch{}
+    if(!priority().value)priority().value='streams';
+  }
+  configure();
+  window.addEventListener('library-update',configure);
+  document.addEventListener('change',event=>{
+    if(event.target!==priority())return;
+    try{localStorage.setItem('music-first',priority().value);}catch{}
+    if(!linkLike(field().value))search();
+  });
+  let candidates=[],backup=[],activeSong='';
+  window.addEventListener('listen-chosen',event=>{
+    const {id,query}=event.detail||{};
+    if(!id)return;
+    activeSong=id;
+    if(candidates.includes(query))backup=candidates.filter(q=>q!==query);
+    else backup=[];
+    candidates=[];
+  });
+  window.addEventListener('stream-failed',event=>{
+    if(event.detail!==activeSong||!backup.length||tools().querySelector('form').dataset.sending)return;
+    event.preventDefault();
+    const next=backup.shift();
+    candidates=[next,...backup];
+    note().textContent='Проверяем другую запись с тем же названием и исполнителем…';
+    play(next);
+  });
   function parseLink(text){
     let url;
     if(text.startsWith('spotify:track:'))text=text.replace('spotify:track:','https://open.spotify.com/track/');
@@ -76,10 +105,19 @@
     const text=field().value.trim();
     if(text.length<2 || linkLike(text))return;
     const mode=scope(),active=lookup=new AbortController();
-    const panes={};
-    for(const name of ['card','library','online','catalog']){
+    const sources=['streams'];
+    if(tools().dataset.jam==='1')sources.push('jamendo');
+    if(tools().dataset.sound==='1')sources.push('soundcloud');
+    sources.unshift(...sources.splice(sources.indexOf(priority().value),1));
+    const panes={},health={};
+    const report=(key,ok)=>{
+      health[key]=ok?'доступен':'нет ответа';
+      const names={streams:'Audius',deezer:'Deezer',jamendo:'Jamendo',soundcloud:'SoundCloud',all:'Apple',ru:'Apple',mp3:'MP3',full:'MP3'};
+      document.querySelector('[data-health]').textContent=Object.entries(health).map(([k,v])=>names[k]+' · '+v).join(' / ');
+    };
+    for(const name of ['card','library',...sources,'catalog','deezer']){
       const block=document.createElement('div');
-      block.className='matches matches-'+name;
+      block.className='matches matches-'+(name==='streams'?'online':name);
       results().append(block);panes[name]=block;
     }
     let count=0;
@@ -91,9 +129,10 @@
       try{
         const data=await get({...query,scope:which},active);
         if(!current())return [];
-        if(data.hint||data.error)hints.push(data.hint||data.error);
+        report(which,!data.hint&&!data.error);
+        if((data.hint||data.error)&&which!=='deezer')hints.push(data.hint||data.error);
         count+=data.count||0;
-        if(which==='streams')panes.online.innerHTML=data.html||'';
+        if(sources.includes(which)||which==='deezer')panes[which].innerHTML=data.html||'';
         else {
           panes.card.innerHTML=data.card||'';
           panes.library.innerHTML=data.html||'';
@@ -107,7 +146,7 @@
         }
         if(count)note().textContent='Найдено треков · '+count;
         return data.exact||[];
-      }catch{if(current())hints.push('Часть каталога недоступна. Повторите поиск позже.');return [];}
+      }catch{if(current())report(which,false);if(current()&&which!=='deezer')hints.push('Часть каталога недоступна. Повторите поиск позже.');return [];}
     }
     note().textContent=target?'Подбираем запись для плеера…':'Ищем песни…';
     if(target){
@@ -115,14 +154,18 @@
       // must not steal playback from a more recent manual choice.
       let exact=await load('full');
       if(!current())return;
-      if(!exact.length)exact=await load('streams');
+      if(!exact.length){
+        const groups=await Promise.all(sources.map(load));
+        exact=groups.find(list=>list.length)||[];
+        if(current())candidates=groups.filter(list=>list.length===1).flat();
+      }
       if(!current())return;
       if(exact.length===1 && !tools().dataset.review){
         note().textContent='Найдено совпадение по исполнителю и названию.';
         play(exact[0]);return;
       }
     }else{
-      await Promise.all((['mp3','ru'].includes(mode)?[mode]:[mode,'streams']).map(load));
+      await Promise.all((mode==='mp3'?[mode]:mode==='ru'?[mode,'deezer']:[mode,...sources,...(mode==='all'?['deezer']:[])]).map(load));
     }
     if(!current())return;
     const summary=target?(count?'Выберите подходящую версию.':'Полная запись не найдена. Уточните название или выберите свой MP3.'):
@@ -130,11 +173,11 @@
     note().textContent=[summary,...hints].join(' ');
   }
   async function resolve(item){
-    reset();forget();
+    reset();forget();candidates=[];
     if(!item){note().textContent='Нужна полная ссылка на одну песню или HTTPS-адрес MP3.';return;}
     if(item.src){window.dispatchEvent(new CustomEvent('local-listen',{detail:item}));return;}
     const saved=JSON.parse(tools().dataset.bindings)[item.key];
-    if(!item.review && saved && (!saved.startsWith('https://soundcloud.com/') || tools().dataset.sound==='1')){play(saved);return;}
+    if(!item.review && saved && (!saved.startsWith('jamendo:')||tools().dataset.jam==='1') && (!saved.startsWith('https://soundcloud.com/') || tools().dataset.sound==='1')){play(saved);return;}
     if(item.sound && tools().dataset.sound==='1'){play(item.sound);return;}
     const active=lookup=new AbortController();
     tab('full');
@@ -176,7 +219,17 @@
     else if(e.inputType==='insertFromPaste')resolve(parseLink(text));
   });
   document.addEventListener('submit',e=>{
-    if(e.target.matches('.listen-actions')){lookup?.abort();return;}
+    if(e.target.matches('.listen-actions')){
+      lookup?.abort();
+      if(e.submitter?.value==='now'){
+        const form=e.target;
+        const key=row=>[...row.querySelectorAll('.result-name b,.result-name span')].map(n=>n.textContent.trim().toLowerCase()).join(' — ');
+        const row=form.closest('article'),title=key(row);
+        const list=[...results().querySelectorAll('.listen-actions')].filter(f=>key(f.closest('article'))===title);
+        candidates=list.map(f=>f.elements.query.value).filter((url,i,all)=>all.filter(s=>s.split(':')[0]===url.split(':')[0]).length===1);
+      }
+      return;
+    }
     if(!e.target.matches('.unified-search'))return;
     e.preventDefault();
     const text=field().value.trim();
@@ -196,7 +249,7 @@
       field().focus();search();
     }
     if(data.edition){
-      resolve({key:data.edition,name:'Apple Music',meta:{artist:data.by,song:data.label,
+      resolve({key:data.edition,name:data.edition.startsWith('dz:')?'Deezer':'Apple Music',meta:{artist:data.by,song:data.label,
         title:(data.by+' '+data.label).trim().slice(0,90),duration:Number(data.seconds)||0}});
     }
     if(data.findFavorite){

@@ -175,29 +175,22 @@ function streamResults(array $ch,string $term,array $aliases): never {
         $count++;
     }
     if ($count) $hint='';
-    if (soundReady() && !$exact && $count<12) {
-        try {
-            [$url,,$title]=soundOrder($term);
-            if (matchesMusic($title,$aliases)) {
-                [$name,$artist]=trackParts(['url'=>$url,'title'=>$title]);
-                if (sameRecording($target,$artist,$name)) $exact[]=$url;
-                $html.=listeningRow($url,$name,$artist,coverSource($ch,['url'=>$url]),'SoundCloud');
-                $count++;
-            }
-        } catch (UserError) {}
-    }
     jsonOut(compact('html','count','hint','exact'));
 }
 function recordingTools(array $ch): string {
     $bindings=array_map(fn($item)=>$item['url'],pref($ch,'song-editions'));
-    return '<div class="recording-tools" data-bindings="'.h(j($bindings)).'" data-sound="'.(int)soundReady().'">'.
+    return '<div class="recording-tools" data-bindings="'.h(j($bindings)).'" data-jam="'.(int)jamendoReady().'" data-sound="'.(int)soundReady().'">'.
+        '<details class="source-settings"><summary>Источники и звук</summary><label>Искать сначала<select data-priority><option value="streams">Audius</option>'.
+        (jamendoReady()?'<option value="jamendo">Jamendo</option>':'').(soundReady()?'<option value="soundcloud">SoundCloud</option>':'').'</select></label>'.
+        '<small>Jamendo · '.(jamendoReady()?'ключ указан':'нужен client_id').' · SoundCloud · '.(soundReady()?'ключи указаны':'нужны ключи').'</small>'.
+        '<label><input type="checkbox" data-leveling> Выравнивать громкость моих MP3 в браузере</label><small data-health>Статус каталогов появится после поиска.</small></details>'.
         '<div hidden>'.actionForm('track-add',hidden('intent','now').hidden('query',''),'edition-replay').'</div>'.
         '<div class="recording-context" hidden><div><small>Поиск по ссылке</small><b></b></div>'.
         '<button type="button" class="button" data-release-link>Сбросить</button></div></div>';
 }
 function saveEdition(array $ch,string $edition,string $url,string $title): void {
     // libraryOrder has already resolved this URL and checked its availability.
-    if (!preg_match('/^(?:ya:[0-9]{1,20}|sp:[a-zA-Z0-9]{22}|am:[0-9]{1,20}|sc:[a-zA-Z0-9_-]{1,120}\/[a-zA-Z0-9_-]{1,180})$/D',$edition) ||
+    if (!preg_match('/^(?:ya:[0-9]{1,20}|sp:[a-zA-Z0-9]{22}|am:[0-9]{1,20}|dz:[0-9]{1,18}|sc:[a-zA-Z0-9_-]{1,120}\/[a-zA-Z0-9_-]{1,180})$/D',$edition) ||
         !audioTrack(['url'=>$url])) throw new UserError('Выберите воспроизводимую запись для этой ссылки.');
     $list=pref($ch,'song-editions');
     unset($list[$edition]);

@@ -90,6 +90,10 @@
   const timestamp=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
   let failure=false, failedTimer;
   function playback(state) {
+    if(state==='failed' && !local && panel && frame?.isConnected && !frame.fallbackChecked){
+      frame.fallbackChecked=true;
+      if(!window.dispatchEvent(new CustomEvent('stream-failed',{detail:frame.dataset.song,cancelable:true})))return;
+    }
     if (state==='failed' && !local){
       clearTimeout(failedTimer);
       const failedFrame=frame;
@@ -176,7 +180,7 @@
     }
     if(!incoming){
       const audio=new Audio();
-      audio.preload='auto';audio.volume=0;audio.src=plan.src;
+      audio.preload='auto';audio.volume=0;audio.src=plan.src;level(audio);
       incoming={id:plan.next,audio,owner:frame,started:0};
     }
     const item=incoming, audio=item.audio;
@@ -201,7 +205,37 @@
   }
   setInterval(blend,60);
   window.addEventListener('pagehide',()=>{clearFade();frame?.pause();});
+  let context,leveling=false;
+  const graphs=new WeakMap();
+  function level(audio){
+    if(!panel||!audio||!audio.getAttribute('src')?.startsWith('?audio='))return;
+    let graph=graphs.get(audio);
+    try{
+      if(leveling&&!graph){
+        context??=new AudioContext();
+        if(context.state!=='running')return;
+        const compressor=context.createDynamicsCompressor();
+        compressor.threshold.value=-19;compressor.ratio.value=4;
+        const gain=context.createGain();gain.gain.value=1.32;
+        compressor.connect(gain).connect(context.destination);
+        graph={node:context.createMediaElementSource(audio),compressor};
+        graphs.set(audio,graph);
+      }
+      if(graph){graph.node.disconnect();graph.node.connect(leveling?graph.compressor:context.destination);}
+    }catch{leveling=false;const box=document.querySelector('[data-leveling]');if(box)box.checked=false;}
+  }
+  document.addEventListener('change',async e=>{
+    if(!e.target.matches('[data-leveling]'))return;
+    leveling=e.target.checked;
+    if(leveling){
+      try{context??=new AudioContext();await context.resume();}
+      catch{leveling=false;e.target.checked=false;}
+    }
+    level(frame);level(incoming?.audio);
+  });
+  window.addEventListener('library-update',()=>{document.querySelector('[data-leveling]').checked=leveling;});
   function mountAudio(audio) {
+    level(audio);
     const status=audio.parentElement.querySelector('.audio-status');
     const start=audio.parentElement.querySelector('.song-start');
     const fail=message=>{

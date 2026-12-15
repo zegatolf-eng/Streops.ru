@@ -48,6 +48,7 @@ function mixArtist(string $title): string {
     return count($bits)===2 && mb_strlen($bits[0])<=64?trim($bits[0]):'';
 }
 function mixSource(string $url): string {
+    if (str_starts_with($url,'jamendo:')) return 'jamendo';
     if (str_starts_with($url,'audius:')) return 'audius';
     if (str_starts_with($url,'library:')) return 'library';
     return str_starts_with($url,'https://soundcloud.com/')?'soundcloud':'legacy';

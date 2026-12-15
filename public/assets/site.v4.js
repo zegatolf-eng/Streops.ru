@@ -429,6 +429,7 @@ if (music) {
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);
           if(old && replacement && !old.matches('dialog[open]') && !old.querySelector('dialog[open]')) old.replaceWith(replacement);
         }
+        if(body.get('action')==='library')window.dispatchEvent(new Event('library-update'));
         if(body.get('edition')){
           document.querySelector('.recording-tools').dataset.bindings=doc.querySelector('.recording-tools').dataset.bindings;
         }
@@ -439,7 +440,7 @@ if (music) {
           document.querySelector('.search-note').textContent='Заказ заменён.';
         }
         if(playNow){
-          window.dispatchEvent(new Event('listen-chosen'));
+          window.dispatchEvent(new CustomEvent('listen-chosen',{detail:{id:fresh.dataset.id,query:body.get('query')}}));
           if(same)window.dispatchEvent(new Event('listen-replay'));
           window.dispatchEvent(new Event('listen-focus'));
         }

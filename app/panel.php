@@ -37,7 +37,7 @@ function trackUrl(string $url): array {
 }
 // Preserve old titles, URLs, history and queue positions. Only audio can start automatically.
 function unavailableOrders(): string {
-    $filter="status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'audius:%'";
+    $filter="status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'audius:%' AND url NOT LIKE 'jamendo:%'";
     return $filter.(soundReady()?" AND url NOT LIKE 'https://soundcloud.com/%'":'');
 }
 function reviewVideoOrders(array $ch): void {
@@ -422,6 +422,7 @@ function widgetResponse(string $hash): never {
         if (!row("SELECT id FROM tracks WHERE channel_id=? AND status='playing' AND url=?",[$record['id'],'library:'.query('cover')])) {http_response_code(404); exit;}
         libraryCover($record,query('cover'));
     }
+    if ($record['kind']==='track' && $obsClient && query('jamendo')!=='') jamendoStream($record,$client);
     if ($record['kind']==='track' && $obsClient && query('sound-id')!=='') {
         $state=musicOutput($record);
         if ($state['mode']!=='obs' || $state['client']!==$client || $state['hash']!==$hash) jsonOut(['error'=>'Выход изменён.'],403);

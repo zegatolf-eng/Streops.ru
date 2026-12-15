@@ -111,6 +111,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     return $main.($queue?'':emptyText('В очереди пока нет треков.')).'</section>';
 }
 function musicScreen(array $ch): array {
+    if (query('jamendo')!=='') jamendoStream($ch);
     if (query('sound-id')!=='') scStreamResponse($ch);
     if (query('song-name')!=='') resolveEdition($ch,query('song-name'));
     if (query('catalog-search')!=='') catalogResults($ch,query('catalog-search'));
@@ -137,9 +138,9 @@ function musicScreen(array $ch): array {
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
-    $settings.='<label>Плавный переход между MP3<select name="fade">';
+    $settings.='<label>Плавный переход<select name="fade">';
     foreach ([0,2,4,6,8] as $seconds) $settings.='<option value="'.$seconds.'"'.((int)($opts['fade']??4)===$seconds?' selected':'').'>'.($seconds?$seconds.' сек.':'Выключен').'</option>';
-    $settings.='</select></label><p>Для двух MP3 из фонотеки следующая песня в очереди вступает до окончания текущей. Работает в браузере и OBS.</p>';
+    $settings.='</select></label><p>Для MP3, Audius и Jamendo следующая песня в очереди вступает до окончания текущей. Работает в браузере и OBS.</p>';
     $settings.='<h3>Источники и вывод звука</h3><p>Фонотека, Audius и SoundCloud работают с очередью. По ссылке ищем полную версию для плеера STREOPS. Прямые MP3 по ссылке звучат только в вашем браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
     $history='';

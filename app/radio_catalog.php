@@ -21,7 +21,7 @@ function mixSoundcloud(string $topic,array $limits): array {
         cacheSoundCover($url,$item['artwork_url']??'');
         $artist=$item['user']['username']??'';
         $items[$url]=['url'=>$url,'video_id'=>'sc'.substr(hash('sha256',$url),0,10),
-            'title'=>mb_substr(trim($artist.' — '.$item['title']),0,160),'artist'=>mb_substr($artist,0,80),
+            'duration'=>(int)round($item['duration']/1000),'title'=>mb_substr(trim($artist.' — '.$item['title']),0,160),'artist'=>mb_substr($artist,0,80),
             'tags'=>mb_substr($item['genre']??'',0,80).' '.$topic,'fetched'=>time()];
     }
     return $items;

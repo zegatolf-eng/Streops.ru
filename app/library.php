@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/soundcloud.php';
 require_once __DIR__.'/covers.php';
 require_once __DIR__.'/listening.php';
+require_once __DIR__.'/catalogs.php';
 
 function libraryPath(array $ch,string $id): string {
     if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) throw new UserError('Неверный код записи.');
@@ -12,6 +13,11 @@ function libraryPath(array $ch,string $id): string {
 function libraryOrder(array $ch,string $query,string $hint='',?array $limits=null): array {
     $query=trim($query);
     if ($query==='' || mb_strlen($query)>700) throw new UserError('Введите название или ссылку длиной до 700 символов.');
+    if (str_starts_with($query,'jamendo:')) {
+        if ($limits!==null) throw new UserError('Выберите запись из источника заказов канала.');
+        $item=jamendoTrack(substr($query,8));
+        return [$query,'jm'.substr(hash('sha256',$query),0,10),$item['artist'].' — '.$item['song']];
+    }
     if (str_starts_with($query,'audius:')) {
         if ($limits!==null) throw new UserError('Выберите запись из источника заказов канала.');
         return audiusOrder($query);
@@ -147,7 +153,9 @@ function songMedia(array $track,string $client=''): string {
         $endpoint='?sound-id='.(int)$track['id'].($client!==''?'&client='.$client:'');
         return '<audio preload="none" data-song="'.h($track['id']).'" data-sc="'.h(soundUrl($track['url'])).'" data-stream="'.h($endpoint).'"></audio><small class="audio-status" role="status"></small>';
     }
-    if (str_starts_with($track['url'],'audius:')) {
+    if (str_starts_with($track['url'],'jamendo:')) {
+        $src='?jamendo='.substr($track['url'],8).($client!==''?'&client='.$client:'');
+    } elseif (str_starts_with($track['url'],'audius:')) {
         $src=audiusSource($track['url']);
         if ($src==='') return '';
     } elseif (!str_starts_with($track['url'],'library:')) return '';
@@ -169,7 +177,7 @@ function libraryControls(array $ch): string {
         $list.='<h3>Запомненные ссылки</h3>';
         foreach (array_reverse($bindings,true) as $key=>$item) {
             [$type,$id]=explode(':',$key,2);
-            $provider=['ya'=>'Яндекс Музыка','sp'=>'Spotify','am'=>'Apple Music','sc'=>'SoundCloud'][$type];
+            $provider=['ya'=>'Яндекс Музыка','sp'=>'Spotify','dz'=>'Deezer','am'=>'Apple Music','sc'=>'SoundCloud'][$type];
             $list.='<div class="event-row"><div><small>'.h($provider.' · '.$id).'</small><br><b>'.h($item['title']).'</b></div>'.
                 actionForm('library',hidden('op','unlink').hidden('key',$key).btn('Отвязать')).'</div>';
         }
@@ -196,8 +204,16 @@ function nextAudioOrder(array $ch): ?array {
 }
 function fadePlan(array $ch,?array $current,?array $next,string $client=''): string {
     $seconds=(int)(songOptions($ch)['fade']??4);
-    $eligible=$seconds && $current && $next && str_starts_with($current['url'],'library:') && str_starts_with($next['url'],'library:');
-    $src=$eligible?'?audio='.$next['video_id'].($client?'&client='.$client:''):'';
+    $compatible=fn($t)=>$t && preg_match('/^(library|audius|jamendo):/D',$t['url']);
+    $eligible=$seconds && $compatible($current) && $compatible($next);
+    $src='';
+    if ($eligible) {
+        $src=match(explode(':',$next['url'])[0]){
+            'audius'=>audiusSource($next['url']),
+            'jamendo'=>'?jamendo='.substr($next['url'],8).($client?'&client='.$client:''),
+            default=>'?audio='.$next['video_id'].($client?'&client='.$client:'')
+        };
+    }
     return '<span hidden class="fade-plan" data-seconds="'.$seconds.'" data-next="'.h($eligible?$next['id']:'').'" data-src="'.h($src).'"></span>';
 }
 function catalogResults(array $ch,string $term): never {
@@ -205,8 +221,9 @@ function catalogResults(array $ch,string $term): never {
     if (mb_strlen($term)<2 || mb_strlen($term)>90) jsonOut(['error'=>'Введите от 2 до 90 символов.']);
     if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
     $scope=query('scope');
-    limit('catalog:'.($scope==='streams'?'streams:':'local:').$ch['id'],40,60);
+    limit('catalog:'.(in_array($scope,['streams','deezer','soundcloud','jamendo'],true)?$scope.':':'local:').$ch['id'],40,60);
     $aliases=artistNames($term);
+    if (in_array($scope,['jamendo','deezer','soundcloud'],true)) additionalResults($ch,$scope,$aliases[0],$aliases);
     if ($scope==='streams') streamResults($ch,$aliases[0],$aliases);
     $library=pref($ch,'library');
     $editions=pref($ch,'song-editions');
