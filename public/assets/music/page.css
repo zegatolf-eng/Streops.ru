@@ -298,3 +298,13 @@ streops-artists{display:block;min-width:0}
  #music-player .song-transport{gap:clamp(1px,1.3cqi,6px);justify-content:space-between}
  #music-player .song-route-note{margin-top:10px}
 }
+
+#catalog-dialog{width:min(680px,94vw);max-height:84dvh;overflow:auto}
+#catalog-dialog p,#catalog-dialog small{color:#bdb8b3;font-size:13px;line-height:1.5}
+#catalog-dialog form{margin:0}
+#ru-results article{display:grid;align-items:center;grid-template-columns:48px minmax(0,1fr);gap:6px 12px;border-top:1px solid #ffffff17;padding:14px 0}
+#ru-results img{border-radius:8px;grid-row:span 2}
+#ru-results b{overflow-wrap:anywhere}
+#ru-results article>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+#ru-results a{font-size:13px;color:#ffc39c}
+.library-bar .source-tabs{flex-wrap:wrap}

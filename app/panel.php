@@ -124,6 +124,7 @@ function panelPost(array $u,array $ch): never {
     if ($action==='song-options') {
         if (plan($ch)==='start') throw new UserError('Настройки заказов доступны на тарифах Плюс и Про.');
         $options=['chat'=>post('chat')==='1','reward'=>post('reward'),'autocheck'=>post('autocheck')==='1','duplicates'=>post('duplicates')==='1','review'=>post('review')==='1'];
+        $options['fade']=in_array(post('fade'),['0','2','4','6','8'],true)?(int)post('fade'):4;
         if ($options['reward']!=='' && !preg_match('/^[a-f0-9-]{36}$/Di',$options['reward'])) throw new UserError('Укажите ID награды из списка.');
         if ($options['reward']!=='') {
             $reward=actHelix($ch,'channel_points/custom_rewards','GET',['broadcaster_id'=>$ch['twitch_id'],'id'=>$options['reward']]);
@@ -405,7 +406,8 @@ function widgetResponse(string $hash): never {
     if ($record['kind']==='track' && $obsClient && query('audio')!=='') {
         $state=musicOutput($record);
         if ($state['mode']!=='obs' || $state['client']!==$client ||
-            !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing' AND url=?",[$record['id'],'library:'.query('audio')])) {
+            (!row("SELECT id FROM tracks WHERE channel_id=? AND status='playing' AND url=?",[$record['id'],'library:'.query('audio')]) &&
+             (nextAudioOrder($record)['url']??'')!=='library:'.query('audio'))) {
             http_response_code(403); exit;
         }
         libraryStream($record);
@@ -440,7 +442,7 @@ function widgetResponse(string $hash): never {
         if ($playing && audioTrack($playing) && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
             $auto=mixOptions($record);
             $autoSong=$auto['enabled'] && (int)$auto['song']===(int)$playing['id'];
-            $html.=songMedia($playing,$client);
+            $html.=songMedia($playing,$client).fadePlan($record,$playing,nextAudioOrder($record),$client);
         }
     }
     if ($record['kind']==='stream') {

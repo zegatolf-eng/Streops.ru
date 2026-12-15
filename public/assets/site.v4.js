@@ -111,6 +111,8 @@ function replaceIfChanged(element, html) {
       const info=updated.querySelector('.obs-track');
       if(info && activeMedia.dataset.song===updated.querySelector('[data-song]')?.dataset.song){
         element.querySelector('.obs-track')?.replaceWith(info);
+        const plan=updated.querySelector('.fade-plan');
+        if(plan)element.querySelector('.fade-plan')?.replaceWith(plan);
         element.dataset.snapshot=html;
         return;
       }
@@ -187,7 +189,7 @@ async function poll() {
           const next = updated.getElementById(id);
           if (id === 'music-player' && current && next) {
             if (current.dataset.track !== next.dataset.track) current.replaceWith(next);
-            else for (const selector of ['.deck-state','.song-output','.song-route-note','.deck-next']) {
+            else for (const selector of ['.fade-plan','.deck-state','.song-output','.song-route-note','.deck-next']) {
               if(selector==='.deck-state' && current.dataset.route==='browser')continue;
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
               if (old && fresh && old.outerHTML!==fresh.outerHTML) old.replaceWith(fresh);
@@ -396,6 +398,7 @@ if (music) {
           const freshDeck=fresh.querySelector('.song-deck');
           if(current.dataset.route==='browser') freshDeck.querySelector('[data-playback]').textContent=deck.querySelector('[data-playback]').textContent;
           if(deck) deck.replaceWith(freshDeck);
+          current.querySelector('.fade-plan')?.replaceWith(fresh.querySelector('.fade-plan'));
           window.dispatchEvent(new Event('streops-redraw'));
         }
         document.getElementById('music-queue').replaceWith(doc.getElementById('music-queue'));
@@ -664,4 +667,21 @@ aiProvider?.addEventListener('change',()=>{
   field.value='';
   field.required=!keep;
   field.placeholder=keep?'Оставьте пустым, чтобы сохранить ключ':'Введите ключ проекта';
+});
+
+let catalogController;
+document.addEventListener('submit',async event=>{
+  if(event.target.id!=='ru-search')return;
+  event.preventDefault();
+  const form=event.target, root=form.closest('dialog');
+  const status=root.querySelector('small'), results=root.querySelector('#ru-results');
+  catalogController?.abort();
+  const controller=catalogController=new AbortController();
+  status.textContent='Ищем треки…';results.replaceChildren();
+  try{
+    const response=await fetch('/panel/music?catalog-search='+encodeURIComponent(form.elements.term.value.trim()),{signal:controller.signal});
+    const data=await response.json();
+    status.textContent=data.error||data.hint||'';
+    results.innerHTML=data.html||'';
+  }catch(e){if(e.name!=='AbortError')status.textContent='Поиск недоступен. Повторите через минуту.';}
 });

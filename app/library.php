@@ -154,7 +154,76 @@ function libraryControls(array $ch): string {
         foreach ($items as $title) $search.='<option value="'.h($title).'"></option>';
         $search.='</datalist>';
     }
-    return '<section class="box library-bar"><div class="source-tabs">'.$buttons.'<button type="button" class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
+    return '<section class="box library-bar"><div class="source-tabs">'.$buttons.'<button type="button" class="button" data-open-dialog="catalog-dialog">Поиск по России</button><button type="button" class="button" data-open-dialog="library-dialog">Фонотека · '.count($items).'</button></div>'.
         actionForm('track-add',$search.btn('В очередь',true),'studio-search').'<p>'.h($hint).'</p></section>'.
+        musicDialog('catalog-dialog','Музыка · Россия','<form class="studio-search" id="ru-search"><input type="search" required minlength="2" maxlength="90" aria-label="Артист или трек" placeholder="Дора, Монеточка, Кино…" name="term"><button class="button primary">Найти</button></form><p>Поиск в фонотеке и российском каталоге Apple. Для воспроизведения добавьте свой MP3 или вставьте в плеер публичную ссылку SoundCloud.</p><small role="status"></small><div id="ru-results"></div>').
         musicDialog('library-dialog','Моя фонотека','<p>Используйте записи, разрешённые для эфира. Если не выбрана картинка, возьмём обложку из MP3.</p>'.$list);
+}
+
+// Only the first approved order may be preloaded by the active widget.
+function nextAudioOrder(array $ch): ?array {
+    return row("SELECT id,url,video_id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$ch['id']]);
+}
+function fadePlan(array $ch,?array $current,?array $next,string $client=''): string {
+    $seconds=(int)(songOptions($ch)['fade']??4);
+    $eligible=$seconds && $current && $next && str_starts_with($current['url'],'library:') && str_starts_with($next['url'],'library:');
+    $src=$eligible?'?audio='.$next['video_id'].($client?'&client='.$client:''):'';
+    return '<span hidden class="fade-plan" data-seconds="'.$seconds.'" data-next="'.h($eligible?$next['id']:'').'" data-src="'.h($src).'"></span>';
+}
+function catalogResults(array $ch,string $term): never {
+    $term=trim($term);
+    if (mb_strlen($term)<2 || mb_strlen($term)>90) jsonOut(['error'=>'Введите от 2 до 90 символов.']);
+    if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
+    limit('catalog:'.$ch['id'],20,60);
+    $library=pref($ch,'library');
+    $byName=[]; $rows=[];
+    foreach ($library as $key=>$title) {
+        $byName[mixText($title)]=$key;
+        if (mb_stripos($title,$term)!==false) $rows[$key]=['library:'.$key,$title,'',''];
+    }
+    $hint='';
+    try {
+        $file=ROOT.'/var/catalog-ru-'.(int)$ch['id'].'.json';
+        $cache=is_file($file)?data(file_get_contents($file)):[];
+        $key=hash('sha256',mb_strtolower($term));
+        if (($cache[$key]['time']??0)<time()-3600) {
+            limit('catalog:itunes',18,60);
+            [$status,$body]=songLookup('https://itunes.apple.com/search',['term'=>$term,'country'=>'ru','entity'=>'song','limit'=>15]);
+            if ($status!==200 || !isset($body['results'])) throw new UserError('Каталог недоступен');
+            $items=[];
+            foreach ($body['results'] as $item) {
+                if (empty($item['artistName']) || empty($item['trackName']) || empty($item['trackId'])) continue;
+                $art=$item['artworkUrl100']??'';
+                if (!preg_match('~^https://[a-z0-9-]+\.mzstatic\.com/~i',$art)) $art='';
+                $link=$item['trackViewUrl']??'';
+                $artist=$item['artistViewUrl']??'';
+                if (!str_starts_with($link,'https://music.apple.com/')) continue;
+                if (!str_starts_with($artist,'https://music.apple.com/')) $artist='';
+                $items[]=[(int)$item['trackId'],$item['artistName'].' — '.$item['trackName'],$art,$link,$artist];
+            }
+            unset($cache[$key]);
+            $cache[$key]=['time'=>time(),'items'=>$items];
+            file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
+        }
+        foreach ($cache[$key]['items'] as [$id,$title,$art,$link,$artist]) {
+            $local=$byName[mixText($title)]??null;
+            $rows[$local??$id]=[$local?'library:'.$local:$link,$title,$art,$artist];
+        }
+    } catch (UserError $e) { $hint='Поиск Apple временно недоступен. Показаны совпадения из фонотеки.'; }
+    $html='';
+    foreach ($rows as [$url,$title,$art,$artist]) {
+        $local=str_starts_with($url,'library:');
+        $pic=$art?:coverSource($ch,['url'=>$url]);
+        $html.='<article><img src="'.h($pic).'" alt="" width="48" height="48" loading="lazy" data-image-fallback="/assets/music/record.svg"><b>'.h($title).'</b><div>';
+        if ($local) $html.=actionForm('track-add',hidden('query',$url).btn('В очередь · MP3',true));
+        else {
+            $html.='<a target="_blank" rel="noopener noreferrer" href="'.h($url).'">Apple Music ↗</a>';
+            $html.='<a target="_blank" rel="noopener noreferrer" href="https://music.yandex.ru/search?text='.rawurlencode(str_replace(' — ',' ',$title)).'">Яндекс Музыка ↗</a>';
+            if (soundReady() && sourceMode($ch)==='soundcloud') $html.=actionForm('track-add',hidden('query',$title).btn('Найти в SoundCloud и добавить'));
+            else $html.='<a target="_blank" rel="noopener noreferrer" href="https://soundcloud.com/search/sounds?q='.rawurlencode($title).'">Поиск SoundCloud ↗</a>';
+        }
+        if ($artist) $html.='<a target="_blank" rel="noopener noreferrer" href="'.h($artist).'">Страница артиста ↗</a>';
+        $html.='</div></article>';
+    }
+    jsonOut(['html'=>$html,'hint'=>$hint?:($html?'':'Ничего не найдено. Уточните имя или название.')]);
 }

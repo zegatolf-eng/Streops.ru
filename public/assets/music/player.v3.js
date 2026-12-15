@@ -159,6 +159,53 @@
       });
     }).catch(fail);
   }
+  // Keep the next element detached until the server confirms the new queue head.
+  let incoming=null;
+  function clearFade(){
+    if(!incoming)return;
+    const {audio,owner}=incoming;
+    incoming=null;
+    audio.pause();audio.removeAttribute('src');audio.load();
+    if(owner===frame)owner.volume=volume/100;
+  }
+  function blend(){
+    if(frame && !frame.isConnected && incoming){mount();return;}
+    if(!ready || frame?.tagName!=='AUDIO' || !frame.isConnected || !outputGranted){clearFade();return;}
+    const plan=frame.parentElement.querySelector('.fade-plan')?.dataset;
+    const remaining=frame.duration-frame.currentTime;
+    if(incoming && (incoming.id!==plan?.next || incoming.owner!==frame))clearFade();
+    if(!plan?.next || !Number.isFinite(remaining) || remaining>Number(plan.seconds)+5){clearFade();return;}
+    if(frame.ended){
+      if(incoming && performance.now()-incoming.started>9000)clearFade();
+      return;
+    }
+    if(!incoming){
+      const audio=new Audio();
+      audio.preload='auto';audio.volume=0;audio.src=plan.src;
+      incoming={id:plan.next,audio,owner:frame,started:0};
+    }
+    const item=incoming, audio=item.audio;
+    const length=Math.min(Number(plan.seconds),frame.duration/2,audio.duration/2);
+    if(audio.error || audio.ended || !Number.isFinite(length) || !length || remaining>length || frame.seeking){
+      if(item.started)clearFade();
+      return;
+    }
+    if(frame.paused || suspended || frame.readyState<3){audio.pause();return;}
+    if(audio.readyState<3 || item.failed){frame.volume=volume/100;return;}
+    if(audio.paused && !item.pending){
+      item.pending=true;
+      audio.play().then(()=>{if(incoming!==item)audio.pause();}).catch(e=>{
+        if(e.name!=='AbortError')item.failed=true;
+      }).finally(()=>item.pending=false);
+    }
+    if(audio.paused)return;
+    item.started=performance.now();
+    const t=Math.max(0,Math.min(1,1-remaining/length));
+    frame.volume=volume/100*Math.cos(t*Math.PI/2);
+    audio.volume=volume/100*Math.sin(t*Math.PI/2);
+  }
+  setInterval(blend,60);
+  window.addEventListener('pagehide',clearFade);
   function mountAudio(audio) {
     const status=audio.parentElement.querySelector('.audio-status');
     const start=audio.parentElement.querySelector('.song-start');
@@ -170,11 +217,11 @@
       status.textContent=error.name==='NotAllowedError'?'Нажмите «Включить трек», чтобы разрешить звук.':'Не удалось воспроизвести MP3. Проверьте файл или выберите следующий трек.';
     });
     player={
-      play:play, pause:()=>audio.pause(), setVolume:v=>audio.volume=v/100,
+      play:play, pause:()=>{audio.pause();incoming?.audio.pause();}, setVolume:v=>{audio.volume=v/100;if(incoming)blend();},
       mute:()=>audio.muted=true, unMute:()=>audio.muted=false,
       getDuration:()=>Number.isFinite(audio.duration)?audio.duration:0,
       getCurrentTime:()=>audio.currentTime, getPlayerState:()=>audio.paused?2:1,
-      seekTo:t=>{if(audio.readyState) audio.currentTime=t;}
+      seekTo:t=>{clearFade();if(audio.readyState) audio.currentTime=t;}
     };
     audio.onpause=()=>{if(audio===frame)playback('paused');};
     audio.onwaiting=()=>{if(audio===frame)playback('loading');};
@@ -207,8 +254,16 @@
       if(label && label.closest('#music-player').dataset.id!=='0' && label.textContent!=='Плеер в другой вкладке') label.textContent='Плеер в другой вкладке';
       return;
     }
-    const next=document.querySelector('#music-player [data-song],#obs [data-song]');
+    let next=document.querySelector('#music-player [data-song],#obs [data-song]');
     if (next!==frame) {
+      if(incoming?.started && incoming.id===next?.dataset.song && next.tagName==='AUDIO' &&
+         incoming.audio.src===next.src && !incoming.audio.ended && !incoming.audio.error){
+        const warmed=incoming.audio;
+        incoming=null;
+        warmed.dataset.song=next.dataset.song;
+        next.replaceWith(warmed);
+        next=warmed;
+      } else clearFade();
       if(frame?.tagName==='AUDIO'){frame.pause();frame.removeAttribute('src');frame.load();}
       frame=next; player=null; ready=false; failure=false;resume=false;
       if(panel && !remote())volume=browserVolume;

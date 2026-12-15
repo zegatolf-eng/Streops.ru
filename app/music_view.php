@@ -73,7 +73,7 @@ function audioDeck(array $ch,?array $current,?array $next,array $mix): string {
         'obs'=>'Звук идёт только в OBS. Команды могут занимать несколько секунд.',
         default=>$output['connected']?'OBS подключён. Сейчас звук идёт в браузере.':'Для эфира подключите <a href="/panel/widgets">виджет «Текущий трек»</a> в OBS.',
     };
-    return $main.'<small class="song-route-note">'.$note.'</small></section>';
+    return $main.fadePlan($ch,$current,$next).'<small class="song-route-note">'.$note.'</small></section>';
 }
 function musicContent(array $ch,bool $withLibrary=false): string {
     $items=sql("SELECT * FROM tracks WHERE channel_id=? AND status IN ('queued','playing') ORDER BY position,id LIMIT 101",[$ch['id']])->fetchAll();
@@ -110,6 +110,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     return $main.($queue?'':emptyText('В очереди пока нет треков.')).'</section>';
 }
 function musicScreen(array $ch): array {
+    if (query('catalog-search')!=='') catalogResults($ch,query('catalog-search'));
     if (query('audio')!=='') libraryStream($ch);
     if (query('cover')!=='') libraryCover($ch,query('cover'));
     if (query('picks')==='1') jsonOut(['html'=>mixSuggestions($ch),'channel'=>(string)$ch['id']]);
@@ -134,6 +135,9 @@ function musicScreen(array $ch): array {
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
+    $settings.='<label>Плавный переход между MP3<select name="fade">';
+    foreach ([0,2,4,6,8] as $seconds) $settings.='<option value="'.$seconds.'"'.((int)($opts['fade']??4)===$seconds?' selected':'').'>'.($seconds?$seconds.' сек.':'Выключен').'</option>';
+    $settings.='</select></label><p>Когда следующая песня уже в очереди, она вступает до окончания текущей. Работает в браузере и OBS.</p>';
     $settings.='<h3>Источники и вывод звука</h3><p>MP3 и SoundCloud воспроизводятся в браузере. Для вывода в OBS добавьте ссылку виджета «Текущий трек» как источник «Браузер», затем выберите «В эфир · OBS».</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
     $history='';

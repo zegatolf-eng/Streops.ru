@@ -35,3 +35,16 @@ try {
     checkAudio(trackParts(['url'=>'library:m0123456789a','title'=>'Кино — Группа крови'])===['Группа крови','Кино'],'MP3 metadata');
 } finally { unlink($file); }
 echo "Audio tags, covers and sources OK\n";
+
+require_once __DIR__.'/../app/library.php';
+function h(mixed $v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
+function songOptions(array $ch): array { return $ch; }
+$one=['id'=>1,'url'=>'library:m00000000001','video_id'=>'m00000000001'];
+$two=['id'=>2,'url'=>'library:m00000000002','video_id'=>'m00000000002'];
+$sc=['id'=>3,'url'=>'https://soundcloud.com/test/track','video_id'=>'sc0000000001'];
+checkAudio(str_contains(fadePlan([],$one,$two),'data-seconds="4" data-next="2"'),'default overlap');
+checkAudio(str_contains(fadePlan(['fade'=>6],$one,$two,'abc'),'?audio=m00000000002&amp;client=abc'),'OBS preloading');
+foreach ([[$one,null],[$one,$sc],[$sc,$two],[null,$one]] as [$from,$to])
+    checkAudio(str_contains(fadePlan([],$from,$to),'data-src=""'),'unsupported transition');
+checkAudio(str_contains(fadePlan(['fade'=>0],$one,$two),'data-src=""'),'disabled overlap');
+echo "Crossfade planning OK\n";
