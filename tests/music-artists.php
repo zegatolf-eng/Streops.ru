@@ -75,3 +75,6 @@ $shared=['shared'=>true,'secret'=>hash('sha256','test'),'provider'=>'octav'];
 checkArtist($status===200 && mixAiParse($body,$profile)===['Artist A','Artist B'],'shared OctavAPI request');
 $config['OCTAVAPI_KEY']='rotated';
 try {mixAiCall($profile,$shared);throw new RuntimeException('stale credential sent');} catch(UserError) {}
+checkArtist(artistNames('Шут и Король')[0]==='Король и Шут','artist name in reversed order');
+checkArtist(artistNames('шут король')[0]==='Король и Шут','omitted conjunction');
+checkArtist(artistNames('Шут')[0]==='Шут','partial name not force-matched');

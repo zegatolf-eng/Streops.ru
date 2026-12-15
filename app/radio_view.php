@@ -19,6 +19,7 @@ function artistPicker(array $ch,array $profile): string {
             ($id==='mine'?' <span data-artist-count>'.count($profile['artists']).'</span>':'').'</button>';
     }
     $out.='</div><div class="artist-find"><input type="search" aria-label="Поиск и добавление исполнителя" name="extra" autocomplete="off" maxlength="1320" placeholder="Дора, Монеточка, Морген…"><button type="button" data-artist-add hidden>Добавить</button></div></div>'.
+        (octavEnabled($ch) && (int)$ch['owner_id']===(int)($_SESSION['uid']??0)?'<button type="button" class="button" data-find-ai hidden>Найти с ИИ</button>':'').
         '<div class="artist-caption" aria-live="polite">Загружаем исполнителей…</div>'.
         '<div class="artist-grid" role="group" aria-label="Исполнители"></div><div class="artist-empty" hidden></div>'.
         '<div class="artist-notice" role="status"></div><div data-artist-values hidden>';
@@ -32,22 +33,14 @@ function mixAiPanel(array $ch,array $profile): string {
     if (!$opt) return '<div class="artist-ai"><small>Найти похожих исполнителей с помощью ИИ</small>'.$link.'</div>';
     $used=mixAiUsed($ch);
     $octav=octavEnabled($ch);
-    $out='<div class="artist-ai"><div><b>Похожие исполнители</b><small>'.mixAiName($opt).(!empty($opt['shared'])?' · общий доступ':'').' · запросов сегодня '.$used.($octav?'':' из '.$opt['limit']).' · '.$link.'</small></div>';
+    $out='<div class="artist-ai"><b>Похожие исполнители</b>';
     $summary=pref($ch,'mix-ai-picks')['summary']??'';
     if ($names && $summary) $out.='<small>'.h($summary).'</small>';
-    $error=pref($ch,'mix-ai-error');
-    if ($octav && ($error['taste']??'')===artistTasteId($profile)) $out.='<small role="status">'.h($error['message']).'</small>';
     $feedback=$octav?pref($ch,'mix-feedback'):[];
-    if ($octav && empty($profile['ai_feedback'])) {
-        $out.='<small>Автообновление выключено. Откройте «Мои вкусы», отметьте обновление через OctavAPI и сохраните выбор.</small><button type="button" class="button" data-open-dialog="mix-dialog">Настроить автообновление</button>';
-    }
-    if ($octav && !empty($profile['ai_feedback'])) {
-        $out.='<small>Автообновление · '.(int)($feedback['count']??0).' из 3 треков</small>';
-        $out.='<small role="status">'.h(mixAutoStatus($feedback)).'</small>';
-        if (!empty($feedback['pending']) && $feedback['pending']<=time()) $out.='<div hidden>'.actionForm('mix-sync',hidden('batch',$feedback['revision']),'mix-sync').'</div>';
-    }
+    if (!empty($profile['ai_feedback']) && !empty($feedback['pending']) && $feedback['pending']<=time())
+        $out.='<div hidden>'.actionForm('mix-sync',hidden('batch',$feedback['revision']),'mix-sync').'</div>';
     if (!$profile['artists'] && !$profile['genres'] && !($octav && (pref($ch,'song-favorites') || !empty($feedback['recent'])))) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
-    elseif (!$octav && $used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
+    elseif (!$octav && $used>=$opt['limit']) $out.='<small>Новая подборка будет доступна завтра</small>';
     else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, до 60 последних дизлайков, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? '.(!empty($opt['shared'])?'Запрос оплатит STREOPS.':'Один платный запрос с вашего баланса API.'));
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
@@ -70,12 +63,12 @@ function mixDialog(array $ch): string {
     $form.='</select></label><label>Не повторять треки<select name="hours">';
     foreach (MIX_HOURS as $h) $form.='<option value="'.$h.'"'.($p['hours']===$h?' selected':'').'>'.$h.' ч</option>';
     $form.='</select></label></div>';
-    $form.='<small>Для автоподбора нужен ключ YouTube Data API v3.</small>';
+
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
-    if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять через OctavAPI по вкусам, лайкам, дизлайкам и прослушиваниям</label><small>После сохранения OctavAPI будет получать всех выбранных артистов, названия всех избранных песен, до 60 последних дизлайков и реакции на последние 12 треков. Платный запрос при изменении вкусов, избранного, дизлайков и после каждых трёх треков. Без имён зрителей.</small>';
-    $form.='<small>Для поиска передаём музыкальному сервису исполнителя или жанр. При пустой очереди автоподбор начнёт воспроизведение сразу.</small>'.
+    if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять рекомендации автоматически</label><small>OctavAPI учитывает вкусы, избранное, дизлайки и историю прослушиваний. Запросы оплачиваются с баланса API.</small>';
+    $form.=
         '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
     return $dialog.actionForm('mix-profile',$form,'mix-form').'</dialog>';
@@ -86,10 +79,8 @@ function mixBar(array $ch,array $state,?array $current): string {
     $caption=$active?'После заказов подберём трек под ваши вкусы.':'После заказов плеер остановится.';
     if ($isMix) $caption=$state['why'].($active?'':' · Автоподбор выключен');
     elseif (!$current && $state['message']!=='') $caption=$state['message'];
-    $notice=octavEnabled($ch) && !empty(mixProfile($ch)['ai_feedback'])
-        ? '<small role="status">'.h(mixAutoStatus(pref($ch,'mix-feedback'))).'</small>' : '';
     $out='<section id="mix-strip" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-strip'.($active?' mix-on':'').'"><div class="mix-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'.
-        '<div class="mix-description"><b>Мой микс</b><small>'.h($caption).'</small>'.$notice.'</div>'.
+        '<div class="mix-description"><b>Мой микс</b><small>'.h($caption).'</small></div>'.
         actionForm('song-auto',hidden('enabled',$active?'0':'1').'<button class="button mix-toggle" role="switch" aria-checked="'.($active?'true':'false').'"><span>Автовоспроизведение</span><i></i></button>').
         '<button type="button" class="button" data-open-dialog="mix-dialog">Мои вкусы</button>';
     if ($active && !$current) $out.=actionForm('mix-refresh',btn('Подобрать трек'));
@@ -99,7 +90,7 @@ function mixBar(array $ch,array $state,?array $current): string {
 function mixSuggestions(array $ch): string {
     $items=mixWeighted($ch);
     $profile=mixProfile($ch);
-    $msg=MIX_STYLES[$profile['style']].' · пауза артиста 3 трека, после пропуска 5 · без повторов '.$profile['hours'].' ч';
+    $msg=MIX_STYLES[$profile['style']];
     $out='<section id="mix-picks" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
         actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
     if (!$items) {

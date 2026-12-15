@@ -79,16 +79,27 @@ function artistDirectory(): array {
 function artistKey(string $name): string {
     return str_replace('ё','е',mb_strtolower(trim($name)));
 }
+function artistWordKey(string $name): string {
+    $words=array_diff(preg_split('/[^\pL\pN]+/u',artistKey($name),-1,PREG_SPLIT_NO_EMPTY),['и','and','i']);
+    sort($words,SORT_STRING);
+    return count($words)>1?implode(' ',$words):'';
+}
 function artistNames(string $name): array {
-    static $index;
+    static $index,$unordered=[];
     if (!isset($index)) {
         $index=[];
         foreach (artistDirectory() as $artist) {
             $names=[$artist['name'],...($artist['aliases']??[])];
-            foreach ($names as $alias) $index[artistKey($alias)]=$names;
+            foreach ($names as $alias) {
+                $index[artistKey($alias)]=$names;
+                $key=artistWordKey($alias);
+                if ($key==='') continue;
+                if (isset($unordered[$key]) && $unordered[$key]!==$names) $unordered[$key]=[];
+                else $unordered[$key]=$names;
+            }
         }
     }
-    return $index[artistKey($name)]??[$name];
+    return $index[artistKey($name)]??(($unordered[artistWordKey($name)]??[])?:[$name]);
 }
 function canonicalArtists(array $names): array {
     $out=[];

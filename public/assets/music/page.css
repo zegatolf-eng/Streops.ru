@@ -388,3 +388,5 @@ streops-artists{display:block;min-width:0}
 .deck-meta .track-reactions{display:flex;gap:6px;flex-shrink:0}
 #music-player .track-reactions button[aria-label="Снять дизлайк"] svg{color:#ff967e;fill:none}
 #song-favorites .event-row form{margin:0}
+#mix-dialog [data-find-ai]{float:right;margin:6px 0 6px 8px;min-height:30px;font-size:12px;padding:4px 12px}
+#mix-dialog .artist-grid{clear:both}

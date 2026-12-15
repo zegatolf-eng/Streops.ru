@@ -95,7 +95,7 @@ function panelPost(array $u,array $ch): never {
         $_SESSION=[]; session_destroy(); go('/login');
     }
     if ($action==='channel-switch') switchChannel($u);
-    if (in_array($action,['mix-ai-settings','mix-ai','mix-sync'],true)) mixAiAction($ch,$action);
+    if (in_array($action,['mix-ai-settings','mix-ai','mix-sync','artist-ai'],true)) mixAiAction($ch,$action);
     if (in_array($action,['team-add','team-remove'],true)) teamChange($u,$ch,$action);
     if ($action==='faceit') {
         $nickname=post('nickname');

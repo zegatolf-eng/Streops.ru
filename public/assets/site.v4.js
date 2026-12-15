@@ -132,8 +132,7 @@ async function syncTaste(){
     if(!response.ok || !(await response.json()).ok)throw Error();
     await refreshMixPicks(musicRevision);
   }catch{
-    const status=form.closest('.artist-ai')?.querySelector('[role=status]');
-    if(status)status.textContent='Не удалось подтвердить обновление. Проверьте подключение и задачу cron.';
+    // Pending feedback is also processed by the worker.
   }
   finally{
     syncingTaste=false;

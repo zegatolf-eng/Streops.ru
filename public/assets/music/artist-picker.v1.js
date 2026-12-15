@@ -6,6 +6,39 @@
   const latin=value=>value.replace(/[а-я]/g,ch=>letters[ch]);
   const keys=name=>{const key=compact(name);return [...new Set([key,latin(key)])].filter(Boolean);};
 
+  const words=name=>lower(name).match(/[\p{L}\p{N}]+/gu)?.filter(w=>!['и','and','i'].includes(w)).map(w=>latin(compact(w))).sort().join(' ')||'';
+  const covers=new Map();
+  function online(name){
+    const key=lower(name);
+    if(!covers.has(key)){
+      const request=fetch('/panel/music?artists=1&catalog-search='+encodeURIComponent(name))
+        .then(r=>r.json()).then(data=>data.artists||[]).catch(()=>[]);
+      covers.set(key,request);
+      if(covers.size>80)covers.delete(covers.keys().next().value);
+    }
+    return covers.get(key);
+  }
+  let attempts=[];
+  const artwork=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      artwork.unobserve(target);
+      const img=target.querySelector('img');
+      const name=img.dataset.artist;
+      attempts=attempts.filter(t=>Date.now()-t<60000);
+      if(!covers.has(lower(name))){
+        if(attempts.length>=(img.dataset.priority?14:6))continue;
+        attempts.push(Date.now());
+      }
+      online(name).then(items=>{
+        const hit=items.find(item=>item.cover && compact(item.name)===compact(name));
+        if(hit && target.isConnected && img.src!==hit.cover){
+          img.onerror=()=>{img.hidden=true;};
+          img.src=hit.cover;img.hidden=false;
+        }
+      });
+    }
+  });
   // Bounded edit distance with adjacent transpositions. Only used after exact and partial matches.
   function closeTo(a,b,limit){
     if(Math.abs(a.length-b.length)>limit)return false;
@@ -60,6 +93,30 @@
       this.tab='catalog';
       this.search=this.querySelector('[name=extra]');
       this.add=this.querySelector('[data-artist-add]');
+      this.ai=this.querySelector('[data-find-ai]');
+      this.ai?.addEventListener('click',async()=>{
+        const term=this.search.value.trim();
+        if(!term || !confirm('Отправить название в OctavAPI для поиска исполнителя и похожих групп? Запрос платный.'))return;
+        clearTimeout(this.lookup);
+        this.ai.disabled=true;
+        this.ai.textContent='Ищем…';
+        const form=this.closest('form');
+        const body=new FormData();
+        for(const key of ['csrf','context'])if(form.elements[key])body.set(key,form.elements[key].value);
+        body.set('action','artist-ai');body.set('term',term);body.set('musicAjax','1');
+        try{
+          const result=await fetch(form.getAttribute('action'),{method:'POST',body});
+          const {names}=await result.json();
+          if(!this.isConnected || term!==this.search.value.trim())return;
+          if(!names?.length)throw Error();
+          this.pool.matches=names;
+          this.aiTerm=term;
+          this.notice.textContent='';
+          this.index();this.render();
+        }catch{
+          if(term===this.search.value.trim())this.notice.textContent='Не удалось уточнить имя. Можно добавить его вручную.';
+        }finally{this.ai.disabled=false;this.ai.textContent='Найти с ИИ';}
+      });
       this.grid=this.querySelector('.artist-grid');
       this.notice=this.querySelector('.artist-notice');
       this.values=this.querySelector('[data-artist-values]');
@@ -79,11 +136,10 @@
         this.render();
         clearTimeout(this.lookup);
         const q=this.search.value.trim();
-        if(q.length>=3 && q.length<=64 && !/[,;:/]/.test(q) && !this.byName.has(lower(q))){
+        if(q.length>=3 && q.length<=64 && !/[,;:/]/.test(q) && !this.exact){
           this.lookup=setTimeout(async()=>{
             try{
-              const res=await fetch('/panel/music?artists=1&catalog-search='+encodeURIComponent(q));
-              const {artists}=await res.json();
+              const artists=await online(q);
               if(!artists?.length || !this.isConnected || this.search.value.trim()!==q || this.touched)return;
               this.pool.online=artists.map(item=>({...item,term:q}));
               this.index();this.render();
@@ -127,7 +183,7 @@
         const key=lower(item.name);
         let entry=this.byName.get(key);
         if(!entry){
-          entry={name:item.name,records:{},keys:[...new Set([item.name,...(item.aliases||[])].flatMap(keys))]};
+          entry={name:item.name,records:{},words:[item.name,...(item.aliases||[])].map(words),keys:[...new Set([item.name,...(item.aliases||[])].flatMap(keys))]};
           this.entries.set(key,entry);
           this.byName.set(key,entry);
           for(const alias of item.aliases||[])this.byName.set(lower(alias),entry);
@@ -159,6 +215,9 @@
     render(){
       const query=this.search.value.trim();
       const terms=keys(query);
+      const sorted=words(query);
+      this.exact=false;
+      if(this.ai)this.ai.hidden=query.length<2 || query.length>64 || /[,;:/]/.test(query);
       let caption='';
       for(const tab of this.querySelectorAll('[data-artists]')){
         const active=tab.dataset.artists===this.tab;
@@ -169,7 +228,7 @@
         const matched=[];
         if(terms.length && !/[,;]/.test(query)){
           for(const entry of this.entries.values()){
-            const score=rank(entry,terms);
+            const score=sorted.includes(' ') && entry.words.includes(sorted)?0:rank(entry,terms);
             if(Number.isFinite(score))matched.push({entry,score});
           }
         }
@@ -178,10 +237,15 @@
         for(const entry of this.groups.online||[]){
           if(entry.records.online.term===query && !this.results.includes(entry))this.results.push(entry);
         }
-        const exact=matched[0]?.score===0;
+        const exact=this.exact=matched[0]?.score===0;
         caption=exact?'Точное совпадение':matched.length?'Поиск по всем спискам · найдено '+matched.length:'Поиск по всем спискам';
         if(exact && matched.length>1)caption+=' и похожие имена';
         this.suggested=matched[0]?.entry;
+        if(this.aiTerm===query && this.groups.matches?.length){
+          this.suggested=this.groups.matches[0];
+          this.results=[this.suggested];
+          caption='Возможно, вы искали';
+        }
       }else{
         this.results=this.tab==='mine'?[...this.selected].map(name=>this.byName.get(lower(name))):this.groups[this.tab];
         if(this.tab==='catalog')caption+=' · всего '+this.results.length;
@@ -195,6 +259,7 @@
       empty.hidden=this.results.length>0;
       empty.textContent=query?'Нажмите «Добавить», чтобы сохранить своё имя или несколько имён через запятую.':'Выберите артистов из каталога или добавьте их через поиск.';
       this.grid.hidden=!this.results.length;
+      this.releaseImages();
       this.grid.replaceChildren();
       this.grid.scrollTop=0;
       this.shown=0;
@@ -212,9 +277,10 @@
         const more=element('button','button artist-more','Показать ещё');
         more.type='button';more.dataset.loadArtists='';
         fragment.append(more);
-      }else if(this.suggested && this.results.length<=3){
-        const also=(this.suggested.records.catalog?.related||[]).map(name=>this.byName.get(lower(name)))
-          .filter(item=>item && !this.results.includes(item)).slice(0,5);
+      }else if(this.suggested && (this.exact || this.results.length<=3)){
+        const also=(this.aiTerm===this.search.value.trim()?this.groups.matches.slice(1):
+            (this.suggested.records.catalog?.related||[]).map(name=>this.byName.get(lower(name))))
+          .filter(item=>item && !this.results.includes(item)).slice(0,6);
         if(also.length){
           fragment.append(element('div','artist-also','Похожие исполнители · '+this.suggested.name));
           for(const entry of also)fragment.append(this.card(entry));
@@ -222,6 +288,8 @@
       }
       this.grid.append(fragment);
     }
+    releaseImages(){this.grid.querySelectorAll('.artist-record').forEach(art=>artwork.unobserve(art));}
+    disconnectedCallback(){this.releaseImages();}
     card(entry){
       const {name,records}=entry;
       const record=(!this.search.value.trim() && records[this.tab])||records.catalog||records.ru||records.us||records.online||{};
@@ -235,13 +303,16 @@
       letter.setAttribute('aria-hidden','true');
       poster.append(letter);
       const photo=records.catalog?.photo;
-      const url=record.cover||(photo?'https://is1-ssl.mzstatic.com/image/thumb/'+photo+'/300x300bb.jpg':'');
-      if(url){
+      const url=record.cover||records.online?.cover||records.ru?.cover||records.us?.cover||(photo?'https://is1-ssl.mzstatic.com/image/thumb/'+photo+'/300x300bb.jpg':'');
+      {
         const art=element('span','artist-record');
         const image=new Image(300,300);
         image.alt='';image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
-        image.onerror=()=>{image.hidden=true;};
-        image.src=url;
+        image.dataset.artist=name;
+        if(records.matches || this.suggested===entry)image.dataset.priority='1';
+        image.onerror=()=>{image.hidden=true;if(art.isConnected)artwork.observe(art);};
+        if(url)image.src=url;
+        else {image.hidden=true;artwork.observe(art);}
         art.append(image);
         if(record.rank)art.append(element('span','artist-rank','#'+record.rank));
         poster.append(art);
@@ -272,7 +343,7 @@
       return true;
     }
     prepare(body){
-      if(this.search.value.trim() && !this.touched && (!this.suggested || this.byName.has(lower(this.search.value))) && !this.addTyped())return false;
+      if(this.search.value.trim() && !this.touched && (!this.suggested || this.exact || this.aiTerm===this.search.value.trim()) && !this.addTyped())return false;
       body.delete('extra');
       body.delete('artists[]');
       for(const name of this.selected)body.append('artists[]',name);
