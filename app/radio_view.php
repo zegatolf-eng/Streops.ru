@@ -48,7 +48,7 @@ function mixAiPanel(array $ch,array $profile): string {
     }
     if (!$profile['artists'] && !$profile['genres'] && !($octav && (pref($ch,'song-favorites') || !empty($feedback['recent'])))) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
     elseif (!$octav && $used>=$opt['limit']) $out.='<small>Следующая попытка в 00:00 UTC</small>';
-    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? '.(!empty($opt['shared'])?'Запрос оплатит STREOPS.':'Один платный запрос с вашего баланса API.'));
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, до 60 последних дизлайков, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? '.(!empty($opt['shared'])?'Запрос оплатит STREOPS.':'Один платный запрос с вашего баланса API.'));
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
 }
@@ -74,7 +74,7 @@ function mixDialog(array $ch): string {
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
-    if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять через OctavAPI по вкусам, лайкам и прослушиваниям</label><small>После сохранения OctavAPI будет получать всех выбранных артистов, названия всех избранных песен и реакции на последние 12 треков. Платный запрос при изменении вкусов, избранного и после каждых трёх треков. Без имён зрителей.</small>';
+    if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять через OctavAPI по вкусам, лайкам, дизлайкам и прослушиваниям</label><small>После сохранения OctavAPI будет получать всех выбранных артистов, названия всех избранных песен, до 60 последних дизлайков и реакции на последние 12 треков. Платный запрос при изменении вкусов, избранного, дизлайков и после каждых трёх треков. Без имён зрителей.</small>';
     $form.='<small>Для поиска передаём музыкальному сервису исполнителя или жанр. При пустой очереди автоподбор начнёт воспроизведение сразу.</small>'.
         '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';

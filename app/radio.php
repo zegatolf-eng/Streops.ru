@@ -173,6 +173,22 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
             if ($key!=='') $favoritesByName[' '.$key.' ']=$name;
         }
     }
+    $avoid=[];
+    foreach ($profile['dislikes']??[] as $badUrl=>$badTitle) {
+        $blocked[$badUrl]=true;
+        $key=mixIdentity($badTitle);
+        if ($key!=='') $titles[$key]=true;
+        foreach (mixCredits(['title'=>$badTitle]) as $credit)
+            $avoid[$credit]=($avoid[$credit]??0)+1;
+    }
+    $neighbors=[];
+    if ($avoid) {
+        foreach (artistDirectory() as $artist) {
+            if (!array_intersect_key($avoid,array_flip(mixArtistKeys($artist['name'])))) continue;
+            foreach ($artist['related']??[] as $related)
+                foreach (mixArtistKeys($related) as $credit) $neighbors[$credit]=true;
+        }
+    }
     $out=[]; $versions=[];
     foreach ($items as $item) {
         $url=$item['url'];
@@ -225,6 +241,15 @@ function mixWeights(array $items,array $profile,array $history,array $recent,arr
         if (array_intersect_key(array_flip(mixCredits($item)),$resting)) continue;
         $weight*=1+0.25*($item['originalScore']??0);
         if (!empty($item['originalScore']) && $item['originalScore']===3) $why.=' · Topic';
+        $credits=array_flip(mixCredits($item));
+        $negative=array_intersect_key($avoid,$credits);
+        if (!$favorite && !$negative && array_intersect_key($neighbors,$credits)) $weight*=0.45;
+        if ($negative && !$favorite) {
+            if (max($negative)>=2) continue;
+            $weight*=0.12;
+            $item['match']=0;
+            $item['deprioritized']=true;
+        }
         $item['why']=$why; $item['weight']=$weight;
         $identity=mixIdentity($item['title']);
         if ($identity!=='' && isset($versions[$identity])) {
@@ -254,7 +279,7 @@ function mixDiscoveries(array $items,array $profile,array $suggested): array {
     foreach ($suggested as $name) $new=array_merge($new,mixArtistKeys($name));
     $pool=array_filter($items,static function($item) use($known,$new) {
         $keys=mixCredits($item);
-        return !array_intersect($keys,$known) && array_intersect($keys,$new);
+        return empty($item['deprioritized']) && !array_intersect($keys,$known) && array_intersect($keys,$new);
     });
     return array_filter($pool,fn($item)=>empty($item['heard']))?:$pool;
 }
@@ -285,6 +310,7 @@ function mixWeighted(array $ch): array {
         if ($row['status']==='playing') $profile['playing']=$row;
     }
     $profile['similar']=similarArtists($ch,$profile);
+    $profile['dislikes']=pref($ch,'song-dislikes');
     return mixWeights(mixCandidates($ch,$history,$favorites),$profile,$history,
         pref($ch,'mix-recent'),$favorites,$blocked,time());
 }

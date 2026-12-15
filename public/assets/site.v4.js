@@ -448,7 +448,11 @@ if (music) {
           window.dispatchEvent(new Event('streops-redraw'));
         }
         document.getElementById('music-queue').replaceWith(doc.getElementById('music-queue'));
-        if(dialog?.open) dialog.close();
+        if(dialog?.open && dialog.id==='song-favorites' && body.get('action')==='song-favorite'){
+          const top=dialog.scrollTop;
+          dialog.innerHTML=doc.getElementById(dialog.id).innerHTML;
+          dialog.scrollTop=top;
+        } else if(dialog?.open) dialog.close();
         for(const selector of ['#mix-strip','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
           if(selector==='#mix-picks' && !doc.querySelector('#mix-picks'))continue;
           if(selector==='.library-bar' && body.get('action')!=='library')continue;

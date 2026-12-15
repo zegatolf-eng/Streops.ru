@@ -385,3 +385,6 @@ streops-artists{display:block;min-width:0}
 .yt-help{margin:10px auto;max-width:520px;font:14px/1.5 var(--ui);color:#e7dfd9}
 .yt-help summary{cursor:pointer;color:#ffc39c}
 .yt-help .button{margin:4px 4px 4px 0;white-space:normal}
+.deck-meta .track-reactions{display:flex;gap:6px;flex-shrink:0}
+#music-player .track-reactions button[aria-label="Снять дизлайк"] svg{color:#ff967e;fill:none}
+#song-favorites .event-row form{margin:0}

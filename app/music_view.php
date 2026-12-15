@@ -15,6 +15,7 @@ function playerIcon(string $key): string {
         'imgPause'=>'<path class="a-play" fill="currentColor" stroke="none" d="M6 3.9a1 1 0 0 1 1.55-.84L21 11.16a1 1 0 0 1 0 1.68L7.55 20.94A1 1 0 0 1 6 20z"/><path class="a-pause" stroke-width="4" d="M8 5v14M16 5v14"/>',
         'imgSound'=>'<path d="M3 9h4l5-4v14l-5-4H3z"/><path class="a-loud" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5a10 10 0 0 1 0 14"/><path class="a-muted" d="m16 10 5 5m0-5-5 5"/>',
         'imgStop'=>'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
+        'dislike'=>'<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
         'love'=>'<path d="M20.5 5.8a5.4 5.4 0 0 0-7.7 0l-.8.8-.8-.8a5.45 5.45 0 0 0-7.7 7.7L12 21l8.5-7.5a5.4 5.4 0 0 0 0-7.7Z"/>',
     ];
     $seconds=in_array($key,['imgBack','imgForward'],true)?'<text x="12" y="16" stroke="none" fill="currentColor" font-size="8" text-anchor="middle" font-weight="700">10</text>':'';
@@ -48,7 +49,14 @@ function audioDeck(array $ch,?array $current,?array $next,array $mix): string {
         actionForm('music-output',hidden('mode','obs').'<button class="button" aria-pressed="'.($mode==='obs'?'true':'false').'"'.($output['connected']?'':' disabled title="Подключите виджет «Текущий трек»"').'>В эфир · OBS</button>').'</div></header>'.
         '<div class="deck-art">'.coverTag($ch,$current??$next??[],'',true).'</div>'.
         '<div class="deck-meta"><div><h2>'.h($title).'</h2><p>'.h($artist?:($current?songLabel($current):'')).'</p></div>';
-    if ($id) $main.=actionForm('song-favorite',hidden('id',$id).deckButton('love','Избранное',false,true,' aria-pressed="'.(in_array($current['url'],pref($ch,'song-favorites'),true)?'true':'false').'"'));
+    $negative=pref($ch,'song-dislikes');
+    if ($id) {
+        $down=isset($negative[$current['url']]);
+        $main.='<div class="track-reactions">'.
+            actionForm('song-favorite',hidden('id',$id).hidden('url',$current['url']).hidden('reaction',$down?'restore':'dislike').
+                deckButton('dislike',$down?'Снять дизлайк':'Не нравится',false,true,' aria-pressed="'.($down?'true':'false').'"')).
+            actionForm('song-favorite',hidden('id',$id).deckButton('love','Избранное',false,true,' aria-pressed="'.(in_array($current['url'],pref($ch,'song-favorites'),true)?'true':'false').'"')).'</div>';
+    }
     $main.='</div><div class="song-seek"><output data-clock>0:00</output><input type="range" min="0" max="100" step="0.1" value="0" aria-label="Позиция трека" data-seek disabled><output data-length>–:––</output></div><div class="song-transport">'.
         deckButton('imgPrev','В начало трека',!$usable).deckButton('imgBack','Назад на 10 секунд',!$usable);
     if (!$id && $next) {
@@ -149,11 +157,20 @@ function musicScreen(array $ch): array {
     $fav='';
     foreach (pref($ch,'song-favorites') as $url) {
         $item=row('SELECT title,url FROM tracks WHERE channel_id=? AND url=? ORDER BY id DESC LIMIT 1',[$ch['id'],$url]);
+        $fav.='<div class="event-row">'.($item?coverTag($ch,$item):'').'<b>'.h($item['title']??'Недоступная запись').'</b>';
         if ($item && !str_starts_with($url,'yt:')) {
-            $fav.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b><button type="button" class="button" data-find-favorite="'.h($url).'">Найти версию</button></div>';
-            continue;
+            $fav.='<button type="button" class="button" data-find-favorite="'.h($url).'">Найти версию</button>';
+        } elseif ($item) {
+            $fav.=audioTrack($item)?actionForm('track-add',hidden('title',$item['title']).hidden('url',$url).btn('В очередь')):actionForm('track-add',hidden('query',$item['title']).btn('Найти аудиоверсию'));
         }
-        if ($item) $fav.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b>'.(audioTrack($item)?actionForm('track-add',hidden('title',$item['title']).hidden('url',$url).btn('В очередь')):actionForm('track-add',hidden('query',$item['title']).btn('Найти аудиоверсию'))).'</div>';
+        $fav.=actionForm('song-favorite',hidden('reaction','remove').hidden('url',$url).btn('Убрать')).'</div>';
     }
-    return [$main,$side.musicDialog('song-favorites','Избранные треки',$fav?:emptyText('Нажмите сердце у играющего трека.'))];
+    $fav=$fav?:emptyText('Нажмите сердце у играющего трека.');
+    $negative=pref($ch,'song-dislikes');
+    if ($negative) {
+        $fav.='<h3>Не нравится</h3><small>Эти записи исключены из микса. Похожие песни будут попадаться реже.</small>';
+        foreach (array_reverse($negative,true) as $url=>$title)
+            $fav.='<div class="event-row"><b>'.h($title).'</b>'.actionForm('song-favorite',hidden('reaction','restore').hidden('url',$url).btn('Снять дизлайк')).'</div>';
+    }
+    return [$main,$side.musicDialog('song-favorites','Избранные треки',$fav)];
 }

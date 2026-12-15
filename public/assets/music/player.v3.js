@@ -303,7 +303,7 @@
     back.className='button';back.type='button';back.textContent='К очереди';
     back.onclick=()=>stopLocal(true);
     current.querySelector('.song-output').replaceChildren(back);
-    current.querySelector('.deck-meta form')?.remove();
+    current.querySelector('.deck-meta .track-reactions')?.remove();
     current.querySelector('.sc-credit')?.remove();
     current.querySelector('.track-art').src=item.cover||'/assets/music/record.svg';
     current.querySelector('h2').textContent=item.title;

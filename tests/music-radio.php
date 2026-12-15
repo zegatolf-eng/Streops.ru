@@ -69,3 +69,15 @@ $discovery=mixDiscoveries([
     'fresh'=>['title'=>'Кино — Другая песня'],
 ],['artists'=>['Дора']],['Кино','Dora']);
 verify(array_keys($discovery)===['fresh'],'discoveries avoid selected aliases and prefer unheard songs');
+$candidates=[
+    ['url'=>'other-version','title'=>'Дора — Зима (Official Video)'],
+    ['url'=>'other','title'=>'Dora — Весна'],
+    ['url'=>'peer','title'=>'Мэйби Бэйби — Лето'],
+];
+$before=mixWeights($candidates,$profile,[],[],[],[],$now);
+$profile['dislikes']=['original'=>'Дора — Зима'];
+$after=mixWeights($candidates,$profile,[],[],[],[],$now);
+verify(isset($before['other-version']) && !isset($after['other-version']),'dislike also hides same recording under another URL');
+foreach (['other','peer'] as $key) verify(isset($after[$key]) && $after[$key]['weight']<$before[$key]['weight'],'dislike lowers artist and related artist weights');
+$profile['dislikes']['second']='Дора — Осень';
+verify(!isset(mixWeights($candidates,$profile,[],[],[],[],$now)['other']),'repeated dislikes suppress artist aliases');

@@ -215,12 +215,40 @@ function panelPost(array $u,array $ch): never {
     if ($action==='song-favorite' || $action==='song-ended') {
         atomic(function() use($ch,$cid,$action) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+            $intent=post('reaction');
+            if ($action==='song-favorite' && in_array($intent,['remove','restore'],true)) {
+                $url=post('url');
+                if ($intent==='remove') {
+                    $list=pref($ch,'song-favorites');
+                    if (!in_array($url,$list,true)) return;
+                    setPref($ch,'song-favorites',array_values(array_diff($list,[$url])));
+                } else {
+                    $list=pref($ch,'song-dislikes');
+                    if (!isset($list[$url])) return;
+                    unset($list[$url]);
+                    setPref($ch,'song-dislikes',$list);
+                }
+                mixQueueFeedback($ch);
+                return;
+            }
             $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$cid,(int)post('id')]);
             if (!$track) return;
-            $favorites=pref($ch,'song-favorites');
             if ($action==='song-favorite') {
-                if (in_array($track['url'],$favorites,true)) $favorites=array_diff($favorites,[$track['url']]);
-                else { if (count($favorites)>=100) throw new UserError('В избранном уже 100 треков.'); $favorites[]=$track['url']; }
+                $url=$track['url'];
+                $favorites=pref($ch,'song-favorites');
+                $negative=pref($ch,'song-dislikes');
+                if ($intent==='dislike') {
+                    if (isset($negative[$url])) return;
+                    $negative[$url]=$track['title'];
+                    $favorites=array_diff($favorites,[$url]);
+                } elseif (in_array($url,$favorites,true)) {
+                    $favorites=array_diff($favorites,[$url]);
+                } else {
+                    if (count($favorites)>=100) throw new UserError('В избранном уже 100 треков.');
+                    $favorites[]=$url;
+                    unset($negative[$url]);
+                }
+                setPref($ch,'song-dislikes',$negative);
                 setPref($ch,'song-favorites',array_values($favorites));
                 mixQueueFeedback($ch);
                 return;
