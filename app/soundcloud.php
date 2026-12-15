@@ -2,9 +2,7 @@
 declare(strict_types=1);
 
 function sourceMode(array $ch): string {
-    $mode=pref($ch,'library-mode');
-    if (!empty($mode['enabled']) || ($mode['source']??'')==='library') return 'library';
-    return !$mode && pref($ch,'library')?'library':'audius';
+    return 'youtube';
 }
 
 function soundUrl(string $input): string {
@@ -15,6 +13,7 @@ function soundUrl(string $input): string {
     return 'https://soundcloud.com/'.$m[1].'/'.$m[2];
 }
 function songLabel(array $track): string {
+    if (str_starts_with($track['url'],'yt:')) return 'YouTube';
     if (str_starts_with($track['url'],'jamendo:')) return 'Jamendo';
     if (str_starts_with($track['url'],'audius:')) return 'Audius';
     if (str_starts_with($track['url'],'library:')) return 'MP3';

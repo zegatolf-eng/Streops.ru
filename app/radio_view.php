@@ -56,9 +56,7 @@ function mixDialog(array $ch): string {
     $form.='</select></label><label>Не повторять треки<select name="hours">';
     foreach (MIX_HOURS as $h) $form.='<option value="'.$h.'"'.($p['hours']===$h?' selected':'').'>'.$h.' ч</option>';
     $form.='</select></label></div>';
-    $mode=sourceMode($ch);
-    if ($mode==='library') $form.='<small>Сейчас выбраны ваши MP3. Для точного подбора называйте файлы «Исполнитель — Название».</small>';
-    elseif (!mixOnline($mode)) $form.='<small>У выбранного сервиса нет ключа поиска. В миксе доступны только ваши избранные треки этого сервиса. Можно переключиться на «Мои MP3».</small>';
+    $form.='<small>Для автоподбора нужен ключ YouTube Data API v3.</small>';
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }

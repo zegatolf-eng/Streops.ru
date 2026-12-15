@@ -38,8 +38,10 @@ foreach (['https://music.yandex.ru.fake/track/345','https://music.yandex.ru/albu
           'https://music.apple.com/ru/album/name/456','https://open.spotify.com/track/invalid'] as $url) {
     try {externalSongTitle($url);throw new RuntimeException('Invalid link accepted');} catch(UserError) {}
 }
+function actionForm($action,$body,$class){return $body;}
+function hidden($name,$value){return h($value);}
 $row=listeningRow('am:456','<script>','Кино','/assets/music/record.svg','Поиск полной записи',false);
-verifyListening(!str_contains($row,'<script>') && !str_contains($row,'href=') && str_contains($row,'data-edition="am:456"') && !str_contains($row,'<iframe'),'safe inline play');
+verifyListening(!str_contains($row,'<script>') && !str_contains($row,'href=') && str_contains($row,'Слушать') && !str_contains($row,'<iframe'),'safe inline play');
 echo "Direct playback, search, metadata and source restrictions OK\n";
 
 $ref=recordingMeta('Дора','Дорадура',134000);

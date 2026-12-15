@@ -107,7 +107,7 @@
         }
       },2300);
     }else if(state==='playing' || state==='blocked') clearTimeout(failedTimer);
-    const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите «Включить трек»',failed:'Ошибка воспроизведения'};
+    const labels={loading:'Загрузка',playing:'Играет',paused:'Пауза',blocked:'Нажмите ▶ на видео',failed:'Ошибка воспроизведения'};
     if(widget) widget.dataset.state=state;
     if(state==='playing' && suspended){player.pause();return;}
     if(state==='playing')failure=false;
@@ -120,6 +120,7 @@
   });
   function dispose(audio){
     if(!audio)return;
+    if(audio.dataset.video){clearTimeout(audio.timeout);audio.yt?.destroy();audio.replaceChildren();return;}
     audio.pause();audio.removeAttribute('src');audio.load();
   }
   // Keep the next element detached until the server confirms the new queue head.
@@ -169,7 +170,7 @@
     audio.volume=volume/100*Math.sin(t*Math.PI/2);
   }
   setInterval(blend,60);
-  window.addEventListener('pagehide',()=>{clearFade();frame?.pause();});
+  window.addEventListener('pagehide',()=>{clearFade();if(ready)player.pause();});
   let context,leveling=false;
   const graphs=new WeakMap();
   function level(audio){
@@ -330,6 +331,81 @@
     playback('loading');mountAudio(audio);redraw();
     window.dispatchEvent(new Event('listen-focus'));
   });
+  let youtubeAPI;
+  function loadYoutube(){
+    if(window.YT?.Player)return Promise.resolve(window.YT);
+    if(!youtubeAPI)youtubeAPI=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      const timeout=setTimeout(()=>reject(Error()),12000);
+      window.onYouTubeIframeAPIReady=()=>{clearTimeout(timeout);resolve(window.YT);};
+      script.onerror=()=>{clearTimeout(timeout);reject(Error());};
+      script.src='https://www.youtube.com/iframe_api';
+      document.head.append(script);
+    }).catch(error=>{youtubeAPI=null;throw error;});
+    return youtubeAPI;
+  }
+  async function mountYoutube(stage){
+    const status=stage.parentElement.querySelector('.audio-status');
+    const start=stage.parentElement.querySelector('.song-start');
+    const active=()=>stage===frame&&stage.isConnected;
+    const message=text=>{if(status)status.textContent=text;};
+    const fail=text=>{
+      if(!active())return;
+      failure=true;playback('failed');message(text);
+      if(start){start.hidden=false;start.textContent='Повторить';start.onclick=()=>{
+        clearTimeout(failedTimer);dispose(stage);frame=null;ready=false;mount();
+      };}
+    };
+    try{
+      const api=await loadYoutube();
+      if(!active())return;
+      const embed=document.createElement('iframe');
+      embed.title='YouTube';
+      embed.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+      embed.referrerPolicy='strict-origin-when-cross-origin';
+      embed.src='https://www.youtube-nocookie.com/embed/'+stage.dataset.video+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin);
+      stage.replaceChildren(embed);
+      stage.timeout=setTimeout(()=>fail('Нет ответа от YouTube. Проверьте подключение.'),15000);
+      stage.yt=new api.Player(embed,{host:'https://www.youtube-nocookie.com',events:{
+        onReady:({target:p})=>{
+          if(!active()||stage.yt!==p)return;
+          clearTimeout(stage.timeout);
+          player={play:()=>p.playVideo(),pause:()=>p.pauseVideo(),mute:()=>p.mute(),unMute:()=>p.unMute(),
+            setVolume:v=>p.setVolume(v),getDuration:()=>p.getDuration(),getCurrentTime:()=>p.getCurrentTime(),
+            getPlayerState:()=>p.getPlayerState(),seekTo:t=>p.seekTo(t,true)};
+          ready=true;failure=false;
+          const quiet=widget?!!latestRemote?.quiet:suspended;
+          suspended=false;
+          apply(widget?(latestRemote?.volume??75):volume,quiet);
+          if(!quiet)p.playVideo();else {resume=true;playback('paused');}
+          applyRemote();
+        },
+        onAutoplayBlocked:()=>{if(active()){playback('blocked');message('Нажмите ▶ на видео для запуска.');}},
+        onError:e=>{clearTimeout(stage.timeout);fail('YouTube · ошибка '+e.data+'. Попробуйте другую версию песни.');},
+        onStateChange:e=>{
+          if(!active()||stage.yt!==e.target)return;
+          if(e.data===1){message('');if(start)start.hidden=true;playback('playing');}
+          if(e.data===2)playback('paused');
+          if(e.data===3)playback('loading');
+          if(e.data===0){
+            if(widget)window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:stage.dataset.song}));
+            else stage.parentElement.querySelector('.song-ended')?.requestSubmit();
+          }
+        }
+      }});
+    }catch{
+      if(!active())return;
+      const fallback=document.createElement('iframe');
+      fallback.title='YouTube';
+      fallback.referrerPolicy='strict-origin-when-cross-origin';
+      fallback.allow='fullscreen; encrypted-media';
+      fallback.src='https://www.youtube-nocookie.com/embed/'+stage.dataset.video+'?playsinline=1';
+      stage.replaceChildren(fallback);
+      playback('blocked');
+      message('Управление YouTube не загрузилось. Используйте кнопки на видео или повторите подключение.');
+      if(start){start.hidden=false;start.textContent='Повторить';start.onclick=()=>{dispose(stage);frame=null;ready=false;mount();};}
+    }
+  }
   function mount() {
     if(local)return;
     if(!outputGranted){
@@ -352,6 +428,7 @@
       dispose(old);
       if(panel && !remote())volume=browserVolume;
       if(frame) playback('loading');
+      if(frame?.dataset.video)return mountYoutube(frame);
       if(frame?.tagName==='AUDIO') return mountAudio(frame);
     }
   }
@@ -419,6 +496,7 @@
       frame.wantPlay=play;
       if(play && failure){
         clearTimeout(failedTimer);failure=false;
+        if(frame.dataset.video){frame.yt.loadVideoById(frame.dataset.video);return;}
         frame.load();
       }
       play?player.play():player.pause();

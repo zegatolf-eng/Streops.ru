@@ -37,8 +37,7 @@ function trackUrl(string $url): array {
 }
 // Preserve old titles, URLs, history and queue positions. Only audio can start automatically.
 function unavailableOrders(): string {
-    $filter="status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'library:%' AND url NOT LIKE 'audius:%' AND url NOT LIKE 'jamendo:%'";
-    return $filter;
+    return "status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'yt:%'";
 }
 function reviewVideoOrders(array $ch): void {
     sql("UPDATE tracks SET status='queued',video_id=NULL WHERE channel_id=? AND ".unavailableOrders(),[$ch['id']]);
@@ -229,12 +228,12 @@ function panelPost(array $u,array $ch): never {
         go('/panel/music');
     }
     if ($action==='track-add') {
+        if ((int)$ch['owner_id']!==$uid) throw new UserError('Добавлять музыку в панели может владелец канала.');
         $title=post('title');
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
-        [$url,$video,$resolvedTitle]=libraryOrder($ch,post('query')?:post('url'),$title);
+        [$url,$video,$resolvedTitle]=ytOrder(post('query')?:post('url'));
         if ($title==='') $title=$resolvedTitle;
-        $owner=(int)$ch['owner_id']===$uid;
-        if (!$owner || !$video) throw new UserError('Добавлять музыку в панели может владелец канала.');
+
         $now=post('intent')==='now';
         atomic(function() use($ch,$cid,$title,$url,$video,$now) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
@@ -265,7 +264,7 @@ function panelPost(array $u,array $ch): never {
         $id=(int)post('id');
         $item=row("SELECT * FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid]);
         if (!$item) throw new UserError('Этот заказ уже изменился.');
-        [$url,$video,$title]=libraryOrder($ch,post('url'));
+        [$url,$video,$title]=ytOrder(post('url'));
         atomic(function() use($cid,$url,$video,$title,$id) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             if (!row("SELECT id FROM tracks WHERE id=? AND channel_id=? AND video_id IS NULL AND status='queued'",[$id,$cid])) throw new UserError('Этот заказ уже изменился.');
@@ -453,7 +452,7 @@ function widgetResponse(string $hash): never {
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
         $html='<div class="obs-track">'.($playing && $obsClient?coverTag($record,$playing,$client,true):'').'<h2>'.h($playing['title']??'Очередь пуста').'</h2>'.'</div>';
         $output=musicOutput($record);
-        if ($playing && audioTrack($playing) && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
+        if ($playing && str_starts_with($playing['url'],'yt:') && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
             $auto=mixOptions($record);
             $autoSong=$auto['enabled'] && (int)$auto['song']===(int)$playing['id'];
             $html.=songMedia($playing,$client).fadePlan($record,$playing,nextAudioOrder($record),$client);

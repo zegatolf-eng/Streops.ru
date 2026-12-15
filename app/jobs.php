@@ -81,14 +81,9 @@ function validateSong(array $ch,array $job,array $payload): ?array {
     checkViewerQuota($ch['id'],$job,$opts);
     limit('song-search:'.$ch['id'].':'.$job['actor_id'],5,60);
     $input=trim($payload['input']??'');
-    if (str_starts_with($input,'library:') && sourceMode($ch)!=='library') throw new UserError('Фонотека не выбрана для заказов.');
-    if ($opts['review'] &&
-        preg_match('~^https://music\.yandex\.(?:ru|com)/~i',$input)) {
-        [$url]=trackUrl($input);
-        return [$url,null,'Трек Яндекс Музыки'];
-    }
-    if (sourceMode($ch)==='library' && preg_match('~^(?:https?://|(?:m\.|www\.)?soundcloud\.com/)~i',$input)) throw new UserError('Закажите трек из фонотеки.');
-    return libraryOrder($ch,$input,'',$opts);
+    [$url,$video,$title]=ytOrder($input,(int)$opts['minutes']);
+    if ($opts['review'] && preg_match('~^https://music\.yandex\.(ru|com)/~i',$input)) $video=null;
+    return [$url,$video,$title];
 }
 function finishSong(array $ch,array $job,array $track): void {
     [$url,$video,$title]=$track;

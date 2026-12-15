@@ -120,6 +120,7 @@ function cacheSoundCover(string $url,mixed $raw): void {
 }
 function coverSource(array $ch,array $track,string $widget=''): string {
     $url=$track['url']??'';
+    if (preg_match('/^yt:([a-zA-Z0-9_-]{11})$/D',$url,$m)) return 'https://i.ytimg.com/vi/'.$m[1].'/mqdefault.jpg';
     if (str_starts_with($url,'jamendo:')) return jamendoIndex(substr($url,8))['art']??'/assets/music/record.svg';
     if (str_starts_with($url,'audius:')) {
         $entry=audiusRead(substr($url,7));
@@ -141,6 +142,7 @@ function coverTag(array $ch,array $track,string $widget='',bool $main=false): st
     return '<img class="track-art" src="'.h($src).'" data-image-fallback="/assets/music/record.svg" alt="" width="56" height="56" referrerpolicy="no-referrer"'.($main?'':' loading="lazy"').'>';
 }
 function audioTrack(array $track): bool {
+    if (preg_match('/^yt:[a-zA-Z0-9_-]{11}$/D',$track['url'])) return true;
     return preg_match('/^jamendo:[0-9]{1,18}$/D',$track['url']) || (bool)preg_match('/^audius:[a-zA-Z0-9]{3,16}$/D',$track['url']) || str_starts_with($track['url'],'library:');
 }
 function trackParts(array $track): array {

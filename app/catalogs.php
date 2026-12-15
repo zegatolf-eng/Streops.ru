@@ -117,43 +117,119 @@ function brainzRows(array $records): array {
     }
     return array_values($items);
 }
-function brainzResults(string $term): never {
-    $key=hash('sha256',mb_strtolower($term));
-    $file=ROOT.'/var/mb-'.$key[0].'.json';
+function artistPages(string $term): never {
+    $id=query('artist-id');
+    $offset=max(0,min(100000,(int)query('offset')));
+    if ($id!=='' && !preg_match('/^[a-f0-9-]{36}$/D',$id)) jsonOut(['error'=>'Неверный код исполнителя.']);
+    $endpoint=$id?'recording':'artist';
+    $params=$id?['artist'=>$id,'offset'=>$offset,'limit'=>50]:['query'=>'artist:"'.addcslashes(artistNames($term)[0],'"\\').'"','limit'=>16];
+    $path=$endpoint.'/?'.http_build_query($params+['fmt'=>'json']);
+    $key=hash('sha256',$path.'|'.$term);
+    $file=ROOT.'/var/artists13-'.$key[0].'.json';
     $cache=is_file($file)?data(file_get_contents($file)):[];
     $entry=$cache[$key]??[];
-    $hint='';
     if (($entry['time']??0)<time()-86400) {
         $gate=fopen(ROOT.'/var/mb.lock','c+');
-        if (!$gate || !flock($gate,LOCK_EX|LOCK_NB) || microtime(true)-(float)stream_get_contents($gate)<1.1) {
-            jsonOut(['error'=>'Повторите поиск MusicBrainz через пару секунд.']);
-        }
+        if (!$gate || !flock($gate,LOCK_EX|LOCK_NB)) jsonOut(['error'=>'Повторите поиск через секунду.']);
+        $wait=1.1+min(microtime(true),(float)stream_get_contents($gate))-microtime(true);
+        if ($wait>0) usleep((int)($wait*1000000));
         rewind($gate);
         ftruncate($gate,0);
         fwrite($gate,(string)microtime(true));
         fclose($gate);
-        $phrase=addcslashes($term,'"\\');
-        $params=['query'=>'artist:"'.$phrase.'" OR recording:"'.$phrase.'"','fmt'=>'json','limit'=>20];
-        $req=function_exists('curl_init')?curl_init('https://musicbrainz.org/ws/2/recording/?'.http_build_query($params)):null;
-        $result=null;
-        if ($req) {
-            curl_setopt_array($req,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>6,
-                CURLOPT_MAXFILESIZE=>2097152,CURLOPT_USERAGENT=>'STREOPS/1.12 (https://streops.ru)']);
-            $result=json_decode((string)curl_exec($req),true);
-        }
-        if (is_array($result['recordings']??null)) {
-            $entry=$cache[$key]=['time'=>time(),'items'=>brainzRows($result['recordings'])];
+        try {
+            [$status,$body]=twitchHttp('https://musicbrainz.org/ws/2/'.$path,'GET',['User-Agent: STREOPS/1.13 (https://streops.ru)']);
+        } catch(UserError) { $status=0; }
+        if ($status===200 && isset($body[$endpoint.'s'])) {
+            $items=[];
+            if ($id) {
+                foreach ($body['recordings'] as $row) {
+                    $row['artist-credit']??=[['name'=>$term]];
+                    $items[]=$row;
+                }
+                $items=brainzRows($items);
+            } else foreach ($body['artists'] as $a) {
+                $items[]=['id'=>$a['id'],'name'=>$a['name'],'info'=>$a['disambiguation']??$a['country']??''];
+            }
+            $entry=$cache[$key]=['items'=>$items,'time'=>time(),'more'=>$id && $offset+50<($body['recording-count']??0)];
             file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
-        } elseif (!isset($entry['items'])) jsonOut(['error'=>'MusicBrainz временно недоступен. Попробуйте «Полные треки».']);
-        else $hint='Показаны сохранённые результаты.';
+        } elseif (!$entry) jsonOut(['error'=>'Каталог исполнителей временно недоступен. Повторите поиск.']);
     }
     $html='';
-    $needle=mixText($term);
-    $rank=fn($item)=>mixText($item["artist"])===$needle?0:(mixText($item["song"])===$needle?1:2);
-    usort($entry["items"],fn($a,$b)=>$rank($a)<=>$rank($b));
     foreach ($entry['items'] as $item) {
-        $html.=listeningRow('mb:'.$item['id'],$item['song'],$item['artist'],'/assets/music/record.svg',
-            'MusicBrainz · Найти полную запись',false,$item['seconds']);
+        if ($id) $html.=listeningRow('mb:'.$item['id'],$item['song'],$item['artist'],'/assets/music/record.svg','YouTube',false,$item['seconds']);
+        else $html.='<article class="found-artist"><button class="button" type="button" data-artist-id="'.h($item['id']).'" data-name="'.h($item['name']).'">'.h($item['name']).'</button><small>'.h($item['info']).'</small><button type="button" class="button" data-taste="'.h($item['name']).'">В мои вкусы</button></article>';
     }
-    jsonOut(['more'=>$html,'count'=>count($entry['items']),'hint'=>$hint]);
+    if ($entry['more']) $html.='<button type="button" class="button" data-artist-id="'.h($id).'" data-offset="'.($offset+50).'" data-name="'.h($term).'">Ещё треки</button>';
+    jsonOut(['html'=>$html]);
+}
+function ytId(string $value): string {
+    if (preg_match('/^yt:([\w-]{11})$/D',$value,$m)) return $m[1];
+    if (!preg_match('~^(?:https?://)?(?:(?:www|music|m)\.)?(youtube\.com|youtu\.be)/([^#]+)~i',$value,$m)) return '';
+    $path=explode('?',$m[2],2);
+    parse_str($path[1]??'',$args);
+    $id=strtolower($m[1])==='youtu.be'?$path[0]:($path[0]==='watch'?($args['v']??''):preg_replace('~^(?:embed|shorts|live)/~','',$path[0]));
+    return is_string($id) && preg_match('/^[a-zA-Z0-9_-]{11}$/D',$id)?$id:'';
+}
+function ytApi(string $method,array $params): array {
+    $token=trim(cfg('YOUTUBE_API_KEY')?:cfg('YOUTUBE_DATA_API_KEY'));
+    if (!$token) throw new UserError('Добавьте YOUTUBE_API_KEY в .env для поиска по названию.');
+    try {
+        [$status,$body]=twitchHttp('https://www.googleapis.com/youtube/v3/'.$method.'?'.http_build_query($params),'GET',['X-Goog-Api-Key: '.$token]);
+    } catch(UserError) {throw new UserError('YouTube временно недоступен.');}
+    if ($status!==200) throw new UserError('Проверьте ключ и квоту YouTube Data API v3.');
+    return $body['items']??[];
+}
+function ytRows(array $rows): array {
+    $items=[];
+    foreach ($rows as $row) {
+        $id=$row['id']??'';
+        $s=$row['snippet']??[];
+        $title=$s['title']??'';
+        if (!preg_match('/^[a-zA-Z0-9_-]{11}$/D',$id) || !$title || nonSong($title) ||
+            ($s['categoryId']??'')!=='10' || empty($row['status']['embeddable']) ||
+            ($row['status']['privacyStatus']??'')==='private' ||
+            !preg_match('/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/D',$row['contentDetails']['duration']??'',$m)) continue;
+        $seconds=3600*(int)($m[1]??0)+60*(int)($m[2]??0)+(int)($m[3]??0);
+        if (!$seconds) continue;
+        $artist=preg_replace('/ - Topic$/','',$s['channelTitle']??'');
+        $url='yt:'.$id;
+        $items[$url]=['url'=>$url,'video_id'=>$id,'duration'=>$seconds,'artist'=>$artist,
+            'title'=>mb_substr(preg_match('/\s[—–-]\s/u',$title)||!$artist?$title:$artist.' — '.$title,0,160),
+            'tags'=>'','fetched'=>time()];
+    }
+    return $items;
+}
+function ytSongs(string $term,int $minutes=0): array {
+    $id=ytId($term);
+    if (!$id && preg_match('~^(?:https?://|www\.)~i',$term)) $term=externalSongTitle($term);
+    if (!$id && mb_strlen($term)>200) throw new UserError('Сократите запрос.');
+    $key=hash('sha256',$id?'id:'.$id:'q:'.mb_strtolower($term));
+    $file=ROOT.'/var/yt13-'.$key[0].'.json';
+    $cache=is_file($file)?data(file_get_contents($file)):[];
+    if (($cache[$key]['time']??0)<time()-86400) {
+        $params=['part'=>'snippet,contentDetails,status'];
+        if ($id) $params['id']=$id;
+        elseif ($term==='') $params+=['chart'=>'mostPopular','videoCategoryId'=>'10','maxResults'=>30];
+        else {
+            limit('yt-search',20,60);
+            $found=ytApi('search',['part'=>'snippet','type'=>'video','q'=>gameRequest($term)?songSearchText($term):$term,
+                'videoCategoryId'=>'10','videoEmbeddable'=>'true','videoSyndicated'=>'true','maxResults'=>15]);
+            $params['id']=implode(',',array_column(array_column($found,'id'),'videoId'));
+        }
+        $items=($params['id']??null)===''?[]:ytRows(ytApi('videos',$params));
+        $cache[$key]=['time'=>time(),'items'=>$items];
+        file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
+    }
+    return array_filter($cache[$key]['items'],fn($row)=>!$minutes||$row['duration']<=$minutes*60);
+}
+function ytOrder(string $term,int $minutes=0): array {
+    $term=trim($term);
+    if ($term==='') throw new UserError('Введите название трека.');
+    $id=ytId($term);
+    if ($id && !$minutes && !cfg('YOUTUBE_API_KEY') && !cfg('YOUTUBE_DATA_API_KEY')) return ['yt:'.$id,$id,'YouTube · '.$id];
+    $items=ytSongs($term,$minutes);
+    if (!$items) throw new UserError('Нет подходящих музыкальных видео. Попробуйте другое название или ссылку.');
+    $item=reset($items);
+    return [$item['url'],$item['video_id'],$item['title']];
 }

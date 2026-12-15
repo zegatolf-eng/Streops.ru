@@ -145,7 +145,7 @@ function listeningRow(string $url,string $title,string $artist,string $art,strin
         $play='<button class="button listen-now" type="submit" name="intent" value="now" aria-label="Слушать '.h($title).'">'.playerIcon('imgPause').'<span>Слушать</span></button>';
         $actions=actionForm('track-add',hidden('query',$url).$play.'<button class="button queue-add" type="submit" name="intent" value="queue" title="В очередь" aria-label="В очередь · '.h($title).'">+</button>','listen-actions');
     } else {
-        $actions='<button class="button find-recording" type="button" data-edition="'.h($url).'" data-label="'.h($title).'" data-by="'.h($artist).'" data-seconds="'.$seconds.'" aria-label="Найти запись '.h($title).'">Найти</button>';
+        $actions=actionForm('track-add',hidden('query',trim($artist.' '.$title)).'<button class="button listen-now" type="submit" name="intent" value="now">Слушать</button><button type="submit" class="button queue-add" name="intent" value="queue" aria-label="В очередь">+</button>','listen-actions');
     }
     return '<article class="listen-row">'.$image.$name.$actions.'</article>';
 }
