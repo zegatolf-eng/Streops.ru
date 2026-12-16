@@ -8,10 +8,28 @@
     /^\/(?:docs|legal)(?:\/|$)/.test(url.pathname));
   const music=url=>url.pathname.replace(/\/$/,'')==='/panel/music';
   let view,scroll=0;
+  // Leave the mounted iframe in its original document. CSS reserves room
+  // for it only while the browser is playing a YouTube order.
+  const back=document.createElement('a');
+  back.href='/panel/music';
+  back.className='music-return';
+  back.textContent='К музыке →';
+  document.body.append(back);
+  const option=document.createElement('label');
+  option.className='check music-follow';
+  const toggle=document.createElement('input');
+  toggle.type='checkbox';
+  toggle.checked=true;
+  try{toggle.checked=localStorage.getItem('streops-follow-video')!=='off';}catch{}
+  option.append(toggle,'Продолжать YouTube в других разделах с компактным видео');
+  deck().before(option);
+  toggle.addEventListener('change',()=>{
+    try{localStorage.setItem('streops-follow-video',toggle.checked?'on':'off');}catch{}
+  });
   function close(){
     if(!view)return;
     view.remove();view=null;
-    document.body.classList.remove('music-browsing');
+    document.body.classList.remove('music-browsing','video-stopped');
     document.title=title;
     window.scrollTo(0,scroll);
   }
@@ -22,7 +40,10 @@
       scroll=window.scrollY;
       document.querySelectorAll('dialog[open]').forEach(d=>d.close());
       document.body.classList.add('music-browsing');
-      window.dispatchEvent(new Event('music-away'));
+      if(!toggle.checked){
+        document.body.classList.add('video-stopped');
+        window.dispatchEvent(new Event('music-away'));
+      }
     }
     const page=document.createElement('iframe');
     page.className='music-page';page.title='Раздел STREOPS';

@@ -5,9 +5,9 @@ web="$HOME/www/streops.ru"
 test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.31.0.tar.gz -o "$tmp/release.tgz"
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.32.0.tar.gz -o "$tmp/release.tgz"
 tar -xzf "$tmp/release.tgz" -C "$tmp"
-cd "$tmp/Streops.ru-1.31.0"
+cd "$tmp/Streops.ru-1.32.0"
 for file in app/bootstrap.php app/catalogs.php app/listening.php app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
     /opt/php/8.3/bin/php -l "$file" >/dev/null
 done
@@ -71,7 +71,7 @@ PATCH
     fi
 fi
 if test -f "$app/.env"; then chmod 600 "$app/.env"; fi
-echo 'STREOPS 1.31.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
+echo 'STREOPS 1.32.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
 echo 'Если используете OBS, обновите источник «Текущий трек» в OBS.'
 
 if [ "${1:-}" = "--octav" ]; then

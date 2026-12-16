@@ -564,3 +564,18 @@ body.music-browsing{overflow:hidden;margin:0}
 #library-dialog .event-row b{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
 #library-dialog .event-row form{display:flex;gap:6px;flex-wrap:wrap}
 #library-dialog input{max-width:100%;min-width:0}
+.music-follow{display:flex;align-items:center;gap:9px;font-size:14px;padding:4px 2px}
+.music-return{display:none}
+.music-browsing:not(.video-stopped):has(#music-player .yt-stage){--video-width:clamp(288px,23vw,356px)}
+.music-browsing:not(.video-stopped):has(#music-player .yt-stage) .music-page{width:calc(100% - var(--video-width))}
+.music-browsing:not(.video-stopped) #music-player .yt-stage{position:fixed;visibility:visible;pointer-events:auto;top:0;right:0;width:var(--video-width);height:200px;margin:0;z-index:9991}
+.music-browsing:not(.video-stopped):has(#music-player .yt-stage) .music-return{display:block;position:fixed;top:200px;right:0;width:var(--video-width);box-sizing:border-box;background:#191919;color:#fff;text-align:center;padding:14px;text-decoration:none;z-index:9991}
+.music-browsing:not(.video-stopped) #music-player:has(.yt-stage) .song-deck{display:flex;flex-direction:column;visibility:visible;pointer-events:auto;position:fixed;inset:250px 0 0 auto;width:var(--video-width);background:#121110;padding:16px;box-sizing:border-box;overflow:auto;z-index:9991}
+.music-browsing:not(.video-stopped) #music-player:has(.yt-stage) .song-deck :is(.deck-top,.deck-art,.track-reactions,.song-seek,.song-transport){display:none}
+@media(max-width:1050px) and (min-height:501px){
+ .music-browsing:not(.video-stopped):has(#music-player .yt-stage){--video-width:min(100%,356px)}
+ .music-browsing:not(.video-stopped) #music-player .yt-stage{right:50%;transform:translateX(50%)}
+ .music-browsing:not(.video-stopped):has(#music-player .yt-stage) .music-page{inset:200px 0 0;width:100%;height:calc(100dvh - 200px)}
+ .music-browsing:not(.video-stopped):has(#music-player .yt-stage) .music-return,.music-browsing:not(.video-stopped) #music-player:has(.yt-stage) .song-deck{display:none}
+}
+@media(max-height:500px){.music-browsing:not(.video-stopped):has(#music-player .yt-stage){--video-width:200px}}

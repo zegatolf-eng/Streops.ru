@@ -807,6 +807,7 @@ function setupDashboardAudio(){
   const box=()=>home.querySelector('[data-hm]');
   const deck=()=>parent.document.getElementById('music-player');
   const audio=()=>deck()?.querySelector('audio');
+  const control=()=>deck()?.querySelector('[data-player="imgPause"]');
   let timer, pending=Promise.resolve();
   function sync(){
     const el=box();
@@ -815,14 +816,19 @@ function setupDashboardAudio(){
     const volume=deck()?.querySelector('[data-volume]')?.value ?? localStorage.getItem('streops-music-volume') ?? 75;
     slider.value=volume;
     el.querySelector('output').textContent=volume+'%';
-    const playing=audio() && !audio().paused;
+    const playing=audio()?!audio().paused:control()?.classList.contains('is-playing');
     const play=el.querySelector('[data-hm-play]');
     play.setAttribute('aria-pressed',String(!!playing));
     play.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
-    play.title=audio()?play.getAttribute('aria-label'):'Воспроизвести в разделе «Музыка»';
+    play.title=control()?play.getAttribute('aria-label'):'Воспроизвести в разделе «Музыка»';
   }
   sync();
   new MutationObserver(sync).observe(home,{childList:true});
+  if(parent!==window){
+    const observer=new MutationObserver(sync);
+    observer.observe(parent.document.querySelector('.dashboard-music'),{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+    window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+  }
   async function send(el,command){
     const data=new FormData(el.querySelector('form'));
     data.set('volume',el.querySelector('input[type=range]').value);
@@ -858,7 +864,7 @@ function setupDashboardAudio(){
     }else if(el.dataset.hm==='obs'){
       const on=btn.getAttribute('aria-pressed')==='true';
       await send(el,on?'pause':'play');
-    }else if(audio()){
+    }else if(control() && deck().dataset.id===el.dataset.id && (audio() || !parent.document.body.classList.contains('video-stopped'))){
       deck().querySelector('[data-player="imgPause"]').click();setTimeout(sync,150);
     }else{
       const original=deck();
