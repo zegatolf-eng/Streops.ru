@@ -15,35 +15,21 @@
   back.className='music-return';
   back.textContent='К музыке →';
   document.body.append(back);
-  const option=document.createElement('label');
-  option.className='check music-follow';
-  const toggle=document.createElement('input');
-  toggle.type='checkbox';
-  toggle.checked=true;
-  try{toggle.checked=localStorage.getItem('streops-follow-video')!=='off';}catch{}
-  option.append(toggle,'Продолжать YouTube в других разделах с компактным видео');
-  deck().before(option);
-  toggle.addEventListener('change',()=>{
-    try{localStorage.setItem('streops-follow-video',toggle.checked?'on':'off');}catch{}
-  });
   function close(){
     if(!view)return;
     view.remove();view=null;
-    document.body.classList.remove('music-browsing','video-stopped');
+    document.body.classList.remove('music-browsing');
     document.title=title;
     window.scrollTo(0,scroll);
   }
   function visit(url,push=true){
+    window.dispatchEvent(new Event('streops-route-change'));
     if(push)history.pushState({streopsMusic:true},'',url);
     if(music(url)){close();if(url.hash==='#music-queue')document.getElementById('music-queue')?.scrollIntoView();return;}
     if(!view){
       scroll=window.scrollY;
       document.querySelectorAll('dialog[open]').forEach(d=>d.close());
       document.body.classList.add('music-browsing');
-      if(!toggle.checked){
-        document.body.classList.add('video-stopped');
-        window.dispatchEvent(new Event('music-away'));
-      }
     }
     const page=document.createElement('iframe');
     page.className='music-page';page.title='Раздел STREOPS';
@@ -63,7 +49,7 @@
         const action=e.target.elements?.namedItem('action')?.value;
         if(['logout','channel-switch'].includes(action))e.target.target='_top';
       },true);
-      page.focus();
+
     });
     page.src=url.href;
     if(view)view.replaceWith(page);else document.body.append(page);
@@ -78,7 +64,7 @@
       if(view && /^https?:$/.test(url.protocol))a.target='_top';
       return;
     }
-    if(!view && (deck()?.dataset.route!=='browser' || (!deck().dataset.local && deck().dataset.id==='0')))return;
+    if(!view && deck()?.dataset.route!=='browser')return;
     event.preventDefault();
     visit(url);
   }

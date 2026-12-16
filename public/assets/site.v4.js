@@ -864,7 +864,7 @@ function setupDashboardAudio(){
     }else if(el.dataset.hm==='obs'){
       const on=btn.getAttribute('aria-pressed')==='true';
       await send(el,on?'pause':'play');
-    }else if(control() && deck().dataset.id===el.dataset.id && (audio() || !parent.document.body.classList.contains('video-stopped'))){
+    }else if(control() && deck().dataset.id===el.dataset.id){
       deck().querySelector('[data-player="imgPause"]').click();setTimeout(sync,150);
     }else{
       const original=deck();

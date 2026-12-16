@@ -7,10 +7,6 @@
   if(panel)document.addEventListener('visibilitychange',()=>{
     if(document.hidden && frame?.classList.contains('yt-stage') && ready && player?.getPlayerState()===1)player.pause();
   });
-  const videoStopped=()=>panel && document.body.classList.contains('video-stopped');
-  window.addEventListener('music-away',()=>{
-    if(frame?.dataset.video && ready)player.pause();
-  });
   const remote = () => document.querySelector('#music-player[data-route="obs"]');
   let player, frame, ready=false, suspended=false, resume=false, latestRemote;
   let volume=75, timer, lastRequest=Promise.resolve();
@@ -441,14 +437,13 @@
           const paused=moved && transfer.get('paused')==='1';
           if(moved && Number(transfer.get('at'))>0)p.seekTo(Math.min(Number(transfer.get('at')),86400),true);
           transfer=null;
-          if(!videoStopped() && !quiet && !paused && !(panel && document.hidden))p.playVideo();else {resume=quiet;playback('paused');}
+          if(!quiet && !paused && !(panel && document.hidden))p.playVideo();else {resume=quiet;playback('paused');}
           applyRemote();
         },
         onAutoplayBlocked:()=>{if(active()){playback('blocked');message('Нажмите ▶ на видео для запуска.');}},
         onError:e=>{clearTimeout(stage.timeout);fail('YouTube · ошибка '+e.data+'. Попробуйте другую версию песни.');},
         onStateChange:e=>{
           if(!active()||stage.yt!==e.target)return;
-          if(e.data===1 && videoStopped()){e.target.pauseVideo();return;}
           if(e.data===1){message('');if(start)start.hidden=true;playback('playing');}
           if(e.data===2)playback('paused');
           if(e.data===3)playback('loading');
@@ -554,7 +549,27 @@
     if(remote())saveRemote('seek',t);
     else if(ready)player.seekTo(t);
   }
+  // Only recover a pause during the layout transition of the same playing
+  // video. User input, a changed source or leaving the tab cancels recovery.
+  let navigationTimer;
+  const cancelTransition=()=>clearTimeout(navigationTimer);
+  if(panel){
+    for(const name of ['pointerdown','keydown','visibilitychange'])document.addEventListener(name,cancelTransition,true);
+    window.addEventListener('blur',cancelTransition);
+    window.addEventListener('streops-route-change',()=>{
+      cancelTransition();
+      if(!ready || !frame?.dataset.video || failure || suspended || player.getPlayerState()!==1)return;
+      const source=frame, activePlayer=player;
+      navigationTimer=setTimeout(()=>{
+        if(document.hidden || frame!==source || player!==activePlayer || !source.isConnected ||
+           failure || suspended || !ready || activePlayer.getPlayerState()!==2)return;
+        const rect=source.getBoundingClientRect();
+        if(rect.width>=200 && rect.height>=200 && rect.bottom>0 && rect.top<innerHeight)activePlayer.play();
+      },350);
+    });
+  }
   function playOrPause(play){
+    cancelTransition();
     if(suspended && play)apply(volume,false);
     if(remote())saveRemote(play?'play':'pause');
     else if(ready){

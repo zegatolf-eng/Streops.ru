@@ -16,7 +16,10 @@ constructor(el,{events}){this.events=events;window.test=this;setTimeout(()=>even
 getDuration(){return 200} getCurrentTime(){return this.pos??30} getPlayerState(){return this.state}
 playVideo(){this.state=1;this.events.onStateChange({data:1,target:this})} pauseVideo(){this.state=2;this.events.onStateChange({data:2,target:this})}setVolume(v){this.v=v}mute(){}unMute(){}seekTo(t){this.pos=t}destroy(){}
 }};window.onYouTubeIframeAPIReady()`}));
-await c.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({body:'mock player'}));
+const media=process.env.STREOPS_TEST_MP3;
+const clip=media?require('node:fs').readFileSync(media).toString('base64'):'';
+await c.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:clip?'<audio controls src="data:audio/mpeg;base64,'+clip+'"></audio><button onclick="document.getElementsByTagName(&quot;audio&quot;)[0].play()">Start</button>':'mock player'}));
+await p.addInitScript(()=>window===top && localStorage.setItem('streops-follow-video','off'));
 await p.goto(url+'/panel/music',{waitUntil:'domcontentloaded'});
 if(await p.locator('#mix-dialog[open]').count())await p.click('#mix-dialog header button');
 for (const key of ['profile','personal','metrics','history','queue','preferences','charts','shown']) {
@@ -27,6 +30,11 @@ for (const key of ['profile','personal','metrics','history','queue','preferences
 await p.waitForFunction(()=>window.test?.state===1);
 p.setDefaultTimeout(5500);
 await p.evaluate(()=>{window.first=test;test.pos=71});
+const embed=p.frameLocator('.yt-stage iframe');
+if(media){
+  await embed.locator('button').click();
+  await embed.locator('audio').evaluate(el=>el.play());
+}
 
 await p.click('.sidebar a[href="/panel"]');
 const child=p.frameLocator('.music-page');
@@ -53,6 +61,11 @@ assert.equal(await p.locator('[data-volume]').inputValue(),'42');
 await child.locator('.sidebar a[href="/panel/settings"]').click();
 await child.locator('.dashboard-settings').waitFor();
 assert(await p.evaluate(()=>first===test && test.state===1 && test.pos===71));
+if(media){
+  const t=await embed.locator('audio').evaluate(el=>el.currentTime);
+  await p.waitForTimeout(650);
+  assert(await embed.locator('audio').evaluate((el,last)=>!el.paused && el.currentTime>last,t));
+}
 await p.goBack();await child.locator('.dashboard-home').waitFor();
 await child.locator('[data-hm-play]').click();
 await p.waitForFunction(()=>test.state===2 && test.pos===71);
@@ -68,14 +81,17 @@ await child.locator('.hm-card h2 a').click();
 await p.waitForURL('**/panel/music');
 assert.equal(await p.locator('.music-page').count(),0);
 await p.waitForFunction(()=>test.state===1);
-await p.uncheck('.music-follow input');
+await p.evaluate(()=>window.addEventListener('streops-route-change',()=>test.pauseVideo(),{once:true}));
 await p.click('.sidebar a[href="/panel"]');
 await child.locator('.hm-controls').waitFor();
-await p.waitForFunction(()=>test.state===2);
-assert(!await p.locator('.yt-stage').isVisible());
+await p.waitForTimeout(600);
+assert(await p.evaluate(()=>test.state===1));
 await child.locator('[data-hm-play]').click();
+await p.waitForFunction(()=>test.state===2);
+await child.locator('.hm-card h2 a').click();
 await p.waitForURL('**/panel/music');
-await p.waitForFunction(()=>test.state===1);
+await p.waitForTimeout(550);
+assert(await p.evaluate(()=>test.state===2));
 await p.click('[data-open-dialog="library-dialog"]');
 await p.locator('#library-dialog .event-row').filter({hasText:'C418'}).locator('[value=now]').click();
 await p.waitForFunction(()=>document.querySelector('#music-player audio')?.currentTime>0);
