@@ -74,7 +74,7 @@ function audioDeck(array $ch,?array $current,?array $next,array $mix): string {
     }
     if ($browser && $id) {
         $main.='<button type="button" class="button song-start" hidden>Включить трек</button>'.
-            songMedia($current).actionForm('song-ended',hidden('id',$id).hidden('failed',0),'song-ended');
+            songMedia($current).actionForm('song-ended',hidden('id',$id).hidden('video',$current['video_id']).hidden('failed',0),'song-ended');
     }
     if ($browser && $id) $main.='<button type="button" class="button" data-pop-player>Открыть плеер в отдельном окне</button>';
     $note=match($mode) {
@@ -120,6 +120,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     return $main.($queue?'':emptyText('В очереди пока нет треков.')).'</section>';
 }
 function musicScreen(array $ch): array {
+    if (query('engine')!=='') waveRead($ch,query('engine'));
     if (query('jamendo')!=='') jamendoStream($ch);
 
     if (query('song-name')!=='') resolveEdition($ch,query('song-name'));
@@ -158,8 +159,10 @@ function musicScreen(array $ch): array {
     foreach (sql("SELECT title,url,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';
     $side.=musicDialog('song-history','История заказов',$history?:emptyText('История пуста.'));
     $fav='';
+    $savedTitles=pref($ch,'wave-liked');
     foreach (pref($ch,'song-favorites') as $url) {
         $item=row('SELECT title,url FROM tracks WHERE channel_id=? AND url=? ORDER BY id DESC LIMIT 1',[$ch['id'],$url]);
+        if (!$item && isset($savedTitles[$url])) $item=['url'=>$url,'title'=>$savedTitles[$url]];
         $fav.='<div class="event-row">'.($item?coverTag($ch,$item):'').'<b>'.h($item['title']??'Недоступная запись').'</b>';
         if ($item && !str_starts_with($url,'yt:')) {
             $fav.='<button type="button" class="button" data-find-favorite="'.h($url).'">Найти версию</button>';
@@ -175,5 +178,6 @@ function musicScreen(array $ch): array {
         foreach (array_reverse($negative,true) as $url=>$title)
             $fav.='<div class="event-row"><b>'.h($title).'</b>'.actionForm('song-favorite',hidden('reaction','restore').hidden('url',$url).btn('Снять дизлайк')).'</div>';
     }
+    $fav.=wavePrivacy($ch);
     return [$main,$side.musicDialog('song-favorites','Избранные треки',$fav)];
 }

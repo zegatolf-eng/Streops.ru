@@ -14,6 +14,9 @@ const MIX_HOURS=[6,12,24,72];
 function mixProfile(array $ch): array {
     $profile=pref($ch,'song-taste')+['artists'=>[],'genres'=>[],'style'=>'balanced','hours'=>24,'onboarded'=>false];
     $profile['artists']=canonicalArtists($profile['artists']);
+    $profile['wave']=($profile['wave']??[])+WAVE_DEFAULT;
+    $profile['version']??=1;
+    $profile['hours']=max(WAVE['hours'],$profile['hours']);
     return $profile;
 }
 function mixInput(array $input): array {
@@ -72,6 +75,8 @@ function mixArtistKeys(string $credit): array {
 function mixCredits(array $item): array {
     $credit=mixArtist($item['title']??'');
     $keys=mixArtistKeys($credit);
+    if (preg_match('~\b(?:feat(?:uring)?|ft)\.?\s+([^()\[\]]+)~iu',$item['title']??'',$guest))
+        $keys=array_merge($keys,mixArtistKeys($guest[1]));
     if (!$keys || ($item['originalScore']??0)===3) $keys=array_merge($keys,mixArtistKeys($item['artist']??''));
     if (preg_match('/\b(?:feat(?:uring)?|ft)\.?\s+([^\])]+)/iu',$item['title']??'',$m))
         $keys=array_merge($keys,mixArtistKeys($m[1]));
@@ -146,9 +151,10 @@ function mixRecordSkip(array $ch,int $id,bool $failed): void {
 function mixRemember(array $ch,array $track,bool $skipped=false): void {
     if (empty($track['url'])) return;
     $recent=pref($ch,'mix-recent');
-    $metadata=pref($ch,'mix-'.sourceMode($ch))['items'][$track['url']]??[];
-    $recent[]=[$track['url'],mixIdentity($track['title']),time(),mixCredits($track+$metadata),$skipped];
-    setPref($ch,'mix-recent',array_values(array_filter($recent,fn($r)=>$r[2]>time()-72*3600)));
+    $metadata=waveMeta($ch,$track);
+    $discovery=pref($ch,'wave-events')['t'.($track['id']??0)]['discovery']??false;
+    $recent[]=[$track['url'],waveCanonical($metadata['title']),time(),mixCredits($metadata),$skipped,$metadata['album']??'',$discovery];
+    setPref($ch,'mix-recent',array_slice($recent,-500));
 }
 function mixWeights(array $items,array $profile,array $history,array $recent,array $favorites,array $hidden,int $now): array {
     $until=$now-$profile['hours']*3600;
@@ -301,25 +307,15 @@ function mixOptions(array $ch): array {
     return pref($ch,'song-auto')+['enabled'=>false,'song'=>0,'why'=>'','waiting'=>false,'message'=>'','due'=>0,'activeUntil'=>0];
 }
 function mixWeighted(array $ch): array {
-    $history=mixHistory($ch);
-    $favorites=pref($ch,'song-favorites');
-    $blocked=pref($ch,'mix-hidden');
-    $profile=mixProfile($ch);
-    foreach (sql("SELECT url,title,status FROM tracks WHERE channel_id=? AND status IN ('playing','queued')",[$ch['id']]) as $row) {
-        $blocked[]=$row['url'];
-        if ($row['status']==='playing') $profile['playing']=$row;
-    }
-    $profile['similar']=similarArtists($ch,$profile);
-    $profile['dislikes']=pref($ch,'song-dislikes');
-    return mixWeights(mixCandidates($ch,$history,$favorites),$profile,$history,
-        pref($ch,'mix-recent'),$favorites,$blocked,time());
+    $pool=wavePool($ch,$ctx);
+    return waveDiverse($pool,$ctx['window'],$ctx['settings'],$ctx['taste'],[],WAVE['size']);
 }
 function mixEmpty(array $ch): string {
     $mode=sourceMode($ch);
     if ($mode==='library' && !pref($ch,'library')) return 'В фонотеке нет MP3. Загрузите песни или смените источник.';
     if ($mode!=='library' && !mixOnline($mode)) return 'Нет доступных песен из избранного. Подключите поиск выбранного сервиса или выберите «Мои MP3».';
     $error=$mode==='library'?'':(pref($ch,'mix-'.$mode)['error']??'');
-    return $error?:'Все подходящие треки недавно звучали или скрыты. Измените вкусы, интервал повторов или добавьте музыку.';
+    return $error?:'Нет доступных треков с учётом языка, режима, блокировок и пауз между повторами. Добавьте артистов или измените настройки волны.';
 }
 // Caller holds the channel lock. Never put generated tracks in front of real requests.
 function playNextSong(array $ch): void {
@@ -340,23 +336,17 @@ function playNextSong(array $ch): void {
     if ($next) {
         sql("UPDATE tracks SET status='playing' WHERE id=?",[$next['id']]);
     } elseif ($state['enabled']) {
-        $options=mixWeighted($ch);
-        $profile=mixProfile($ch);
-        $turn=$state['turn']??0;
-        $period=match($profile['style']) {'close'=>4,'explore'=>3,default=>2};
-        $discover=$profile['style']==='explore' ? $turn%$period!==2 : $turn%$period===0;
-        $fresh=$discover ? mixDiscoveries($options,$profile,similarArtists($ch,$profile)) : [];
-        $pick=mixDraw($fresh?:$options,!empty($state['first']));
+        $pick=waveTake($ch);
         if ($pick) {
             $pos=(int)row('SELECT COALESCE(MAX(position),0)+1 AS pos FROM tracks WHERE channel_id=?',[$cid])['pos'];
             sql("INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (?,?,?,?,?,'playing')",
                 [$cid,$pick['title'],$pick['url'],$pick['video_id'],$pos]);
             $state['activeUntil']=time()+3600;
-            $state['turn']=$turn+1;
+
             $state['first']=false;
             $state['song']=(int)db()->lastInsertId();
             $state['why']=$pick['why'];
-            if (count($options)<6) $state['due']=time();
+            if (count(pref($ch,'wave-queue')['ids']??[])<WAVE['refill']) $state['due']=time();
         } else {
             $state['waiting']=mixOnline(sourceMode($ch));
             $state['message']=mixEmpty($ch);
@@ -367,7 +357,9 @@ function playNextSong(array $ch): void {
 }
 function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false): void {
     $state=mixOptions($ch);
-    if ($failed && (!$state['enabled'] || (int)$state['song']!==(int)$track['id'])) return;
+    if (!row("SELECT id FROM tracks WHERE id=? AND channel_id=? AND status='playing' FOR UPDATE",[$track['id'],$ch['id']])) return;
+    if ($failed && waveReplace($ch,$track)) return;
+    waveRecord($ch,$track,$skip,$failed);
     $state['failures']=$failed?($state['failures']??0)+1:0;
     if ($state['failures']>=3) {
         $state['enabled']=false;
@@ -382,7 +374,7 @@ function advanceMusic(array $ch,array $track,bool $skip=false,bool $failed=false
         mixQueueFeedback($ch,$event);
     }
     sql("UPDATE tracks SET status=? WHERE id=? AND channel_id=? AND status='playing'",[$skip?'skipped':'played',$track['id'],$ch['id']]);
-    mixRemember($ch,$track,$skip);
+    if (!$failed) mixRemember($ch,$track,$skip);
     playNextSong($ch);
 }
 // Start only on an explicit request, or when a previously requested refill was pending.
@@ -398,13 +390,14 @@ function mixRefill(array $ch,bool $explicit=false,bool $force=false): void {
             $state=mixOptions($ch);
         }
         if ($explicit) $state['activeUntil']=time()+3600;
+        if (!$state['waiting']) wavePrepare($ch);
         $state['due']=time()+($state['waiting']?180:($explicit?60:300));
         setPref($ch,'song-auto',$state);
     });
 }
 function mixWorker(float $deadline): void {
     if (microtime(true)>$deadline-16) return;
-    $ch=row("SELECT c.id FROM preferences p JOIN channels c ON c.id=p.channel_id
+    $ch=row("SELECT c.id,u.timezone FROM preferences p JOIN channels c ON c.id=p.channel_id JOIN users u ON u.id=c.owner_id
         WHERE p.name='song-auto' AND JSON_EXTRACT(p.value,'$.enabled')=true
         AND JSON_EXTRACT(p.value,'$.activeUntil')>UNIX_TIMESTAMP()
         AND JSON_EXTRACT(p.value,'$.due')<=UNIX_TIMESTAMP()
@@ -422,6 +415,9 @@ function mixAction(array $ch,string $action): never {
         if ($action==='mix-profile') {
             $previous=mixProfile($ch);
             $profile=mixInput($_POST);
+            $profile['wave']=waveSettings($_POST['wave']??[]);
+            $profile['version']=($previous['version']??0)+1;
+            setPref($ch,'wave-queue',[]);
             $profile['ai_auto']=octavEnabled($ch) && (post('ai_auto')==='1' || post('ai_feedback')==='1');
             $profile['ai_feedback']=octavEnabled($ch) && post('ai_feedback')==='1';
             $changed=artistTasteId($previous)!==artistTasteId($profile);
@@ -437,7 +433,10 @@ function mixAction(array $ch,string $action): never {
                 if ($changed || empty($previous['ai_feedback']) || $autoTaste!==null) mixQueueFeedback($ch);
                 $autoTaste=null;
             } elseif (!empty($previous['ai_feedback'])) setPref($ch,'mix-feedback',[]);
-            if (post('restore')==='1') setPref($ch,'mix-hidden',[]);
+            if (post('restore')==='1') {
+                setPref($ch,'mix-hidden',[]);
+                setPref($ch,'wave-feedback',array_filter(pref($ch,'wave-feedback'),fn($rule)=>$rule['kind']!=='hide'));
+            }
             $refresh=true;
         }
         if ($action==='mix-later') {
@@ -449,9 +448,9 @@ function mixAction(array $ch,string $action): never {
             $track=row("SELECT * FROM tracks WHERE id=? AND channel_id=? AND status='playing'",[(int)post('id'),$cid]);
             if (!$track) return;
             if ($action==='mix-hide') {
-                $hidden=pref($ch,'mix-hidden');
-                $hidden[]=$track['url'];
-                setPref($ch,'mix-hidden',array_values(array_unique($hidden)));
+                waveReact($ch,$track,'hide');
+                $refresh=mixOptions($ch)['waiting'];
+                return;
             }
             advanceMusic($ch,$track,true);
             $refresh=mixOptions($ch)['waiting'];

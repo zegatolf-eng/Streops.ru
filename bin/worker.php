@@ -49,6 +49,8 @@ if ($channel && microtime(true)<$deadline-16) {
 }
 workProviderJobs($deadline);
 mixWorker($deadline);
+try { waveRefreshReleases($deadline); }
+catch (Throwable) { error_log('STREOPS: music releases unavailable'); }
 try { refreshArtistCharts($deadline); }
 catch (Throwable $e) { error_log('STREOPS: artist chart unavailable'); }
 if ($channel && twitchReady()) {

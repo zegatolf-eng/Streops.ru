@@ -1,6 +1,16 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__."/engine/config.php";
+require_once __DIR__."/engine/discovery.php";
+require_once __DIR__."/engine/taste.php";
+require_once __DIR__."/engine/charts.php";
+require_once __DIR__."/engine/ranking.php";
+require_once __DIR__."/engine/queue.php";
+require_once __DIR__."/engine/feedback.php";
+require_once __DIR__."/engine/view.php";
+require_once __DIR__."/engine/ai.php";
+require_once __DIR__."/engine/metadata.php";
 require_once __DIR__.'/song_search.php';
 require_once __DIR__.'/library.php';
 require_once __DIR__.'/radio.php';
@@ -224,10 +234,32 @@ function panelPost(array $u,array $ch): never {
         go('/panel/music');
     }
     if (in_array($action,['song-auto','mix-profile','mix-later','mix-next','mix-hide','mix-refresh','mix-preview'],true)) mixAction($ch,$action);
+    if ($action==='wave-clear') {
+        if (!in_array(post('operation'),['reset','erase'],true)) throw new UserError('Неизвестная операция.');
+        atomic(function() use($ch,$cid){
+            row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+            waveClear($ch,post('operation')==='reset');
+        });
+        go('/panel/music');
+    }
     if ($action==='song-favorite' || $action==='song-ended') {
         atomic(function() use($ch,$cid,$action) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
             $intent=post('reaction');
+            if ($action==='song-favorite') {
+                setPref($ch,'wave-queue',[]);
+                if ($intent==='undo') {
+                    $rules=pref($ch,'wave-feedback');
+                    $k=post('key');
+                    if (isset($rules[$k])) {
+                        $bad=pref($ch,'wave-rejected');
+                        unset($bad[$rules[$k]['url']],$rules[$k]);
+                        setPref($ch,'wave-feedback',$rules);
+                        setPref($ch,'wave-rejected',$bad);
+                    }
+                    return;
+                }
+            }
             if ($action==='song-favorite' && in_array($intent,['remove','restore'],true)) {
                 $url=post('url');
                 if ($intent==='remove') {
@@ -245,7 +277,12 @@ function panelPost(array $u,array $ch): never {
             }
             $track=row("SELECT * FROM tracks WHERE channel_id=? AND id=? AND status='playing'",[$cid,(int)post('id')]);
             if (!$track) return;
+            if ($action==='song-ended' && post('video')!=='' && post('video')!==$track['video_id']) return;
             if ($action==='song-favorite') {
+                if (isset(WAVE_RESPONSES[$intent]) && $intent!=='dislike') {
+                    waveReact($ch,$track,$intent);
+                    return;
+                }
                 $url=$track['url'];
                 $favorites=pref($ch,'song-favorites');
                 $negative=pref($ch,'song-dislikes');
@@ -262,12 +299,13 @@ function panelPost(array $u,array $ch): never {
                 }
                 setPref($ch,'song-dislikes',$negative);
                 setPref($ch,'song-favorites',array_values($favorites));
+                if ($intent==='dislike') advanceMusic($ch,$track,true);
                 mixQueueFeedback($ch);
                 return;
             }
             if (musicOutput($ch)['mode']==='browser') advanceMusic($ch,$track,false,post('failed')==='1');
         });
-        if ($action==='song-ended' && mixOptions($ch)['waiting']) {
+        if (mixOptions($ch)['waiting']) {
             if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
             mixRefill($ch,true,true);
         }
@@ -278,7 +316,7 @@ function panelPost(array $u,array $ch): never {
         $title=post('title');
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
         [$url,$video,$resolvedTitle]=ytOrder(post('query')?:post('url'));
-        if ($title==='') $title=$resolvedTitle;
+        $title=$resolvedTitle;
 
         $now=post('intent')==='now';
         atomic(function() use($ch,$cid,$title,$url,$video,$now) {

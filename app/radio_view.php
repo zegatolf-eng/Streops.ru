@@ -60,14 +60,14 @@ function mixDialog(array $ch): string {
     $form.='</div></fieldset><div class="mix-options"><label>Подборка<select name="style">';
     foreach (MIX_STYLES as $id=>$name) $form.='<option value="'.$id.'"'.($id===$p['style']?' selected':'').'>'.h($name).'</option>';
     $form.='</select></label><label>Не повторять треки<select name="hours">';
-    foreach (MIX_HOURS as $h) $form.='<option value="'.$h.'"'.($p['hours']===$h?' selected':'').'>'.$h.' ч</option>';
+    foreach ([24,72] as $h) $form.='<option value="'.$h.'"'.($p['hours']===$h?' selected':'').'>'.$h.' ч</option>';
     $form.='</select></label></div>';
 
     if ($hidden=count(pref($ch,'mix-hidden'))) {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
     if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять рекомендации автоматически</label><small>OctavAPI учитывает вкусы, избранное, дизлайки и историю прослушиваний. Запросы оплачиваются с баланса API.</small>';
-    $form.=
+    $form.=waveFields($p).
         '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
     return $dialog.actionForm('mix-profile',$form,'mix-form').'</dialog>';
@@ -84,32 +84,40 @@ function mixBar(array $ch,array $state,?array $current): string {
         '<button type="button" class="button" data-open-dialog="mix-dialog">Мои вкусы</button>';
     if ($active && !$current) $out.=actionForm('mix-refresh',btn('Подобрать трек'));
     if ($isMix) $out.=actionForm('mix-hide',hidden('id',$current['id']).btn('Скрыть и пропустить'));
-    return $out.'</section>';
+    return $out.'</section><div id="wave-live" class="wave-live">'.($current?waveControls($current):'').'</div>';
 }
 function mixSuggestions(array $ch): string {
     $items=mixWeighted($ch);
     $profile=mixProfile($ch);
-    $msg=MIX_STYLES[$profile['style']];
+    $msg=WAVE_MODES[$profile['wave']['mode']];
     $out='<section id="mix-picks" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
         actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
     if (!$items) {
         $msg=!$profile['onboarded']?'Отметьте любимых исполнителей в разделе «Мои вкусы».':mixEmpty($ch);
         return $out.'<p>'.h($msg).'</p></section>';
     }
+    $shown=pref($ch,'wave-shown');
+    $fresh=array_filter($items,fn($t)=>($shown[$t['key']]??0)<time()-1800);
+    $cards=array_slice($fresh+$items,0,3,true);
     $out.='<div class="mix-cards">';
-    $similar=similarArtists($ch,$profile);
-    for ($i=0;$i<3 && $items;$i++) {
-        $choices=$i<2 ? mixDiscoveries($items,$profile,$similar) : [];
-        if (!$choices) $choices=array_filter($items,fn($t)=>$t['match']>=2)?:$items;
-        $pick=mixDraw($choices);
-        $out.='<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
-            actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
-        unset($items[$pick['url']]);
-        $artists=mixCredits($pick);
-        foreach ($items as $url=>$other) {
-            if (mixIdentity($other['title'])===mixIdentity($pick['title'])) unset($items[$url]);
-            elseif (array_intersect($artists,mixCredits($other))) unset($items[$url]);
-        }
+    foreach ($cards as $pick) {
+        $shown[$pick['key']]=time();
+        $out.=waveCard($ch,$pick);
     }
-    return $out.'</div></section>';
+    $out.='</div>';
+    asort($shown);
+    setPref($ch,'wave-shown',array_slice($shown,-200,null,true));
+    $sections=['artist'=>'На основе любимых исполнителей','similar'=>'Откройте новых исполнителей','like'=>'Похоже на любимые песни','chart'=>'Популярное по вашему вкусу','release'=>'Новинки для вас','favorite'=>'Вы давно не слушали','explore'=>'Возможно, вам понравится'];
+    foreach ($sections as $source=>$label) {
+        $group=array_filter(array_diff_key($items,$cards),fn($t)=>$t['source']===$source);
+        if (!$group) continue;
+        $out.='<details class="wave-group"><summary>'.h($label).'</summary><div class="mix-cards">';
+        foreach ($group as $item) $out.=waveCard($ch,$item);
+        $out.='</div></details>';
+    }
+    return $out.'</section>';
+}
+function waveCard(array $ch,array $pick): string {
+    return '<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
+        actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
 }

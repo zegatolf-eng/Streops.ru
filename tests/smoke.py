@@ -151,7 +151,7 @@ post("/panel/action", http("/panel/widgets"), action="widget-revoke", kind="stre
 assert "Виджет недоступен" in http(path, accepted=(404,))
 
 # Seed one approved audio order without contacting a third-party service.
-db_php("$owner=row('SELECT c.id FROM channels c JOIN twitch_accounts t ON c.owner_id=t.user_id WHERE t.twitch_id=?',[$argv[1]]); sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,1)',[$owner['id'],'Тестовый трек','yt:abc123abc12','abc123abc12']);", broadcaster)
+db_php("require ROOT.'/app/panel.php'; ytVerdict('abc123abc12',true);$owner=row('SELECT c.id FROM channels c JOIN twitch_accounts t ON c.owner_id=t.user_id WHERE t.twitch_id=?',[$argv[1]]); sql('INSERT INTO tracks(channel_id,title,url,video_id,position) VALUES (?,?,?,?,1)',[$owner['id'],'Тестовый трек','yt:abc123abc12','abc123abc12']);", broadcaster)
 music = http("/panel/music")
 assert "Тестовый трек" in music
 track = re.search(r'name="id" value="(\d+)"', music).group(1)

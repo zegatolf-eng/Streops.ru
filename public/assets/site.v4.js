@@ -211,9 +211,10 @@ async function poll() {
       if (music && revision===musicRevision && typeof data.music === 'string') {
         const updated = new DOMParser().parseFromString(data.music, 'text/html');
         const switched=document.getElementById('music-player')?.dataset.track!==updated.getElementById('music-player')?.dataset.track;
-        for (const id of ['music-player','music-queue','mix-strip','history']) {
+        for (const id of ['music-player','music-queue','mix-strip','wave-live','history']) {
           const current = document.getElementById(id);
           const next = updated.getElementById(id);
+          if(id==='wave-live' && current?.querySelector('details[open]') && current.querySelector('[name=id]')?.value===next?.querySelector('[name=id]')?.value)continue;
           if (id === 'music-player' && current && next) {
             if(current.dataset.local && current.dataset.track===next.dataset.track)continue;
             if (current.dataset.track !== next.dataset.track) {
@@ -225,7 +226,7 @@ async function poll() {
               const old=current.querySelector(selector), fresh=next.querySelector(selector);
               if (old && fresh && old.outerHTML!==fresh.outerHTML) old.replaceWith(fresh);
             }
-          } else if (current && next && !current.querySelector('details[open]') && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
+          } else if (current && next && (id==='wave-live' || !current.querySelector('details[open]')) && current.innerHTML !== next.innerHTML) current.innerHTML = next.innerHTML;
         }
         const feedback=updated.querySelector('#mix-strip')?.dataset.feedback;
         if (switched || (feedback && feedback!==document.getElementById('mix-picks')?.dataset.feedback))
@@ -387,8 +388,10 @@ if (music) {
     if(!['mix-ai','mix-profile','mix-later','mix-hide','mix-next','mix-refresh','mix-preview','track-add','track-change','track-source','song-favorite','song-ended','song-options','song-auto','music-output','library'].includes(body.get('action'))) return;
     event.preventDefault();
     if(form.dataset.sending) return;
-    if(['mix-next','mix-hide'].includes(body.get('action'))){
+    if(['mix-next','mix-hide','song-ended','song-favorite','track-change'].includes(body.get('action'))){
       const player=document.getElementById('music-player');
+      const length=player.querySelector('[data-duration]')?.dataset.duration;
+      if(length)body.set('duration',length);
       const elapsed=player.querySelector('[data-listened]')?.dataset.listened;
       if(player.dataset.track.startsWith(body.get('id')+'-') && elapsed)body.set('listened',elapsed);
     }
@@ -459,7 +462,7 @@ if (music) {
           dialog.innerHTML=doc.getElementById(dialog.id).innerHTML;
           dialog.scrollTop=top;
         } else if(dialog?.open) dialog.close();
-        for(const selector of ['#mix-strip','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
+        for(const selector of ['#mix-strip','.wave-live','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
           if(selector==='#mix-picks' && !doc.querySelector('#mix-picks'))continue;
           if(selector==='.library-bar' && body.get('action')!=='library')continue;
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);

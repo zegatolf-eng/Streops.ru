@@ -13,7 +13,7 @@ function mixOnline(string $mode): bool {
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
     $profile=mixProfile($ch);
-    return hash('sha256',j(['yt-studio-v24',artistTasteId($profile),$opts['minutes'],$opts['views']]));
+    return hash('sha256',j(['yt-wave-v25',artistTasteId($profile),$opts['minutes'],$opts['views']]));
 }
 function mixCandidates(array $ch,array $history,array $favorites): array {
     $mode=sourceMode($ch);
@@ -43,6 +43,8 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
             $items[$row['url']]??=$row;
         }
     }
+    if ($mode==='youtube') foreach (pref($ch,'wave-liked') as $url=>$title)
+        if (in_array($url,$missing,true) && str_starts_with($url,'yt:')) $items[$url]??=compact('title','url')+['video_id'=>substr($url,3)];
     if ($mode==='youtube') $items=array_filter($items,fn($item)=>ytVerdict(substr($item['url'],3))===true);
     return $items;
 }
@@ -56,11 +58,35 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         $key=mixFingerprint($ch);
         $pool=pref($ch,'mix-'.$mode);
         if (($pool['key']??'')!==$key) $pool=['key'=>$key,'items'=>[],'cursor'=>0,'times'=>[]];
+        if (($pool['failures']??0)>=3 && ($pool['attempt']??0)>time()) return;
         if (!$force && !$preferSimilar && ($pool['attempt']??0)>time()-45) return;
         $profile=mixProfile($ch);
-        $profile['similar']=similarArtists($ch,$profile);
+        $wave=$profile['wave'];
+        $catalog=pref($ch,'wave-releases')['songs']??[];
+        $seed=$wave['seed']?(mixArtist($wave['seed'])?:$wave['seed']):'';
+        $base=$seed?[$seed,...$profile['artists']]:$profile['artists'];
+        $profile['similar']=array_values(array_unique([...similarArtists($ch,$profile),...waveRelated($base)]));
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));
+        if (!$topics) $topics=array_values(MIX_GENRES);
+        if ($seed) array_unshift($topics,$seed);
+        $hints=[];
+        foreach ($catalog as $t) if ($t['release']>=time()-7776000 && $t['checked']>time()-86400) {
+            $hints[$t['name'].' — '.$t['track']]=$t;
+            if (count($hints)>=12) break;
+        }
+        if ($wave['mode']==='release' || $wave['fresh']>0) $topics=[...array_keys($hints),...$topics];
+        else array_push($topics,...array_keys($hints));
+        $relevant=[];
+        foreach (waveCharts(time()) as $hit) {
+            if ($base && !array_intersect(mixArtistKeys($hit['name']),waveKeys([...$base,...$profile['similar']]))) continue;
+            $relevant[$hit['name'].' — '.$hit['track']]=$hit;
+            if (count($relevant)>=8) break;
+        }
+        $hints+=$relevant;
+        if ($wave['mode']==='chart') $topics=[...array_keys($relevant),...$topics];
+        else array_push($topics,...array_keys($relevant));
         $resting=mixResting(pref($ch,'mix-recent'),time());
+        foreach (waveKeys($wave['blocked']) as $key) $resting[$key]=true;
         $playing=row("SELECT title FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
         if ($playing) foreach (mixCredits($playing) as $artist) $resting[$artist]=true;
         $profile['similar']=mixAvailableTopics($profile['similar'],$resting);
@@ -86,10 +112,10 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
             $minutes=songOptions($ch)['minutes'];
             $picks=pref($ch,'mix-ai-picks');
             $songs=($picks['taste']??'')===artistTasteId(mixProfile($ch))?($picks['songs']??[]):[];
-            $query=isset($songs[$topic])?$topic.' '.$songs[$topic]:$topic;
-            $found=onlineSongs($query,$minutes);
+            $hint=$hints[$topic]??null;
+            $found=waveFind($hint['name']??$topic,$hint['track']??$songs[$topic]??'',$minutes,$catalog);
             $pool['times'][$topic]=time();
-            // Rotate discovery across artists. Fetch at most one additional search per refresh.
+            // Rotate across at most two topics per refresh, each with one fallback for exact titles.
             if ($preferSimilar || ($force && !$pool['items']) || mixOptions($ch)['waiting']) {
                 $extraTopics=array_unique([...$profile['similar'],...$profile['artists'],...$topics]);
                 if (!$preferSimilar && in_array($topic,$profile['similar'],true))
@@ -99,20 +125,23 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
                     if (!$preferSimilar && $pool['items'] && isset($pool['times'][$extra])) continue;
                     try {
                         $chart=$picks['chart']??null;
-                        $query=$chart && array_intersect(mixArtistKeys($chart['artist']),mixArtistKeys($extra))
-                            ? $extra.' '.$chart['song'] : (isset($songs[$extra])?$extra.' '.$songs[$extra]:$extra);
-                        $found+=onlineSongs($query,$minutes);
+                        $hint=$hints[$extra]??null;
+                        $song=$chart && array_intersect(mixArtistKeys($chart['artist']),mixArtistKeys($extra))
+                            ? $chart['song'] : ($hint['track']??$songs[$extra]??'');
+                        $found+=waveFind($hint['name']??$extra,$song,$minutes,$catalog);
                         $pool['times'][$extra]=time();
                     } catch (UserError $e) {if (!$found) throw $e;}
                     break;
                 }
             }
             $pool['times']=array_filter($pool['times'],fn($time)=>$time>time()-21600);
-            $pool['items']=array_slice($found+array_filter($pool['items'],fn($t)=>$t['fetched']>time()-86400),0,140,true);
+            $pool['items']=array_slice($found+array_filter($pool['items'],fn($t)=>$t['fetched']>time()-86400),0,WAVE['pool'],true);
+            $pool['failures']=0;
             $pool['error']=$found?'':'Нет подходящих треков. Попробуйте другой жанр или исполнителя.';
         } catch(UserError $e) {
             $pool['error']=$e->getMessage();
-            $pool['attempt']=time()+255;
+            $pool['failures']=min(6,($pool['failures']??0)+1);
+            $pool['attempt']=time()+min(3600,45*2**$pool['failures']);
         }
         if ($key===mixFingerprint($ch)) setPref($ch,'mix-'.$mode,$pool);
     } finally { fclose($lock); }

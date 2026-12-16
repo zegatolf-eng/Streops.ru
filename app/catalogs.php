@@ -191,13 +191,16 @@ function ytRows(array $rows): array {
             ($row['status']['privacyStatus']??'')==='private' ||
             !preg_match('/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/D',$row['contentDetails']['duration']??'',$m)) continue;
         $seconds=3600*(int)($m[1]??0)+60*(int)($m[2]??0)+(int)($m[3]??0);
-        if (!ytStudioRecording($row,$seconds)) continue;
+        if (!waveRegion($row) || !ytStudioRecording($row,$seconds)) continue;
         $channel=$s['channelTitle']??'';
-        if (alternateRecording($title,$channel,$s['description']??'')) continue;
+        $meta=waveVideoMeta($row,$seconds);
+        $remix=$meta['quality']>=85 && preg_match('~official remix|официальный ремикс~iu',$title);
+        if (alternateRecording($remix?preg_replace('/remix|ремикс/iu','',$title):$title,$channel,$s['description']??'')) continue;
+        $meta['remix']=(bool)$remix;
         $source=str_ends_with($channel,' - Topic')?3:(preg_match('/VEVO$/i',$channel)?2:(preg_match('/official (?:audio|video|music video)|официальный клип/iu',$title)?1:0));
         $artist=preg_replace('/ - Topic$/','',$s['channelTitle']??'');
         $url='yt:'.$id;
-        $items[$url]=['url'=>$url,'video_id'=>$id,'duration'=>$seconds,'artist'=>$artist,
+        $items[$url]=$meta+['url'=>$url,'video_id'=>$id,'duration'=>$seconds,'artist'=>$artist,
             'title'=>mb_substr(preg_match('/\s[—–-]\s/u',$title)||!$artist?$title:$artist.' — '.$title,0,160),
             'tags'=>'','originalScore'=>$source,'fetched'=>time()];
     }
@@ -208,10 +211,16 @@ function ytVideoParams(): array {
 }
 // Keep short-lived verdicts separately from search rankings, including for
 // tracks saved before the studio filter was introduced.
-function ytVerdict(string $id,?bool $save=null): ?bool {
+function waveStored(string $id): array {
+    $out=[];
+    if (defined('ROOT') && preg_match('/^[a-zA-Z0-9_-]{11}$/D',$id)) ytVerdict($id,null,[],$out);
+    return $out;
+}
+function ytVerdict(string $id,?bool $save=null,array $metadata=[],?array &$out=null): ?bool {
     static $buckets=[];
     $key=substr(hash('sha256',$id),0,2);
-    $path=ROOT.'/var/studio24-'.$key.'.json';
+    $id=strtoupper(cfg('MUSIC_REGION','RU')).':'.$id;
+    $path=ROOT.'/var/studio25-'.$key.'.json';
     if (!isset($buckets[$key])) $buckets[$key]=is_file($path)?data(file_get_contents($path)):[];
     if ($save!==null) {
         $file=fopen($path,'c+');
@@ -219,13 +228,15 @@ function ytVerdict(string $id,?bool $save=null): ?bool {
         try {
             $rows=data(stream_get_contents($file));
             unset($rows[$id]);
-            $rows[$id]=[$save,time()];
+            $rows[$id]=[$save,time(),$metadata];
             $buckets[$key]=array_slice($rows,-512,null,true);
             rewind($file);ftruncate($file,0);fwrite($file,j($buckets[$key]));
         } finally { fclose($file); }
     }
     $record=$buckets[$key][$id]??null;
-    return $record && $record[1]>=time()-604800?$record[0]:null;
+    if (!$record || $record[1]<time()-604800) return null;
+    $out=$record[2]??[];
+    return $record[0];
 }
 function ytReviewSaved(array $ch): void {
     $pending=[];
@@ -242,7 +253,7 @@ function ytReviewSaved(array $ch): void {
     foreach (array_chunk($missing,50) as $ids) {
         try { $items=ytRows(ytApi('videos',ytVideoParams()+['id'=>implode(',',$ids)])); }
         catch (UserError) { break; }
-        foreach ($ids as $id) if (!ytVerdict($id,isset($items['yt:'.$id]))) $blocked[]=$id;
+        foreach ($ids as $id) if (!ytVerdict($id,isset($items['yt:'.$id]),$items['yt:'.$id]??[])) $blocked[]=$id;
     }
     if ($blocked) {
         $marks=implode(',',array_fill(0,count($blocked),'?'));
@@ -255,8 +266,8 @@ function ytSongs(string $term,int $minutes=0): array {
     $id=ytId($term);
     if (!$id && preg_match('~^(?:https?://|www\.)~i',$term)) $term=externalSongTitle($term);
     if (!$id && mb_strlen($term)>200) throw new UserError('Сократите запрос.');
-    $key=hash('sha256',$id?'id:'.$id:'q:'.mb_strtolower($term));
-    $file=ROOT.'/var/yt24-'.$key[0].'.json';
+    $key=hash('sha256',cfg('MUSIC_REGION','RU').'|'.($id?'id:'.$id:'q:'.mb_strtolower($term)));
+    $file=ROOT.'/var/yt25-'.$key[0].'.json';
     $cache=is_file($file)?data(file_get_contents($file)):[];
     if (($cache[$key]['time']??0)<time()-86400) {
         $params=ytVideoParams();
@@ -269,7 +280,7 @@ function ytSongs(string $term,int $minutes=0): array {
             $params['id']=implode(',',array_column(array_column($found,'id'),'videoId'));
         }
         $items=($params['id']??null)===''?[]:ytRows(ytApi('videos',$params));
-        foreach ($items as $track) ytVerdict($track['video_id'],true);
+        foreach ($items as $track) ytVerdict($track['video_id'],true,$track);
         $cache[$key]=['time'=>time(),'items'=>$items];
         file_put_contents($file,j(array_slice($cache,-24,null,true)),LOCK_EX);
     }
@@ -281,6 +292,10 @@ function ytOrder(string $term,int $minutes=0): array {
     if ($term==='') throw new UserError('Введите название трека.');
     $id=ytId($term);
     $items=ytSongs($term,$minutes);
+    if (!$id && !preg_match('~://~',$term) && ($artist=mixArtist($term))) {
+        $parts=preg_split('/\s+[—–-]\s+/u',$term,2);
+        $items=waveResolve($items,$artist,$parts[1]);
+    }
     if (!$items) throw new UserError('Не найдена подходящая студийная версия. Выберите полную песню без Shorts и концертных записей.');
     // Preserve search relevance. Prefer official uploads only among close matches.
     $item=reset($items);
@@ -290,7 +305,7 @@ function ytOrder(string $term,int $minutes=0): array {
         foreach (array_values($items) as $index=>$candidate) {
             $text=' '.mixText($candidate['artist'].' '.$candidate['title']).' ';
             $matched=count(array_filter($words,fn($word)=>str_contains($text,' '.$word.' ')));
-            $score=5*$matched+($candidate['originalScore']??0)-0.7*$index;
+            $score=5*$matched+(($candidate['quality']??30)/25)-0.7*$index;
             if ($score>$best) { $item=$candidate; $best=$score; }
         }
     }

@@ -62,7 +62,7 @@ function refreshArtistCharts(float $deadline): void {
         [$status,$payload]=twitchHttp($url,'GET',['Accept: application/json']);
         $next=$status===200?parseArtists($region,$payload):[];
         if (count($next['items']??[])<5 || $next['updated']<artistCharts()[$region]['updated']) return;
-        $json=j($next);
+        $json=j(waveChartHistory($next,artistCharts()[$region]));
         if (file_put_contents($path.'.tmp',$json,LOCK_EX)===strlen($json)) rename($path.'.tmp',$path);
         return;
     }

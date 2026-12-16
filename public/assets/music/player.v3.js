@@ -4,6 +4,9 @@
   const widget = document.querySelector('#obs');
   if (!panel && !widget) return;
   let transfer=panel && new URLSearchParams(location.search);
+  if(panel)document.addEventListener('visibilitychange',()=>{
+    if(document.hidden && frame?.classList.contains('yt-stage') && ready && player?.getPlayerState()===1)player.pause();
+  });
   const remote = () => document.querySelector('#music-player[data-route="obs"]');
   let player, frame, ready=false, suspended=false, resume=false, latestRemote;
   let volume=75, timer, lastRequest=Promise.resolve();
@@ -101,8 +104,8 @@
       failedTimer=setTimeout(()=>{
         if(!failedFrame?.isConnected || frame!==failedFrame)return;
         if(widget){
-          if(widget.dataset.autoSong==='true') window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
-        }else if(document.querySelector('#mix-strip.mix-on input[value="mix-hide"]')){
+          window.dispatchEvent(new CustomEvent('streops-widget-ended',{detail:frame.dataset.song}));
+        }else if(panel){
           const form=failedFrame.closest('#music-player')?.querySelector('.song-ended');
           if(form){form.elements.failed.value='1';form.requestSubmit();}
         }
@@ -432,7 +435,7 @@
           const paused=moved && transfer.get('paused')==='1';
           if(moved && Number(transfer.get('at'))>0)p.seekTo(Math.min(Number(transfer.get('at')),86400),true);
           transfer=null;
-          if(!quiet && !paused)p.playVideo();else {resume=quiet;playback('paused');}
+          if(!quiet && !paused && !(panel && document.hidden))p.playVideo();else {resume=quiet;playback('paused');}
           applyRemote();
         },
         onAutoplayBlocked:()=>{if(active()){playback('blocked');message('Нажмите ▶ на видео для запуска.');}},

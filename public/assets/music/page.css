@@ -396,3 +396,13 @@ streops-artists{display:block;min-width:0}
 body.music-browsing{overflow:hidden;margin:0}
 .music-page{position:fixed;inset:0;width:100%;height:100dvh;border:0;background:#121110;z-index:9990}
 .music-browsing .dashboard-music{visibility:hidden;pointer-events:none}
+.wave-settings,.wave-feedback,.wave-group{border-top:1px solid #ffffff19;padding:12px 0;font:14px var(--ui)}
+.wave-settings summary,.wave-feedback summary,.wave-group summary{cursor:pointer;color:#ffd2b6;padding:6px}
+.wave-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;padding:12px 0}
+.wave-fields label{min-width:0}.wave-fields :is(select,input:not([type=checkbox])){display:block;width:100%;margin-top:6px}
+.wave-feedback .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wave-live:empty{display:none}
+.music-browsing:has(.yt-stage) .music-page{height:calc(100dvh - 214px)}
+.music-browsing #music-player:has(.yt-stage){position:fixed;inset:auto 0 0;display:flex;justify-content:center;align-items:center;height:214px;visibility:visible;pointer-events:auto;z-index:9991;margin:0;padding:6px;border-radius:0}
+.music-browsing #music-player:has(.yt-stage)>:not(.yt-stage){display:none}
+.music-browsing #music-player .yt-stage{width:min(356px,100%);height:200px;margin:0}
