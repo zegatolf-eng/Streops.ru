@@ -13,14 +13,17 @@ function waveHistoryRules(array $recent,array $likes,array $s,int $now): array {
 function waveDiverse(array $pool,array $window,array $s,array $taste,array $prior=[],int $limit=15): array {
     $result=[];$counts=[];
     $shares=WAVE['sources'];
-    $d=$s['discovery']/100;
+    $d=waveDiscoveryShare($s,$taste);
+    $previous=$taste['recentOpenings']??[];
+    $openings=count(array_filter($previous));
     foreach (['similar','explore','like'] as $k) $shares[$k]*=.3+2*$d;
     foreach (['favorite','artist'] as $k) $shares[$k]*=1.5-$d;
     foreach (['chart','release','explore'] as $k) $shares[$k]*=max(.2,min(2,1+($taste['interest'][$k]??0)/20));
     if ($s['mode']==='surprise') $shares['explore']*=4;
     $sum=array_sum($shares);
     while ($pool && count($result)<$limit) {
-        $best=-INF;$choice=null;
+        $best=-INF;$choice=null;$alternative=null;$bestPeer=-INF;
+        $due=$openings<floor((count($previous)+count($result)+1)*$d+.5);
         $freq=[];$albums=[];$cool=[];
         foreach (array_slice($window,0,19) as $n=>$prev) {
             foreach ($prev['credits'] as $key) {
@@ -39,12 +42,18 @@ function waveDiverse(array $pool,array $window,array $s,array $taste,array $prio
             $similarity=0;
             foreach (array_slice($result,-4) as $other) $similarity=max($similarity,waveSimilarity($t,$other));
             $score=(1-WAVE['diversity'])*$t['score']-100*WAVE['diversity']*$similarity-5*$frequency-3*$album;
-            $score+=5*min(2,($shares[$src]/$sum)*(1+count($result))-($counts[$src]??0));
+            $score+=5*max(-2,min(2,($shares[$src]/$sum)*(1+count($result))-($counts[$src]??0)));
             if ($t['score']<WAVE['minimum']) $score-=8;
-            if ($retained===$id) $score+=150;
+            if ($retained===$id) $score+=WAVE['retain'];
+            $score-=WAVE['repeatArtist']*$frequency;
+            if ($due && !empty($t['opening']) && !$frequency && $t['score']>=WAVE['peerFloor'] && $score>$bestPeer) {
+                $alternative=$id;$bestPeer=$score;
+            }
             if ($score>$best) {$best=$score;$choice=$id;}
         }
+        if ($alternative!==null) $choice=$alternative;
         if ($choice===null) break;
+        if (!empty($pool[$choice]['opening'])) $openings++;
         $t=$pool[$choice];unset($pool[$choice]);
         $counts[$t['source']]=($counts[$t['source']]??0)+1;
         $result[$choice]=$t;array_unshift($window,$t);
@@ -57,7 +66,11 @@ function wavePool(array $ch,?array &$context=null): array {
     $history=mixHistory($ch);$now=time();
     [$positive,$negative]=waveSignals($ch);
     $events=pref($ch,'wave-events');
+    $catalog=pref($ch,'wave-releases')['songs']??[];
     $taste=waveTaste($p,$events,$positive,$negative,$now,waveContext($ch));
+    foreach (wavePreferredGenres($p,$positive,$events,$catalog) as $g) $taste['genres'][$g]??=6;
+    $past=array_slice(array_filter($events,fn($event)=>$event['auto'] && !$event['failed'] && isset($event['newArtist'])),-10);
+    $taste['recentOpenings']=array_column($past,'newArtist');
     $likes=[];$negativeArtists=[];
     foreach ($positive as $t) $likes[waveCanonical($t['title'])]=true;
     $recent=pref($ch,'mix-recent');
@@ -91,18 +104,21 @@ function wavePool(array $ch,?array &$context=null): array {
         if ($row['status']==='playing') array_unshift($window,['credits'=>mixCredits($row)]);
     }
     $stars=waveKeys($p['artists']);
-    $peers=waveKeys([...waveRelated($p['artists']),...similarArtists($ch,$p)]);
+    $seeds=waveSeeds($p,$positive,$events);
+    $familiar=waveKeys($seeds);
+    foreach ($events as $event) if (!$event['failed']) array_push($familiar,...$event['artists']);
+    $familiar=array_unique($familiar);
+    $peers=waveKeys([...waveNeighbors($seeds,$s['blocked']),...similarArtists($ch,$p)]);
     $charts=waveCharts($now);$settings=$s;
     $cold=!$stars && !$likes && !$p['genres'] && !$events;
     $anchors=array_slice(array_values($positive),-30);
     $seed=mixArtist($s['seed'])?:$s['seed'];
-    $radio=$seed?waveKeys([$seed,...waveRelated([$seed])]):[];
+    $radio=$seed?waveKeys([$seed,...waveNeighbors([$seed])]):[];
     if ($s['mode']==='track') $anchors=[['title'=>$s['seed']]];
     $saved=pref($ch,'mix-ai-picks');
     $ai=($saved['taste']??'')===artistTasteId($p) && ($saved['created']??0)>$now-86400 ? ($saved['rank']??[]) : [];
-    $context=compact('taste','settings','now','likes','negativeArtists','seen','urls','ban','window','stars','peers','charts','anchors','radio','cold','ai');
+    $context=compact('taste','settings','now','likes','negativeArtists','seen','urls','ban','window','stars','peers','familiar','charts','anchors','radio','cold','ai');
     $pool=[];
-    $catalog=pref($ch,'wave-releases')['songs']??[];
     foreach (mixCandidates($ch,$history,array_keys($positive)) as $item) {
         $item+=waveStored(substr($item['url'],3));
         $candidate=waveRank(waveEnrich($item,$catalog),$context);
@@ -130,9 +146,10 @@ function waveTake(array $ch): ?array {
     if (count($prior)<WAVE['refill']) {
         $prior=array_keys(waveDiverse($pool,$ctx['window'],$ctx['settings'],$ctx['taste'],$prior,WAVE['size']));
     } else {
-        $head=waveDiverse($pool,$ctx['window'],$ctx['settings'],$ctx['taste'],$prior,1);
-        $prior=array_unique([...array_keys($head),...$prior]);
-        if (!$head) $prior=[];
+        // Keep the prepared order unless a new order or reaction disqualified the head.
+        $head=$prior[0];
+        if (!waveDiverse([$head=>$pool[$head]],$ctx['window'],$ctx['settings'],$ctx['taste'],[],1))
+            $prior=array_keys(waveDiverse($pool,$ctx['window'],$ctx['settings'],$ctx['taste'],$prior,WAVE['size']));
     }
     $key=array_shift($prior);
     setPref($ch,'wave-queue',['ids'=>array_values($prior),'at'=>time(),'ms'=>round(1000*(microtime(true)-$start)),'pool'=>count($pool)]);

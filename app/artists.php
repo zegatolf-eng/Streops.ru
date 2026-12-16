@@ -35,7 +35,8 @@ function parseArtists(string $region,array $body): array {
         if (!is_string($name) || !is_string($song)) continue;
         $name=trim($name);
         if ($name==='' || mb_strlen($name)>64 || preg_match('~://|[\x00-\x1f]~',$name) || trim($song)==='') continue;
-        $items[mb_strtolower($name)]??=['name'=>$name,'track'=>mb_substr(trim($song),0,100),
+        $genre=$itunes?($row['category']['attributes']['term']??''):($row['genres'][0]['name']??'');
+        $items[mb_strtolower($name)]??=['genre'=>is_string($genre)?mb_substr($genre,0,64):'']+['name'=>$name,'track'=>mb_substr(trim($song),0,100),
             'cover'=>artistCover($url),'rank'=>$index+1];
         if (count($items)>=36) break;
     }

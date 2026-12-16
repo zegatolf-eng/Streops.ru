@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 const WAVE=[
- 'version'=>2,'size'=>15,'pool'=>200,'refill'=>5,'minimum'=>60,'explore'=>45,'discovery'=>35,
+ 'version'=>3,'retain'=>6,'repeatArtist'=>9,'peerFloor'=>55,'size'=>15,'pool'=>200,'refill'=>5,'minimum'=>60,'explore'=>45,'discovery'=>35,
  'recent'=>50,'hours'=>24,'favorite'=>12,'new'=>48,'gap'=>5,'artistCap'=>3,'albumCap'=>2,
  'minSeconds'=>60,'strictSeconds'=>90,'maxSeconds'=>720,'extended'=>1200,'chartTTL'=>172800,
  'events'=>500,'halfLives'=>[180,30,7],'blend'=>[.6,.3,.1],'diversity'=>.20,

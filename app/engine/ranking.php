@@ -28,6 +28,8 @@ function waveRank(array $item,array $ctx): ?array {
     ['settings'=>$s,'taste'=>$v,'now'=>$now]=$ctx;
     $item['credits']=$keys=mixCredits($item);
     $id=$item['key']=waveCanonical($item['title']);
+    $chartGenre=$ctx['charts'][$id]['genre']??'';
+    if ($chartGenre) $item['genres']=array_unique([...($item['genres']??[]),$chartGenre]);
     if (empty($keys) || !str_contains($id,'|')) return null;
     $url=$item['url'];
     if (!$id || !waveAllows($item,$s) || isset($ctx['ban'][$id]) || isset($ctx['urls'][$url])) return null;
@@ -50,7 +52,8 @@ function waveRank(array $item,array $ctx): ?array {
         $lang==='unknown'=>.45,
         default=>waveAffinity($v['language']??[],[$lang],.6)
     };
-    $artist=$known?1:($peer?.87:waveAffinity($v['artists']??[],$keys,.42));
+    $affinity=waveAffinity($v['artists']??[],$keys,.5);
+    $artist=$known?min(1,.55+.5*$affinity):($peer?min(1,.52+.7*$affinity):$affinity);
     $genre=waveAffinity($v['genres']??[],$item['genres']??[],empty($v['genres'])?.6:.4);
     $target=['work'=>'calm','gym'=>'energy','calm'=>'calm','energy'=>'energy','romance'=>'romance','sad'=>'sad'][$m]??'';
     $feel=$item['mood']??'unknown';
@@ -62,21 +65,28 @@ function waveRank(array $item,array $ctx): ?array {
     if ($m==='track' && !$peer && $similar<.3 && !array_intersect($keys,$ctx['radio'])) return null;
     $behavior=waveAffinity($v['tracks']??[],[$id],.6);
     $d=match($m){'surprise'=>1,'discover'=>.9,'taste'=>.1,default=>$s['discovery']/100};
-    $discovery=$new?.5+.5*$d:1-.6*$d;
+    $unfamiliar=$new && !array_intersect($keys,$ctx['familiar']??$ctx['stars']);
+    $discovery=$unfamiliar?.5+.5*$d:1-.6*$d;
     $relevant=$known || $peer || $liked || $genre>.65 || $similar>=.35 || $artist>.6;
+    $item['opening']=$unfamiliar && ($relevant || $ctx['cold']);
     if ($chart && !$relevant && !$ctx['cold']) return null;
     $trend=$chart?max(.4,1-$chart['rank']/100):0;
     $quality=($item['quality']??30)/100;
     $context=waveAffinity($v['context']??[],$keys,.6);
     $parts=compact('artist','genre','favorite','language','behavior','mood','discovery','quality','context')+['chart'=>$trend,'release'=>(float)$fresh];
-    $score=0;
-    foreach (WAVE['weights'] as $k=>$w) $score+=$w*max(0,min(1,$parts[$k]));
+    $points=[];
+    foreach (WAVE['weights'] as $k=>$w) $points[$k]=round($w*max(0,min(1,$parts[$k])),2);
+    $score=array_sum($points);
     $score+=($chart?5*$s['popular']:0)+($fresh?5*$s['fresh']:0);
     $score+=($s['focus']==='artist' && $known || $s['focus']==='similar' && $peer)?4:0;
     $score-=min(15,($v['skips'][$id]??0)*5)+($seen?3:0)+(!$keys?5:0);
     $score-=min(5,abs(($item['duration']??210)-$v['duration'])/65);
     $score-=min(15,4*count(array_intersect($ctx['negativeArtists'],$keys)));
-    if (isset($ctx['ai'][$id])) $score+=min(4,$ctx['ai'][$id]/25);
+    $score-=min(16,max(0,.5-$affinity)*32);
+    $points['adjustments']=round($score-array_sum($points),2);
+    $points['ai']=isset($ctx['ai'][$id])?min(4,$ctx['ai'][$id]/25):0;
+    $score+=$points['ai'];
+    $item['points']=$points;
     $score=max(0,min(100,round($score,2)));
     if ($score<WAVE['explore'] || ($m==='taste' && $score<WAVE['minimum'])) return null;
     $source=match(true){$liked=>'favorite',$fresh=>'release',$chart!==null=>'chart',$known=>'artist',$peer=>'similar',$similar>=.3=>'like',default=>'explore'};

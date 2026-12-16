@@ -26,6 +26,13 @@ try {
     setPref($ch,'song-taste',$profile);
     setPref($ch,'mix-youtube',['key'=>mixFingerprint($ch),'items'=>$items]);
     expectWave(wavePool($ch)[$candidate['key']]['score']>$candidate['score'],'artist preference');
+    $profile['artists']=array_map(fn($i)=>'Artist'.$i,range(0,14));
+    $profile['genres']=['pop'];
+    setPref($ch,'song-taste',$profile);
+    setPref($ch,'mix-youtube',['key'=>mixFingerprint($ch),'items'=>$items]);
+    $list=mixWeighted($ch);
+    expectWave(count(array_filter(array_column($list,'opening')))>=5,'new performers against favorites');
+    foreach ($list as $song) expectWave(abs(min(100,array_sum($song['points']))-$song['score'])<.01,'score breakdown');
     $profile['wave']['language']='ru';
     setPref($ch,'song-taste',$profile);
     setPref($ch,'mix-youtube',['key'=>mixFingerprint($ch),'items'=>$items]);

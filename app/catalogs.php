@@ -220,7 +220,7 @@ function ytVerdict(string $id,?bool $save=null,array $metadata=[],?array &$out=n
     static $buckets=[];
     $key=substr(hash('sha256',$id),0,2);
     $id=strtoupper(cfg('MUSIC_REGION','RU')).':'.$id;
-    $path=ROOT.'/var/studio25-'.$key.'.json';
+    $path=ROOT.'/var/studio28-'.$key.'.json';
     if (!isset($buckets[$key])) $buckets[$key]=is_file($path)?data(file_get_contents($path)):[];
     if ($save!==null) {
         $file=fopen($path,'c+');
@@ -267,7 +267,7 @@ function ytSongs(string $term,int $minutes=0): array {
     if (!$id && preg_match('~^(?:https?://|www\.)~i',$term)) $term=externalSongTitle($term);
     if (!$id && mb_strlen($term)>200) throw new UserError('Сократите запрос.');
     $key=hash('sha256',cfg('MUSIC_REGION','RU').'|'.($id?'id:'.$id:'q:'.mb_strtolower($term)));
-    $file=ROOT.'/var/yt25-'.$key[0].'.json';
+    $file=ROOT.'/var/yt28-'.$key[0].'.json';
     $cache=is_file($file)?data(file_get_contents($file)):[];
     if (($cache[$key]['time']??0)<time()-86400) {
         $params=ytVideoParams();

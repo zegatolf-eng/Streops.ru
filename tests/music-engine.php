@@ -44,3 +44,27 @@ expectWave(array_keys(waveResolve($versions,'Дора','Зима',210))===['high
 $prev=['updated'=>86400,'items'=>[['name'=>'Дора','track'=>'Зима','rank'=>10]]];
 $next=waveChartHistory(['updated'=>172800,'items'=>[['name'=>'Дора','track'=>'Зима','rank'=>3]]],$prev)['items'][0];
 expectWave($next['daysInChart']===2 && $next['previousRank']===10 && $next['peakRank']===3,'chart history');
+$neighbors=waveNeighbors(['Дора']);
+expectWave(count($neighbors)>5 && in_array('Мэйби Бэйби',$neighbors,true),'related and indirect artists');
+expectWave(!in_array('Мэйби Бэйби',waveNeighbors(['Dora'],['Мэйби Бэйби']),true),'blocked neighbor');
+$rotated=waveRotatePeers(['Дора','Кино','Земфира'],['items'=>[['title'=>'Дора — Зима']],'times'=>['Кино'=>123]],[]);
+expectWave($rotated===['Земфира','Кино','Дора'],'rotate queries');
+$seeds=waveSeeds(['artists'=>[]],[['title'=>'Дора — Зима']],[
+    ['title'=>'Кино — Звезда','failed'=>false,'signal'=>'complete','at'=>time()],
+    ['title'=>'Сплин — Песня','failed'=>true,'signal'=>'complete','at'=>time()]
+]);
+expectWave($seeds===['Дора','Кино'],'likes and completion expand seeds');
+$mix=[];
+for ($i=0;$i<30;$i++) {
+    $opening=$i>=15;
+    $mix['t'.$i]=['opening'=>$opening,'score'=>$opening?64:98,'source'=>$opening?'similar':'artist','credits'=>['artist'.$i]];
+}
+foreach ([0=>0,35=>5,80=>12,100=>15] as $rate=>$count) {
+    $list=waveDiverse($mix,[],['discovery'=>$rate]+WAVE_DEFAULT,[],array_keys($mix));
+    expectWave(count(array_filter(array_column($list,'opening')))===$count,'discovery target '.$rate);
+}
+$mix['t15']['score']=51;
+$list=waveDiverse($mix,[],['discovery'=>100]+WAVE_DEFAULT,[]);
+expectWave(!isset($list['t15']),'do not promote low quality for quota');
+expectWave(waveGenre('Хип-хоп/рэп')==='hip hop','Russian chart genre');
+echo "Related artists, exploration shares 0/35/80/100 and candidate rotation OK\n";

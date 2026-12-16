@@ -53,7 +53,7 @@ function waveEnrich(array $item,array $catalog): array {
     $item['album']=$row['album'];$item['explicit']=$row['explicit'];
     if (!preg_match('/remaster|reissue|переиздание/iu',$item['title'])) $item['release']=$row['release'];
     $item['catalogId']=$row['catalogId'];
-    $genre=['поп'=>'pop','рок'=>'rock','hip-hop/rap'=>'hip hop','хип-хоп/рэп'=>'hip hop','электроника'=>'electronic'][$row['genre']]??$row['genre'];
+    $genre=waveGenre($row['genre']);
     if ($genre!=='') $item['genres']=array_values(array_unique([...($item['genres']??[]),$genre]));
     return $item;
 }

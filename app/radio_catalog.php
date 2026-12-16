@@ -13,7 +13,7 @@ function mixOnline(string $mode): bool {
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
     $profile=mixProfile($ch);
-    return hash('sha256',j(['yt-wave-v25',artistTasteId($profile),$opts['minutes'],$opts['views']]));
+    return hash('sha256',j(['yt-wave-v28',artistTasteId($profile),$opts['minutes'],$opts['views']]));
 }
 function mixCandidates(array $ch,array $history,array $favorites): array {
     $mode=sourceMode($ch);
@@ -64,9 +64,14 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         $wave=$profile['wave'];
         $catalog=pref($ch,'wave-releases')['songs']??[];
         $seed=$wave['seed']?(mixArtist($wave['seed'])?:$wave['seed']):'';
-        $base=$seed?[$seed,...$profile['artists']]:$profile['artists'];
-        $profile['similar']=array_values(array_unique([...similarArtists($ch,$profile),...waveRelated($base)]));
+        [$liked]=waveSignals($ch);
+        $events=pref($ch,'wave-events');
+        $base=waveSeeds($profile,$liked,$events);
+        $genres=wavePreferredGenres($profile,$liked,$events,$catalog);
+        if ($seed) array_unshift($base,$seed);
+        $profile['similar']=array_values(array_unique([...similarArtists($ch,$profile),...waveNeighbors($base,$wave['blocked'])]));
         $topics=mixTopics($profile,mixAffinity(mixHistory($ch),pref($ch,'song-favorites')));
+        foreach ($genres as $g) if (isset(MIX_GENRES[$g]) && !in_array($g,$topics,true)) $topics[]=$g;
         if (!$topics) $topics=array_values(MIX_GENRES);
         if ($seed) array_unshift($topics,$seed);
         $hints=[];
@@ -77,19 +82,23 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
         if ($wave['mode']==='release' || $wave['fresh']>0) $topics=[...array_keys($hints),...$topics];
         else array_push($topics,...array_keys($hints));
         $relevant=[];
+        $relatedKeys=waveKeys([...$base,...$profile['similar']]);
         foreach (waveCharts(time()) as $hit) {
-            if ($base && !array_intersect(mixArtistKeys($hit['name']),waveKeys([...$base,...$profile['similar']]))) continue;
+            if (($base || $genres) && !in_array($hit['genre'],$genres,true) &&
+                !array_intersect(mixArtistKeys($hit['name']),$relatedKeys)) continue;
             $relevant[$hit['name'].' — '.$hit['track']]=$hit;
             if (count($relevant)>=8) break;
         }
         $hints+=$relevant;
-        if ($wave['mode']==='chart') $topics=[...array_keys($relevant),...$topics];
+        if ($wave['mode']==='chart' || ($pool['round']??0)%5===4 && $wave['popular']>=0 && $wave['mode']==='personal') $topics=[...array_keys($relevant),...$topics];
         else array_push($topics,...array_keys($relevant));
         $resting=mixResting(pref($ch,'mix-recent'),time());
         foreach (waveKeys($wave['blocked']) as $key) $resting[$key]=true;
         $playing=row("SELECT title FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
         if ($playing) foreach (mixCredits($playing) as $artist) $resting[$artist]=true;
-        $profile['similar']=mixAvailableTopics($profile['similar'],$resting);
+        foreach (array_slice(pref($ch,'mix-recent'),-WAVE['gap']) as $recent)
+            foreach ($recent[3]??[] as $artist) $resting[$artist]=true;
+        $profile['similar']=waveRotatePeers($profile['similar'],$pool,$resting);
         $profile['artists']=mixAvailableTopics($profile['artists'],$resting);
         $topics=mixAvailableTopics($topics,$resting);
         if ($profile['style']!=='close' || !$topics) $topics[]='';
@@ -97,15 +106,24 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
             usort($topics,fn($a,$b)=>($pool['times'][$a]??0)<=>($pool['times'][$b]??0));
             $pool['cursor']=0;
         }
-        if ($force && $profile['similar'] && !$pool['items'] && $profile['style']==='explore') $preferSimilar=true;
+        $variety=!in_array($wave['mode'],['favorites','release','chart'],true);
+        if ($variety && $profile['similar'] && ($wave['mode']==='discover' || $wave['mode']==='surprise' ||
+            ($force && $pool['items'] && $wave['discovery']>0) || $profile['style']==='explore' ||
+            (($pool['round']??0)%2===1 && $wave['discovery']>=30))) {
+            $topics=array_values(array_unique([...$profile['similar'],...$topics]));
+            $peerFirst=true;
+        }
         if ($preferSimilar && $profile['similar']) {
             $pool['cursor']=array_search($profile['similar'][0],$topics,true)?:0;
         }
         $topic=null;
+        $offset=isset($peerFirst)?0:$pool['cursor'];
         for ($i=0;$i<count($topics);$i++) {
-            $term=$topics[$pool['cursor']++%count($topics)];
+            $term=$topics[$offset++%count($topics)];
             if ($force || $preferSimilar || ($pool['times'][$term]??0)<time()-($term===''?21600:10800)) { $topic=$term; break; }
         }
+        $pool['round']=($pool['round']??0)+1;
+        if (!isset($peerFirst)) $pool['cursor']=$offset;
         if ($topic===null) return;
         $pool['attempt']=time();
         try {
@@ -116,9 +134,10 @@ function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
             $found=waveFind($hint['name']??$topic,$hint['track']??$songs[$topic]??'',$minutes,$catalog);
             $pool['times'][$topic]=time();
             // Rotate across at most two topics per refresh, each with one fallback for exact titles.
-            if ($preferSimilar || ($force && !$pool['items']) || mixOptions($ch)['waiting']) {
+            if ($preferSimilar || ($force && !$pool['items']) || mixOptions($ch)['waiting'] ||
+                ($variety && count(pref($ch,'wave-queue')['ids']??[])<WAVE['refill'])) {
                 $extraTopics=array_unique([...$profile['similar'],...$profile['artists'],...$topics]);
-                if (!$preferSimilar && in_array($topic,$profile['similar'],true))
+                if (!$preferSimilar && !$pool['items'] && in_array($topic,$profile['similar'],true))
                     $extraTopics=array_unique([...$profile['artists'],...$extraTopics]);
                 foreach ($extraTopics as $extra) {
                     if ($extra===$topic || array_intersect(mixArtistKeys($topic),mixArtistKeys($extra))) continue;

@@ -346,6 +346,7 @@ function playNextSong(array $ch): void {
             $state['first']=false;
             $state['song']=(int)db()->lastInsertId();
             $state['why']=$pick['why'];
+            $state['newArtist']=$pick['opening']??false;
             if (count(pref($ch,'wave-queue')['ids']??[])<WAVE['refill']) $state['due']=time();
         } else {
             $state['waiting']=mixOnline(sourceMode($ch));

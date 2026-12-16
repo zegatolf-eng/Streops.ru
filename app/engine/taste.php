@@ -40,6 +40,7 @@ function waveRecord(array $ch,array $track,bool $skip,bool $failed): void {
     $entry=['discovery'=>$discovery,'at'=>time(),'context'=>waveContext($ch),'key'=>waveCanonical($item['title']),'artists'=>mixCredits($item),
         'signal'=>$signal,'seconds'=>$seconds,'duration'=>$duration,'auto'=>$auto,'failed'=>$failed,'skip'=>$skip,
         'manual'=>!$auto && empty($track['requester_id']),'url'=>$track['url'],'title'=>$item['title']];
+    if ($auto) $entry['newArtist']=!empty(mixOptions($ch)['newArtist']);
     foreach (['language','genres','mood','album','release','chart','energy','tempo'] as $field)
         if (isset($item[$field])) $entry[$field]=$item[$field];
     $events[$key]=$entry;
