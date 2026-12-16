@@ -166,7 +166,7 @@ async function poll() {
   if (!document.hidden || obs || music) {
     try {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, homeVersion: document.querySelector('#home-music')?.dataset.version || '', after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const version=music && !obs && musicVersion && !document.querySelector('#wave-live details[open],#music-player[data-local]')?'&musicVersion='+musicVersion:'';
       const response = await fetch(url+version, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
@@ -204,6 +204,7 @@ async function poll() {
         if (nearBottom) chat.scrollTop = chat.scrollHeight;
         cursor = Number(data.cursor || cursor);
         replaceIfChanged(document.querySelector('#stream-status'), data.stream);
+        const home=document.querySelector('#home-music'); if(home && data.homeMusic!==undefined && !home.matches(':active')){replaceIfChanged(home,data.homeMusic);home.dataset.version=data.homeVersion;}
         replaceIfChanged(document.querySelector('#activity'), data.activity);
         updateClock();
       }
@@ -799,3 +800,71 @@ aiProvider?.addEventListener('change',()=>{
     }
   });
 })();
+
+function setupDashboardAudio(){
+  const home=document.querySelector('#home-music');
+  if(!home)return;
+  const box=()=>home.querySelector('[data-hm]');
+  const deck=()=>parent.document.getElementById('music-player');
+  const audio=()=>deck()?.querySelector('audio');
+  let timer, pending=Promise.resolve();
+  function sync(){
+    const el=box();
+    if(!el || el.dataset.hm!=='browser')return;
+    const slider=el.querySelector('input[type=range]');
+    const volume=deck()?.querySelector('[data-volume]')?.value ?? localStorage.getItem('streops-music-volume') ?? 75;
+    slider.value=volume;
+    el.querySelector('output').textContent=volume+'%';
+    const playing=audio() && !audio().paused;
+    const play=el.querySelector('[data-hm-play]');
+    play.setAttribute('aria-pressed',String(!!playing));
+    play.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
+    play.title=audio()?play.getAttribute('aria-label'):'Воспроизвести в разделе «Музыка»';
+  }
+  sync();
+  new MutationObserver(sync).observe(home,{childList:true});
+  async function send(el,command){
+    const data=new FormData(el.querySelector('form'));
+    data.set('volume',el.querySelector('input[type=range]').value);
+    data.set('quiet','0');
+    data.set('command',command);
+    if(command==='next'){data.set('action','mix-next');data.set('musicAjax','1');}
+    pending=pending.then(async()=>{
+      const res=await fetch('/panel/action',{method:'POST',body:data});
+      if(!res.ok || (command!=='next' && !(await res.json()).ok))throw Error();
+    }).catch(()=>el.querySelector('small').textContent='Команда не выполнена. Повторите попытку.');
+    await pending;
+  }
+  home.addEventListener('input',e=>{
+    if(e.target.type!=='range')return;
+    const el=box(),v=e.target.value;
+    el.querySelector('output').textContent=v+'%';
+    if(el.dataset.hm==='obs'){
+      clearTimeout(timer);timer=setTimeout(()=>send(el,''),180);
+    }else{
+      localStorage.setItem('streops-music-volume',v);
+      const range=deck()?.querySelector('[data-volume]');
+      if(range){range.value=v;range.dispatchEvent(new parent.Event('input',{bubbles:true}));}
+    }
+  });
+  home.addEventListener('click',async e=>{
+    const btn=e.target.closest('button');
+    if(!btn)return;
+    const el=box();
+    if(btn.hasAttribute('data-hm-next')){
+      btn.disabled=true;
+      await send(el,'next');
+      setTimeout(()=>btn.disabled=false,1800);
+    }else if(el.dataset.hm==='obs'){
+      const on=btn.getAttribute('aria-pressed')==='true';
+      await send(el,on?'pause':'play');
+    }else if(audio()){
+      deck().querySelector('[data-player="imgPause"]').click();setTimeout(sync,150);
+    }else{
+      const original=deck();
+      el.closest('section').querySelector('a').click();
+      if(original && original.dataset.id===el.dataset.id)original.querySelector('.song-start')?.click();
+    }
+  });
+}
+setupDashboardAudio();

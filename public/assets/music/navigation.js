@@ -7,57 +7,10 @@
     (/^\/panel(?:\/[a-z-]+)?\/?$/.test(url.pathname) || url.pathname==='/' ||
     /^\/(?:docs|legal)(?:\/|$)/.test(url.pathname));
   const music=url=>url.pathname.replace(/\/$/,'')==='/panel/music';
-  // Moving a mounted YouTube iframe reloads it. Keep its parent in place
-  // and align it with an inline space in the active dashboard instead.
-  let release=()=>{};
-  function inlineVideo(child){
-    release();
-    const main=child.querySelector('.panel-main,.public-main');
-    if(!main)return;
-    const slot=child.createElement('div');
-    slot.className='inline-music box';
-    const space=child.createElement('div');
-    space.className='inline-video';
-    const info=child.createElement('div');
-    const track=child.createElement('b');
-    const link=child.createElement('a');
-    link.href='/panel/music';link.textContent='К музыке →';link.className='subtle-link';
-    info.append(track,link);slot.append(space,info);
-    const banner=main.querySelector('.stream-banner');
-    if(banner)banner.after(slot);else main.prepend(slot);
-    let tick=0;
-    function draw(){
-      tick=0;
-      const stage=deck()?.querySelector('.yt-stage');
-      slot.hidden=!stage;
-      if(!stage)return;
-      const name=deck().querySelector('h2,h3')?.textContent||'Сейчас играет';
-      if(track.textContent!==name)track.textContent=name;
-      const rect=space.getBoundingClientRect();
-      Object.assign(stage.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
-      stage.classList.toggle('in-dialog',!!child.querySelector('dialog[open]'));
-    }
-    function sync(){if(!tick)tick=requestAnimationFrame(draw);}
-    const resize=new ResizeObserver(sync);
-    resize.observe(space);resize.observe(main);
-    const change=new MutationObserver(sync);
-    change.observe(document.querySelector('.dashboard-music'),{childList:true,subtree:true});
-    change.observe(child.body,{attributes:true,subtree:true,attributeFilter:['open']});
-    child.addEventListener('scroll',sync,true);
-    child.defaultView.addEventListener('resize',sync);
-    release=()=>{
-      change.disconnect();resize.disconnect();cancelAnimationFrame(tick);
-      child.removeEventListener('scroll',sync,true);
-      child.defaultView?.removeEventListener('resize',sync);
-      const stage=deck()?.querySelector('.yt-stage');
-      if(stage){stage.classList.remove('in-dialog');for(const key of ['top','left','height','width'])stage.style.removeProperty(key);}
-    };
-    draw();
-  }
   let view,scroll=0;
   function close(){
     if(!view)return;
-    release();view.remove();view=null;
+    view.remove();view=null;
     document.body.classList.remove('music-browsing');
     document.title=title;
     window.scrollTo(0,scroll);
@@ -69,6 +22,7 @@
       scroll=window.scrollY;
       document.querySelectorAll('dialog[open]').forEach(d=>d.close());
       document.body.classList.add('music-browsing');
+      window.dispatchEvent(new Event('music-away'));
     }
     const page=document.createElement('iframe');
     page.className='music-page';page.title='Раздел STREOPS';
@@ -82,7 +36,7 @@
       if(music(current)){history.replaceState(null,'',initial);close();return;}
       if(current.href!==location.href)history.replaceState({streopsMusic:true},'',current);
       document.title=child.title;
-      inlineVideo(child);
+
       child.addEventListener('click',follow,true);
       child.addEventListener('submit',e=>{
         const action=e.target.elements?.namedItem('action')?.value;

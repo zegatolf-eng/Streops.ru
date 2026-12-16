@@ -56,10 +56,30 @@ function homeScreen(array $u,array $ch): array {
     $activity=recentActivity($u,$ch);
     $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1>'.figmaGraphic('wave.svg','banner-wave').'</div>';
     $main.='<div class="stream-grid"><section class="box content"><div class="section-head activity-heading"><div><h2>Последние действия</h2><small>'.(data($ch['stream_json'])?'● В эфире':'Вне эфира').'</small></div></div><div class="activity-filters" role="group" aria-label="Фильтр событий"><button type="button" data-activity-filter="" aria-pressed="true">Все</button><button type="button" data-activity-filter="ban" aria-pressed="false">Баны</button><button type="button" data-activity-filter="subscribe" aria-pressed="false">Подписки</button></div><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
+    if (allowed($ch,'owner')) $main.='<div id="home-music" class="stream-grid">'.homeMusic($ch).'</div>';
     return [$main,$side];
 }
-// Compatibility with previously copied REG.RU front controllers.
-function homeMusic(array $ch): string { return ''; }
+function homeMusic(array $ch): string {
+    if (!allowed($ch,'owner')) return '';
+    $track=row("SELECT id,title,url,video_id FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$ch['id']]);
+    $id=(int)($track['id']??0);
+    $mode=musicOutput($ch)['mode'];
+    $obs=$mode==='obs';
+    $seen=$obs?pref($ch,'music-widget-seen'):[];
+    $on=$id && (int)($seen['song']??0)===$id && ($seen['state']??'')==='playing';
+    $volume=$obs?(int)(pref($ch,'music-audio')['volume']??75):75;
+    $history='';
+    foreach (sql("SELECT title,url,video_id,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 8",[$ch['id']]) as $item) {
+        $history.='<div class="hm-row">'.coverTag($ch,$item).'<span>'.h($item['title']).'</span><small>'.($item['status']==='played'?'Прослушан':'Пропущен').'</small></div>';
+    }
+    $off=!$id || !in_array($mode,['browser','obs'],true)?' disabled':'';
+    $controls='<button type="button" data-hm-play aria-label="'.($on?'Пауза':'Воспроизвести').'" aria-pressed="'.($on?'true':'false').'"'.$off.'>'.playerIcon('imgPause').'</button>'.
+        '<button type="button" data-hm-next aria-label="Следующий трек"'.$off.'>'.playerIcon('imgNext').'</button>'.
+        '<input type="range" min="0" max="100" aria-label="Громкость" value="'.$volume.'"'.$off.'><output>'.$volume.'%</output>';
+    return '<section class="box hm-card"><h2><a href="/panel/music">Плеер</a></h2><div class="hm-track">'.($track?coverTag($ch,$track):icon('music')).'<strong>'.h($track['title']??'Выберите трек в «Музыке»').'</strong></div>'.
+        '<div data-hm="'.h($mode).'" data-id="'.$id.'">'.actionForm('music-audio',hidden('id',$id).$controls,'hm-controls').'<small role="status"></small></div></section>'.
+        '<section class="box hm-card"><h2>История заказов</h2><div class="hm-history">'.($history?:emptyText('Заказов пока нет.')).'</div></section>';
+}
 function chatPreferences(): string {
     return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label>Размер текста<select id="chat-font"><option value="14">Обычный · 14 px</option><option value="16">Средний · 16 px</option><option value="18">Крупный · 18 px</option><option value="20">Очень крупный · 20 px</option></select></label><label class="check preference-line"><span>Значки Twitch</span><input id="show-chat-badges" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Значки, ники и эффекты Chatterino+</span><input id="show-plus" type="checkbox" role="switch" checked></label><small id="plus-status" role="status"></small><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';
 }

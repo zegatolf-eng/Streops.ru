@@ -7,6 +7,10 @@
   if(panel)document.addEventListener('visibilitychange',()=>{
     if(document.hidden && frame?.classList.contains('yt-stage') && ready && player?.getPlayerState()===1)player.pause();
   });
+  const away=()=>panel && document.body.classList.contains('music-browsing');
+  window.addEventListener('music-away',()=>{
+    if(frame?.classList.contains("yt-stage") && ready)player.pause();
+  });
   const remote = () => document.querySelector('#music-player[data-route="obs"]');
   let player, frame, ready=false, suspended=false, resume=false, latestRemote;
   let volume=75, timer, lastRequest=Promise.resolve();
@@ -435,13 +439,14 @@
           const paused=moved && transfer.get('paused')==='1';
           if(moved && Number(transfer.get('at'))>0)p.seekTo(Math.min(Number(transfer.get('at')),86400),true);
           transfer=null;
-          if(!quiet && !paused && !(panel && document.hidden))p.playVideo();else {resume=quiet;playback('paused');}
+          if(!away() && !quiet && !paused && !(panel && document.hidden))p.playVideo();else {resume=quiet;playback('paused');}
           applyRemote();
         },
         onAutoplayBlocked:()=>{if(active()){playback('blocked');message('Нажмите ▶ на видео для запуска.');}},
         onError:e=>{clearTimeout(stage.timeout);fail('YouTube · ошибка '+e.data+'. Попробуйте другую версию песни.');},
         onStateChange:e=>{
           if(!active()||stage.yt!==e.target)return;
+          if(e.data===1 && away()){e.target.pauseVideo();return;}
           if(e.data===1){message('');if(start)start.hidden=true;playback('playing');}
           if(e.data===2)playback('paused');
           if(e.data===3)playback('loading');

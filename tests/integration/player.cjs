@@ -30,26 +30,34 @@ await p.evaluate(()=>{window.first=test;test.pos=71});
 
 await p.click('.sidebar a[href="/panel"]');
 const child=p.frameLocator('.music-page');
-await child.locator('.dashboard-home .inline-video').waitFor();
+await child.locator('.dashboard-home #home-music').waitFor();
 assert.equal(c.pages().length,1);
 for(const width of [1440,390]){
   await p.setViewportSize({width,height:940});
   await p.waitForTimeout(220);
-  const a=await p.locator('.yt-stage').boundingBox(),b=await child.locator('.inline-video').boundingBox();
-  console.log(width,a,b);
-  assert(a.width>=200 && a.height>=200 && Math.abs(a.x-b.x)<2 && Math.abs(a.y-b.y)<2);
+  assert(!await p.locator('.yt-stage').isVisible());
+  assert(await child.locator('.hm-controls').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.equal(await child.locator('#home-music .hm-card').count(),2);
 }
+await child.locator('.hm-controls input[type=range]').fill('42');
+assert.equal(await p.locator('[data-volume]').inputValue(),'42');
 await child.locator('.sidebar a[href="/panel/settings"]').click();
 await child.locator('.dashboard-settings').waitFor();
-assert(await p.evaluate(()=>first===test && test.state===1 && test.pos===71));
+assert(await p.evaluate(()=>first===test && test.state===2 && test.pos===71));
 await p.goBack();await child.locator('.dashboard-home').waitFor();
-await p.evaluate(()=>test.events.onStateChange({data:0,target:test}));
-await p.waitForFunction(()=>test!==first && test.state===1);
-await child.locator('.inline-music a').click();
+await child.locator('[data-hm-play]').click();
 await p.waitForURL('**/panel/music');
+await p.waitForFunction(()=>test.state===1 && test.pos===71);
 assert.equal(await p.locator('.music-page').count(),0);
 assert.equal(c.pages().length,1);
+await p.click('.sidebar a[href="/panel"]');
+await child.locator('[data-hm-next]').click();
+await child.locator('.hm-history .hm-row').first().waitFor({timeout:12000});
+assert((await child.locator('.hm-track').textContent()).includes('AAAAAAAAAAA'));
+await p.waitForFunction(()=>test!==first && test.state!==1);
+await child.locator('[data-hm-play]').click();
+await p.waitForFunction(()=>test.state===1);
 assert(!errors.length);
-console.log('Single tab, inline video, history and auto next OK');
+console.log('Single tab, compact controls, history and resume OK');
 }finally{await b.close()}
 })();

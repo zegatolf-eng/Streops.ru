@@ -157,6 +157,21 @@
 @media(max-width:520px){#home-music .home-playing{grid-template-columns:64px minmax(0,1fr);gap:10px}#home-music .home-playing h2{overflow-wrap:anywhere;font-size:17px}}
 #home-music .home-playing:has(.home-transport[hidden]){grid-template-columns:54px minmax(0,1fr);min-height:0;gap:12px;align-self:start}
 #home-music .home-playing:has(.home-transport[hidden]) h2{font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.inline-music:not([hidden]){display:flex;align-items:center;gap:18px;padding:12px;min-width:0;flex-wrap:wrap}
-.inline-music .inline-video{flex:0 1 356px;min-width:200px;height:200px;background:#080808;border-radius:10px}
-.inline-music .inline-video+div{flex:1 1 160px;display:grid;gap:10px;overflow-wrap:anywhere}
+#home-music{display:grid;align-items:stretch;margin-top:18px}
+#home-music .hm-card{min-width:0;padding:18px;gap:14px;display:flex;flex-direction:column}
+.hm-card a{color:inherit;text-decoration:none}
+.hm-track,.hm-row,.hm-controls{display:flex;align-items:center;gap:10px;min-width:0}
+.hm-track{flex:1}.hm-track strong,.hm-row span{overflow-wrap:anywhere;min-width:0;font-size:14px}
+.hm-card .track-art{width:60px;height:60px;flex:none;border-radius:10px;object-fit:cover}
+.hm-history{max-height:148px;overflow:auto;padding-right:5px}
+.hm-row{padding:6px 0}.hm-row .track-art{width:36px;height:36px;border-radius:7px}
+.hm-row small{margin-left:auto}.hm-controls{gap:6px}
+.hm-controls button{display:grid;place-items:center;padding:0;border:0;border-radius:50%;width:37px;height:37px;background:#28282c;color:white;cursor:pointer;flex:none}
+.hm-controls button:first-of-type{background:white;color:#111}
+.hm-controls button:disabled{opacity:.45;cursor:default}
+.hm-controls button:hover:not(:disabled){transform:scale(1.06)}
+.hm-controls svg{width:19px;height:19px}
+.hm-controls [aria-pressed=false] .a-pause,.hm-controls [aria-pressed=true] .a-play{display:none}
+.hm-controls input[type=range]{flex:1;width:0;min-width:36px;accent-color:#fff;padding:0;cursor:pointer}
+.hm-controls output{font-size:12px;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:1050px){#home-music{grid-template-columns:1fr}}
