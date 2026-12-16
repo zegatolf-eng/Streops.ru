@@ -27,19 +27,29 @@ for (const key of ['profile','personal','metrics','history','queue','preferences
 await p.waitForFunction(()=>window.test?.state===1);
 p.setDefaultTimeout(5500);
 await p.evaluate(()=>{window.first=test;test.pos=71});
-const [panel]=await Promise.all([p.waitForEvent('popup'),p.click('.sidebar a[href="/panel"]')]);
-await panel.waitForSelector('.dashboard-home');
-for(const route of ['/panel','/panel/settings','/panel/music']){
-  if(route!=='/panel')await panel.click('.sidebar a[href="'+route+'"]');
-  if(route!=='/panel/music')await panel.waitForURL('**'+route);
-  assert.equal(await panel.locator('#music-player,.music-page,#home-music,.yt-stage').count(),0);
-  assert(await p.evaluate(()=>first===test && test.state===1 && test.pos===71));
+
+await p.click('.sidebar a[href="/panel"]');
+const child=p.frameLocator('.music-page');
+await child.locator('.dashboard-home .inline-video').waitFor();
+assert.equal(c.pages().length,1);
+for(const width of [1440,390]){
+  await p.setViewportSize({width,height:940});
+  await p.waitForTimeout(220);
+  const a=await p.locator('.yt-stage').boundingBox(),b=await child.locator('.inline-video').boundingBox();
+  console.log(width,a,b);
+  assert(a.width>=200 && a.height>=200 && Math.abs(a.x-b.x)<2 && Math.abs(a.y-b.y)<2);
 }
-await panel.close();
+await child.locator('.sidebar a[href="/panel/settings"]').click();
+await child.locator('.dashboard-settings').waitFor();
+assert(await p.evaluate(()=>first===test && test.state===1 && test.pos===71));
+await p.goBack();await child.locator('.dashboard-home').waitFor();
 await p.evaluate(()=>test.events.onStateChange({data:0,target:test}));
-await p.waitForSelector('[data-video=AAAAAAAAAAA]',{state:'attached'});
 await p.waitForFunction(()=>test!==first && test.state===1);
+await child.locator('.inline-music a').click();
+await p.waitForURL('**/panel/music');
+assert.equal(await p.locator('.music-page').count(),0);
+assert.equal(c.pages().length,1);
 assert(!errors.length);
-console.log('Navigation, single player, panel close and auto next OK');
+console.log('Single tab, inline video, history and auto next OK');
 }finally{await b.close()}
 })();

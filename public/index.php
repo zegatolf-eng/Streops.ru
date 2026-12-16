@@ -26,9 +26,16 @@ if ($path==='/panel/music') header('Referrer-Policy: strict-origin');
 $method=$_SERVER['REQUEST_METHOD']??'GET';
 $auth=['/login','/register','/forgot','/resend','/verify','/reset','/email-confirm','/two-factor'];
 try {
+    if (!in_array($method,['GET','HEAD','POST'],true)) {
+        header('Allow: GET, HEAD, POST');
+        jsonOut(['error'=>'Метод недоступен.'],405);
+    }
+    if ($method==='POST' && (int)($_SERVER['CONTENT_LENGTH']??0)>26*1024*1024)
+        jsonOut(['error'=>'Размер запроса превышает лимит.'],413);
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
     if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && in_array($method,['GET','POST'],true)) widgetResponse(hash('sha256',$matches[1]));
+    if ($path==='/login/twitch') limit('oauth-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),30,300);
     startSession();
     $u=user();
     if ($path==='/') { landing($u); exit; }
@@ -81,10 +88,12 @@ try {
         if ($path==='/panel/action' && $method==='POST') panelPost($u,$ch);
         if ($path==='/panel/viewer' && $method==='GET' && query('fragment')==='1') jsonOut(['html'=>viewerScreen($u,$ch,true)]);
         if ($path==='/api/live' && $method==='GET') {
+            session_write_close();
             $mode=query('mode');
+            if (!in_array($mode,['','music','stream','notices','mod'],true)) jsonOut(['error'=>'Неизвестный раздел.'],400);
+            limit('live:'.$u['id'],180,60);
             $result=['unread'=>(int)row('SELECT COUNT(*) c FROM notices WHERE user_id=? AND seen IS NULL',[$u['id']])['c']];
             if ($mode==='stream') {
-                session_write_close();
                 try { repairChatSubscription($ch); }
                 catch (Throwable $e) { error_log('STREOPS: chat subscription check failed'); }
                 $after=max(0,(int)query('after')); $entries=visibleChat($ch,$after);
@@ -101,17 +110,24 @@ try {
                 $result['stream']=streamInner($ch); $result['activity']=recentActivity($u,$ch,query('activity'));
             }
             if ($mode==='mod') $result['moderation']=moderationInner($u,$ch);
-            if ($mode==='music') $result['music']=musicContent($ch);
+            if ($mode==='music') {
+                $html=musicContent($ch);
+                $stamp=hash('sha256',$html);
+                $result['musicVersion']=$stamp;
+                if (!hash_equals($stamp,query('musicVersion'))) $result['music']=$html;
+            }
             if ($mode==='notices') {
                 if (!query('before')) $result['notices']=notificationContent($u,0);
                 $result['seen']=array_map('intval',array_column(sql('SELECT id FROM notices WHERE user_id=? AND seen IS NOT NULL ORDER BY id DESC LIMIT 100',[$u['id']])->fetchAll(),'id'));
             }
-            session_write_close();
             jsonOut($result);
         }
         panelView($u,$ch,$path); exit;
     }
     missingPage((bool)$u);
+} catch (RequestThrottled $e) {
+    header('Retry-After: 60');
+    jsonOut(['error'=>$e->getMessage()],429);
 } catch (UserError $e) {
     if ($path==='/panel/action' && post('musicAjax')==='1') jsonOut(['error'=>$e->getMessage()],422);
     if ($path==='/panel/action' && post('quick')==='1') jsonOut(['error'=>$e->getMessage()],422);

@@ -14,7 +14,8 @@ function selectedChannel(array $u): array {
     return channel((int)$u['id']);
 }
 function allowed(array $ch,string $permission): bool {
-    return !isset($ch['permissions']) || in_array($permission,data($ch['permissions']),true);
+    if (!array_key_exists('permissions',$ch)) return true;
+    return isset(TEAM_PERMISSIONS[$permission]) && in_array($permission,data($ch['permissions']),true);
 }
 function requirePermission(array $ch,string $key): void {
     if (!allowed($ch,$key)) throw new UserError('Владелец канала не предоставил доступ к этой операции.');

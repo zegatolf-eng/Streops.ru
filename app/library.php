@@ -84,8 +84,10 @@ function libraryManage(array $ch): never {
         if (!class_exists('finfo')) throw new UserError('Включите расширение PHP fileinfo в настройках хостинга.');
         $file=$_FILES['audio']??[];
 
-        if (empty($file['tmp_name']) || $file['error']!==UPLOAD_ERR_OK || $file['size']>20971520 ||
-            !is_uploaded_file($file['tmp_name']) || (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])!=='audio/mpeg')
+        limit('audio-upload:'.$ch['id'],12,300);
+        if (!is_string($file['name']??null) || strtolower(pathinfo($file['name'],PATHINFO_EXTENSION))!=='mp3' ||
+            !is_string($file['tmp_name']??null) || empty($file['tmp_name']) || $file['error']!==UPLOAD_ERR_OK || $file['size']>20971520 ||
+            !is_uploaded_file($file['tmp_name']) || filesize($file['tmp_name'])!==$file['size'] || (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])!=='audio/mpeg')
             throw new UserError('Загрузите MP3 до 20 МБ. Проверьте также лимит PHP на хостинге.');
         $tags=mp3Tags($file['tmp_name']);
         $cover=coverUpload()??$tags['image'];

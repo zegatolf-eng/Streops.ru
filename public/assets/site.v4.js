@@ -79,7 +79,7 @@ if (obsClient) {
     }
   });
 }
-let musicRevision=0;
+let musicRevision=0, musicVersion='';
 const music = document.querySelector('#music-player');
 const notices = document.querySelector('#notice-content');
 let cursor = chat ? Number(chat.querySelector('[data-id]:last-child')?.dataset.id || 0) : 0;
@@ -168,7 +168,8 @@ async function poll() {
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
       const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
-      const response = await fetch(url, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
+      const version=music && !obs && musicVersion && !document.querySelector('#wave-live details[open],#music-player[data-local]')?'&musicVersion='+musicVersion:'';
+      const response = await fetch(url+version, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
         if (chatDelivery) chatDelivery.textContent='Сессия истекла. Войдите снова.';
@@ -208,6 +209,7 @@ async function poll() {
       }
       if (notices && !notices.contains(document.activeElement)) replaceIfChanged(notices, data.notices);
       if (music && revision===musicRevision && typeof data.music === 'string') {
+        musicVersion=data.musicVersion||'';
         const updated = new DOMParser().parseFromString(data.music, 'text/html');
         const switched=document.getElementById('music-player')?.dataset.track!==updated.getElementById('music-player')?.dataset.track;
         for (const id of ['music-player','music-queue','mix-strip','wave-live','history']) {
@@ -451,7 +453,7 @@ if (music) {
         const doc=new DOMParser().parseFromString(await response.text(),'text/html');
         const fresh=doc.getElementById('music-player');
         if(!response.ok || !fresh) throw Error();
-        musicRevision++;
+        musicRevision++;musicVersion='';
         const current=document.getElementById('music-player');
         const same=current.dataset.track===fresh.dataset.track;
         const playNow=body.get('intent')==='now';
@@ -797,19 +799,3 @@ aiProvider?.addEventListener('change',()=>{
     }
   });
 })();
-
-// Return to the existing music window without starting another player.
-if (window.opener && window.top === window) {
-  document.addEventListener('click',event=>{
-    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    const anchor=event.target.closest('a[href="/panel/music"]');
-    if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
-    try {
-      const musicWindow=window.opener;
-      if (!musicWindow || musicWindow.closed || musicWindow.location.origin!==location.origin ||
-          musicWindow.location.pathname!=='/panel/music' || !musicWindow.document.getElementById('music-player')) return;
-      musicWindow.focus();
-      event.preventDefault();
-    } catch { /* Normal link navigation if the original window changed origin. */ }
-  });
-}

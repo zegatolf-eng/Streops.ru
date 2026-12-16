@@ -557,3 +557,8 @@ streops-artists{display:block;min-width:0}
 #mix-dialog [data-pane=wave]>.check{margin:12px 0 4px}
 #mix-dialog [data-pane=wave]>small{color:#c7bbb2}
 @media(max-width:540px){#mix-dialog .mix-options{grid-template-columns:1fr}}
+body.music-browsing{overflow:hidden;margin:0}
+.music-page{position:fixed;inset:0;width:100%;height:100dvh;border:0;background:#121110;z-index:9990}
+.music-browsing .dashboard-music{visibility:hidden;pointer-events:none}
+.music-browsing #music-player .yt-stage{position:fixed;visibility:visible;pointer-events:auto;z-index:9991;margin:0}
+.music-browsing #music-player .yt-stage.in-dialog{z-index:9989}

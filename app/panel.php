@@ -115,7 +115,12 @@ function panelPost(array $u,array $ch): never {
     limit('panel:'.$uid.':'.$ip,90,60);
     if ($action==='logout') {
         sql('DELETE FROM sessions WHERE id=?',[$_SESSION['sid']]);
-        $_SESSION=[]; session_destroy(); go('/login');
+        $_SESSION=[];
+        $cookie=session_get_cookie_params();
+        unset($cookie['lifetime']);
+        setcookie(session_name(),'', ['expires'=>1]+$cookie);
+        session_destroy();
+        go('/login');
     }
     if ($action==='channel-switch') switchChannel($u);
     if (in_array($action,['mix-ai-settings','mix-ai','mix-sync','artist-ai'],true)) mixAiAction($ch,$action);

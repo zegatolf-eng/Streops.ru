@@ -157,3 +157,6 @@
 @media(max-width:520px){#home-music .home-playing{grid-template-columns:64px minmax(0,1fr);gap:10px}#home-music .home-playing h2{overflow-wrap:anywhere;font-size:17px}}
 #home-music .home-playing:has(.home-transport[hidden]){grid-template-columns:54px minmax(0,1fr);min-height:0;gap:12px;align-self:start}
 #home-music .home-playing:has(.home-transport[hidden]) h2{font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.inline-music:not([hidden]){display:flex;align-items:center;gap:18px;padding:12px;min-width:0;flex-wrap:wrap}
+.inline-music .inline-video{flex:0 1 356px;min-width:200px;height:200px;background:#080808;border-radius:10px}
+.inline-music .inline-video+div{flex:1 1 160px;display:grid;gap:10px;overflow-wrap:anywhere}

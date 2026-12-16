@@ -1,6 +1,16 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI!=='cli') {
+    ini_set('display_errors','0');
+    ini_set('display_startup_errors','0');
+    ini_set('log_errors','1');
+    ini_set('zend.exception_ignore_args','1');
+    header_remove('X-Powered-By');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    header('Cross-Origin-Resource-Policy: same-origin');
+    header('X-Permitted-Cross-Domain-Policies: none');
+}
 const ROOT = __DIR__ . '/..';
 date_default_timezone_set('UTC');
 $config = is_file(ROOT.'/.env') ? parse_ini_file(ROOT.'/.env', false, INI_SCANNER_RAW) : [];
@@ -67,27 +77,43 @@ function notice(int $id,string $title,string $body): void {
     sql('INSERT INTO notices (user_id,title,body) VALUES (?,?,?)',[$id,$title,$body]);
 }
 class UserError extends RuntimeException {}
+class RequestThrottled extends UserError {}
 function limit(string $scope,int $max,int $seconds): void {
     $bucket = hash('sha256',$scope);
     sql('INSERT INTO rate_limits VALUES (?,1,?) ON DUPLICATE KEY UPDATE hits=IF(expires_at<=UTC_TIMESTAMP(),1,hits+1), expires_at=IF(expires_at<=UTC_TIMESTAMP(),VALUES(expires_at),expires_at)',[$bucket,future($seconds)]);
-    if ((int)row('SELECT hits FROM rate_limits WHERE bucket=?',[$bucket])['hits']>$max) throw new UserError('Слишком много запросов. Повторите позже.');
+    if ((int)row('SELECT hits FROM rate_limits WHERE bucket=?',[$bucket])['hits']>$max) throw new RequestThrottled('Слишком много запросов. Повторите позже.');
 }
 function startSession(): void {
     session_name('streops');
     ini_set('session.use_strict_mode','1');
+    ini_set('session.use_only_cookies','1');
+    ini_set('session.use_trans_sid','0');
     session_set_cookie_params(['path'=>'/','secure'=>str_starts_with(appUrl(),'https://'),'httponly'=>true,'samesite'=>'Lax']);
-    session_start();
+    if (!session_start()) throw new RuntimeException('Session unavailable');
     $_SESSION['csrf'] ??= token();
 }
 function csrf(): string { return '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'">'; }
 function verifyCsrf(): void {
+    $origin=$_SERVER['HTTP_ORIGIN']??'';
+    $base=appUrl();
+    $allowed=[$base];
+    if ($base==='https://streops.ru') $allowed[]='https://www.streops.ru';
+    if (($_SERVER['HTTP_SEC_FETCH_SITE']??'')==='cross-site' ||
+        ($origin!=='' && !in_array($origin,$allowed,true))) {
+        jsonOut(['error'=>'Откройте форму на сайте STREOPS.'],403);
+    }
     if (!hash_equals($_SESSION['csrf'],post('csrf'))) jsonOut(['error'=>'Сессия формы истекла. Откройте страницу снова.'],403);
 }
 function user(): ?array {
     if (!isset($_SESSION['uid'],$_SESSION['sid'])) return null;
-    $user=row('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND s.last_seen>?', [$_SESSION['uid'],$_SESSION['sid'],future(-2592000)]);
-    if (!$user) { unset($_SESSION['uid'],$_SESSION['sid']); return null; }
-    sql('UPDATE sessions SET last_seen=UTC_TIMESTAMP() WHERE id=? AND last_seen<?',[$_SESSION['sid'],future(-300)]);
+    $user=row('SELECT u.*,s.last_seen AS session_seen FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND s.last_seen>? AND s.created>?', [$_SESSION['uid'],$_SESSION['sid'],future(-2592000),future(-7776000)]);
+    if (!$user) {
+        $_SESSION=['csrf'=>token()];
+        session_regenerate_id(true);
+        return null;
+    }
+    if ($user['session_seen']<future(-300)) sql('UPDATE sessions SET last_seen=UTC_TIMESTAMP() WHERE id=? AND last_seen<?',[$_SESSION['sid'],future(-300)]);
+    unset($user['session_seen']);
     return $user;
 }
 function channel(int $owner): array {

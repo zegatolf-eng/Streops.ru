@@ -69,8 +69,10 @@ function mp3Tags(string $path): array {
 }
 function coverUpload(): ?string {
     $file=$_FILES['artwork']??[];
-    if (!$file || $file['error']===UPLOAD_ERR_NO_FILE) return null;
-    if ($file['error']!==UPLOAD_ERR_OK || $file['size']>4194304 || !is_uploaded_file($file['tmp_name']) ||
+    if (!$file || ($file['error']??null)===UPLOAD_ERR_NO_FILE) return null;
+    if (!is_string($file['tmp_name']??null) || !is_string($file['name']??null) ||
+        !in_array(strtolower(pathinfo($file['name'],PATHINFO_EXTENSION)),['png','jpg','jpeg','webp'],true) ||
+        ($file['error']??null)!==UPLOAD_ERR_OK || $file['size']>4194304 || !is_uploaded_file($file['tmp_name']) ||
         !coverMime($bytes=file_get_contents($file['tmp_name']))) throw new UserError('Для обложки выберите JPG, PNG или WebP до 4 МБ и 20 мегапикселей.');
     return $bytes;
 }

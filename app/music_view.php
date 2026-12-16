@@ -76,7 +76,6 @@ function audioDeck(array $ch,?array $current,?array $next,array $mix): string {
         $main.='<button type="button" class="button song-start" hidden>Включить трек</button>'.
             songMedia($current).actionForm('song-ended',hidden('id',$id).hidden('video',$current['video_id']).hidden('failed',0),'song-ended');
     }
-    if ($browser && $id) $main.='<button type="button" class="button" data-pop-player>Оставить музыку и открыть панель</button>';
     $note=match($mode) {
         'handoff'=>'Ожидаем остановки OBS…','offline'=>'Виджет отключился. Выберите браузер или заново подключите OBS.',
         'obs'=>'Звук идёт только в OBS. Команды могут занимать несколько секунд.',

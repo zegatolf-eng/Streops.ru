@@ -61,6 +61,16 @@ def fixture_session(twitch_id, login, bind=False):
 broadcaster = str(100000000 + secrets.randbelow(900000000))
 suffix = secrets.token_hex(5)
 owner_login = "fixture_" + suffix
+with client.open(base + "/") as response:
+    headers=response.headers
+    cookie=headers.get("Set-Cookie","").lower()
+    assert all(v in cookie for v in ("secure","httponly","samesite=lax"))
+    assert "default-src 'self'" in headers["Content-Security-Policy"]
+    assert headers["X-Content-Type-Options"]=="nosniff"
+    assert headers["Strict-Transport-Security"].startswith("max-age=")
+    assert "camera=()" in headers["Permissions-Policy"]
+    assert "Access-Control-Allow-Origin" not in headers
+    assert "X-Powered-By" not in headers
 assert "Панель для" in http("/")
 assert "Настройка OBS" in http("/docs/obs")
 assert "Войти через Twitch" in http("/panel")
@@ -81,6 +91,12 @@ assert "отменён или истёк" in http("/oauth/twitch/callback?state=
 
 fixture_session(broadcaster, owner_login, bind=True)
 panel = http("/panel")
+initial_music=http("/api/live?mode=music")
+version=json.loads(initial_music)["musicVersion"]
+same_music=http("/api/live?mode=music&musicVersion="+version)
+assert "music" not in json.loads(same_music)
+assert len(same_music)<len(initial_music)
+print("Music payload bytes",len(initial_music.encode()),len(same_music.encode()))
 assert "Чат трансляции" in panel and "@" + owner_login in panel
 assert "Подключите Twitch, чтобы получать сообщения" not in panel
 
