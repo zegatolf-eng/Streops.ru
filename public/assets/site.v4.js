@@ -479,7 +479,7 @@ if (music) {
           dialog.innerHTML=doc.getElementById(dialog.id).innerHTML;
           dialog.scrollTop=top;
         } else if(dialog?.open) dialog.close();
-        for(const selector of ['#mix-strip','.wave-live','#mix-picks','#mix-dialog','.library-bar','#library-dialog','.panel-aside']) {
+        for(const selector of ['#mix-strip','.wave-live','#mix-picks','#mix-dialog','.library-bar','.panel-aside']) {
           if(selector==='#mix-picks' && !doc.querySelector('#mix-picks'))continue;
           if(selector==='.library-bar' && body.get('action')!=='library')continue;
           const old=document.querySelector(selector), replacement=doc.querySelector(selector);

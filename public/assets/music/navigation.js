@@ -17,7 +17,7 @@
   }
   function visit(url,push=true){
     if(push)history.pushState({streopsMusic:true},'',url);
-    if(music(url)){close();return;}
+    if(music(url)){close();if(url.hash==='#music-queue')document.getElementById('music-queue')?.scrollIntoView();return;}
     if(!view){
       scroll=window.scrollY;
       document.querySelectorAll('dialog[open]').forEach(d=>d.close());

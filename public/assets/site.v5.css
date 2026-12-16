@@ -163,7 +163,12 @@
 .hm-track,.hm-row,.hm-controls{display:flex;align-items:center;gap:10px;min-width:0}
 .hm-track{flex:1}.hm-track strong,.hm-row span{overflow-wrap:anywhere;min-width:0;font-size:14px}
 .hm-card .track-art{width:60px;height:60px;flex:none;border-radius:10px;object-fit:cover}
-.hm-history{max-height:148px;overflow:auto;padding-right:5px}
+.hm-upcoming{min-width:0}
+.hm-upcoming .hm-row>div{min-width:0;display:grid;gap:3px}
+.hm-upcoming .hm-row b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+.hm-upcoming .hm-row small{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.hm-card h2 small{margin-left:6px;font-size:13px}
+.hm-card a.subtle-link{margin-top:auto;align-self:flex-start}
 .hm-row{padding:6px 0}.hm-row .track-art{width:36px;height:36px;border-radius:7px}
 .hm-row small{margin-left:auto}.hm-controls{gap:6px}
 .hm-controls button{display:grid;place-items:center;padding:0;border:0;border-radius:50%;width:37px;height:37px;background:#28282c;color:white;cursor:pointer;flex:none}

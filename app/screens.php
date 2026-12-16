@@ -68,9 +68,20 @@ function homeMusic(array $ch): string {
     $seen=$obs?pref($ch,'music-widget-seen'):[];
     $on=$id && (int)($seen['song']??0)===$id && ($seen['state']??'')==='playing';
     $volume=$obs?(int)(pref($ch,'music-audio')['volume']??75):75;
-    $history='';
-    foreach (sql("SELECT title,url,video_id,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 8",[$ch['id']]) as $item) {
-        $history.='<div class="hm-row">'.coverTag($ch,$item).'<span>'.h($item['title']).'</span><small>'.($item['status']==='played'?'Прослушан':'Пропущен').'</small></div>';
+    $count=(int)row("SELECT COUNT(*) c FROM tracks WHERE channel_id=? AND status='queued'",[$ch['id']])['c'];
+    $queue='';
+    if ($count) {
+        $next=sql("SELECT t.title,t.url,t.video_id,t.requester_id,
+            (SELECT e.actor FROM events e WHERE e.channel_id=t.channel_id AND e.actor_id=t.requester_id
+             AND e.kind IN ('channel.chat.message','channel.channel_points_custom_reward_redemption.add')
+             AND e.actor<>'' ORDER BY e.id DESC LIMIT 1) AS nickname
+            FROM tracks t WHERE t.channel_id=? AND t.status='queued' ORDER BY t.position,t.id LIMIT 3",[$ch['id']]);
+        foreach ($next as $i=>$item) {
+            $by=$item['requester_id']?($item['nickname']?'Зритель · '.$item['nickname']:'Зритель'):'Владелец';
+            if (!$item['video_id']) $by.=' · На проверке';
+            $queue.='<div class="hm-row"><small>'.sprintf('%02d',$i+1).'</small>'.coverTag($ch,$item).
+                '<div><b>'.h($item['title']).'</b><small>'.h($by).'</small></div></div>';
+        }
     }
     $off=!$id || !in_array($mode,['browser','obs'],true)?' disabled':'';
     $controls='<button type="button" data-hm-play aria-label="'.($on?'Пауза':'Воспроизвести').'" aria-pressed="'.($on?'true':'false').'"'.$off.'>'.playerIcon('imgPause').'</button>'.
@@ -78,7 +89,7 @@ function homeMusic(array $ch): string {
         '<input type="range" min="0" max="100" aria-label="Громкость" value="'.$volume.'"'.$off.'><output>'.$volume.'%</output>';
     return '<section class="box hm-card"><h2><a href="/panel/music">Плеер</a></h2><div class="hm-track">'.($track?coverTag($ch,$track):icon('music')).'<strong>'.h($track['title']??'Выберите трек в «Музыке»').'</strong></div>'.
         '<div data-hm="'.h($mode).'" data-id="'.$id.'">'.actionForm('music-audio',hidden('id',$id).$controls,'hm-controls').'<small role="status"></small></div></section>'.
-        '<section class="box hm-card"><h2>История заказов</h2><div class="hm-history">'.($history?:emptyText('Заказов пока нет.')).'</div></section>';
+        '<section class="box hm-card"><h2>Далее в очереди <small>'.$count.'</small></h2><div class="hm-upcoming">'.($queue?:emptyText('Заказов пока нет.')).'</div><a class="subtle-link" href="/panel/music#music-queue">Вся очередь →</a></section>';
 }
 function chatPreferences(): string {
     return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label>Размер текста<select id="chat-font"><option value="14">Обычный · 14 px</option><option value="16">Средний · 16 px</option><option value="18">Крупный · 18 px</option><option value="20">Очень крупный · 20 px</option></select></label><label class="check preference-line"><span>Значки Twitch</span><input id="show-chat-badges" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Значки, ники и эффекты Chatterino+</span><input id="show-plus" type="checkbox" role="switch" checked></label><small id="plus-status" role="status"></small><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';

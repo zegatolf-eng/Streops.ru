@@ -87,7 +87,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     $items=sql("SELECT * FROM tracks WHERE channel_id=? AND status IN ('queued','playing') ORDER BY position,id LIMIT 101",[$ch['id']])->fetchAll();
     $current=null; $queue=[]; $next=null;
     foreach ($items as $item) {
-        if ($item['status']==='playing' && str_starts_with($item['url'],'yt:')) $current=$item;
+        if ($item['status']==='playing' && audioTrack($item)) $current=$item;
         else { $queue[]=$item; if (!$next && $item['video_id'] && audioTrack($item)) $next=$item; }
     }
     $mix=mixOptions($ch);
@@ -137,7 +137,7 @@ function musicScreen(array $ch): array {
     $opts=songOptions($ch);
     $main=paneTitle('Музыка','Ваша волна, поиск треков и заказы зрителей').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
     $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
-    foreach (['song-add'=>'Добавить заказ','song-settings'=>'Настройки','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
+    foreach (['song-add'=>'Добавить заказ','library-dialog'=>'Мои MP3','song-settings'=>'Настройки','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $side.='</nav>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Команда в чате'=>$opts['chat']?'!song название или ссылка':'Выключена'];
     $side.='<dl class="order-methods">';
@@ -155,6 +155,16 @@ function musicScreen(array $ch): array {
     $settings.='</select></label><small>Громкость плавно снижается в конце трека и нарастает в начале следующего. Загрузка видео может занять время.</small>';
     $settings.='<h3>YouTube</h3><p>Видео воспроизводится в браузере или в подключённом виджете OBS. Выберите один выход. Для поиска по названию нужен YouTube Data API v3.</p>'.btn('Сохранить',true);
     $side.=musicDialog('song-settings','Настройки заказов',actionForm('song-options',$settings,'stack'));
+    $files='<p>Загрузите свои треки для непрерывного воспроизведения во всех разделах сайта. MP3 до 20 МБ.</p>';
+    $files.=str_replace('<form method=', '<form enctype="multipart/form-data" method=',actionForm('library',
+        hidden('op','upload').'<label>Файл MP3<input type="file" name="audio" accept=".mp3,audio/mpeg" required></label><label>Исполнитель и песня<input name="title" maxlength="160" placeholder="Из тегов файла"></label>'.btn('Загрузить',true),'stack'));
+    foreach (array_reverse(pref($ch,'library'),true) as $key=>$name) {
+        $url='library:'.$key;
+        $files.='<div class="event-row">'.coverTag($ch,['url'=>$url]).'<b>'.h($name).'</b>'.
+            actionForm('track-add',hidden('url',$url).'<button class="button" name="intent" value="now">Слушать</button><button class="button" name="intent" value="queue">В очередь</button>').
+            actionForm('library',hidden('op','delete').hidden('key',$key).btn('Удалить'),'','Удалить файл из фонотеки?').'</div>';
+    }
+    $side.=musicDialog('library-dialog','Мои MP3',$files);
     $history='';
     foreach (sql("SELECT title,url,status FROM tracks WHERE channel_id=? AND status IN ('played','skipped') ORDER BY id DESC LIMIT 20",[$ch['id']]) as $item) $history.='<div class="event-row">'.coverTag($ch,$item).'<b>'.h($item['title']).'</b><small>'.($item['status']==='played'?'Воспроизводился':'Пропущен').'</small></div>';
     $side.=musicDialog('song-history','История заказов',$history?:emptyText('История пуста.'));

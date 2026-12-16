@@ -162,7 +162,7 @@ function songMedia(array $track,string $client=''): string {
         $src=audiusSource($track['url']);
         if ($src==='') return '';
     } elseif (!str_starts_with($track['url'],'library:')) return '';
-    else $src='?audio='.$track['video_id'].($client!==''?'&client='.$client:'');
+    else $src=($client===''?'/panel/music':'').'?audio='.$track['video_id'].($client!==''?'&client='.$client:'');
     return '<audio preload="metadata" data-song="'.h($track['id']).'" src="'.h($src).'"></audio><small class="audio-status" role="status"></small>';
 }
 function libraryControls(array $ch): string {
@@ -185,7 +185,7 @@ function fadePlan(array $ch,?array $current,?array $next,string $client=''): str
         $src=match(explode(':',$next['url'])[0]){
             'audius'=>audiusSource($next['url']),
             'jamendo'=>'?jamendo='.substr($next['url'],8).($client?'&client='.$client:''),
-            default=>'?audio='.$next['video_id'].($client?'&client='.$client:'')
+            default=>($client===''?'/panel/music':'').'?audio='.$next['video_id'].($client?'&client='.$client:'')
         };
     }
     return '<span hidden class="fade-plan" data-seconds="'.$seconds.'" data-next="'.h($eligible?$next['id']:'').'" data-src="'.h($src).'"></span>';

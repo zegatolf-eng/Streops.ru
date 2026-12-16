@@ -10,4 +10,6 @@ atomic(function(){
         ytVerdict($id,true,['duration'=>200]);
         sql('INSERT INTO tracks(channel_id,title,url,video_id,position,status) VALUES (1,?,?,?,?,?)',['Fixture — '.$id,'yt:'.$id,$id,998,$state]);
     }
+    sql("UPDATE tracks SET requester_id='101' WHERE channel_id=1 AND status='queued'");
+    sql("INSERT INTO events(channel_id,actor_id,actor,kind,data) VALUES (1,'101','Ника','channel.chat.message','{}')");
 });

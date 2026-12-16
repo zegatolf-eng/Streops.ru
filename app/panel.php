@@ -48,7 +48,7 @@ function trackUrl(string $url): array {
 }
 // Preserve old titles, URLs, history and queue positions. Only audio can start automatically.
 function unavailableOrders(): string {
-    return "status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'yt:%'";
+    return "status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'yt:%' AND url NOT LIKE 'library:%'";
 }
 function reviewVideoOrders(array $ch): void {
     // No outbound calls while holding the channel lock. Unverified orders
@@ -321,7 +321,8 @@ function panelPost(array $u,array $ch): never {
         if ((int)$ch['owner_id']!==$uid) throw new UserError('Добавлять музыку в панели может владелец канала.');
         $title=post('title');
         if (mb_strlen($title)>160) throw new UserError('Укажите название трека, до 160 символов.');
-        [$url,$video,$resolvedTitle]=ytOrder(post('query')?:post('url'));
+        $request=post('query')?:post('url');
+        [$url,$video,$resolvedTitle]=str_starts_with($request,'library:')?libraryOrder($ch,$request):ytOrder($request);
         $title=$resolvedTitle;
 
         $now=post('intent')==='now';
@@ -549,7 +550,7 @@ function widgetResponse(string $hash): never {
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
         $html='<div class="obs-track">'.($playing && $obsClient?coverTag($record,$playing,$client,true):'').'<h2>'.h($playing['title']??'Очередь пуста').'</h2>'.'</div>';
         $output=musicOutput($record);
-        if ($playing && str_starts_with($playing['url'],'yt:') && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
+        if ($playing && audioTrack($playing) && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
             $auto=mixOptions($record);
             $autoSong=$auto['enabled'] && (int)$auto['song']===(int)$playing['id'];
             $html.=songMedia($playing,$client).fadePlan($record,$playing,nextAudioOrder($record),$client);
