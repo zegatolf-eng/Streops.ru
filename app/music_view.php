@@ -96,11 +96,12 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     if ($withLibrary) $main.=libraryControls($ch).'<div id="song-feedback" role="status"></div>';
     $main.=mixBar($ch,$mix,$current).'<section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
-        $ready=$item['video_id'] && audioTrack($item);
+        $rejected=str_starts_with($item['url'],'yt:') && ytVerdict(substr($item['url'],3))===false;
+        $ready=!$rejected && $item['video_id'] && audioTrack($item);
         [$name,$artist]=trackParts($item);
-        $main.='<article>'.coverTag($ch,$item).'<div class="queue-info"><b>'.h($name).'</b><small>'.h(implode(' · ',array_filter([$artist,$item['requester_id']?'Зритель '.$item['requester_id']:'Владелец',$ready?songLabel($item):'На проверке']))).'</small></div><div class="actions">';
+        $main.='<article>'.coverTag($ch,$item).'<div class="queue-info"><b>'.h($name).'</b><small>'.h(implode(' · ',array_filter([$artist,$item['requester_id']?'Зритель '.$item['requester_id']:'Владелец',$ready?songLabel($item):($rejected?'Нужна другая версия':'На проверке')]))).'</small></div><div class="actions">';
         if (!$ready) {
-            if (str_starts_with($item['url'],'yt:')) {
+            if (!$rejected && str_starts_with($item['url'],'yt:')) {
                 $main.=actionForm('track-source',hidden('id',$item['id']).hidden('url',$item['url']).btn('Одобрить'));
             } else {
                 $suggest=!str_starts_with($item['title'],'YouTube · ')?$item['title']:'';
@@ -126,6 +127,7 @@ function musicScreen(array $ch): array {
     if (query('audio')!=='') libraryStream($ch);
     if (query('cover')!=='') libraryCover($ch,query('cover'));
     if (query('picks')==='1') jsonOut(['html'=>mixSuggestions($ch),'channel'=>(string)$ch['id']]);
+    ytReviewSaved($ch);
     if (row("SELECT id FROM tracks WHERE channel_id=? AND ".unavailableOrders()." LIMIT 1",[$ch['id']])) {
         atomic(function() use ($ch) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);

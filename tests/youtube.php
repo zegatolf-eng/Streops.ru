@@ -20,3 +20,28 @@ ensureYt(!ytRows([array_replace_recursive($row,['snippet'=>['description'=>'My c
 ensureYt(!alternateRecording('Uncovered','Official Music','Album cover art by N'));
 ensureYt($track['originalScore']===3);
 echo "Alternate recordings filtered and Topic marked OK\n";
+function studioCheck(array $change,bool $allowed=false): void {
+    global $row;
+    if ((bool)ytRows([array_replace_recursive($row,$change)])!==$allowed)
+        throw new Exception('Unexpected filter result '.json_encode($change,JSON_UNESCAPED_UNICODE));
+}
+$wide=['player'=>['embedWidth'=>'640','embedHeight'=>'360']];
+foreach ([1,15,20,30,59] as $n) studioCheck($wide+['contentDetails'=>['duration'=>"PT{$n}S"]]);
+foreach (['PT1M','PT2M45S','PT3M'] as $duration) {
+    $short=['contentDetails'=>compact('duration')];
+    studioCheck($short);
+    studioCheck($short+['player'=>['embedWidth'=>400,'embedHeight'=>400]]);
+    studioCheck($short+['player'=>['embedWidth'=>360,'embedHeight'=>640]]);
+    studioCheck($short+$wide,true);
+}
+studioCheck(['contentDetails'=>['duration'=>'PT3M1S']],true);
+foreach (['Песня (Live)','Запись с концерта','Song — Live at Wembley','Song | Unplugged','Live Session','Трек • Лайв','Трек (живой звук)','Песня #Shorts','Песня #шортс','Track (snippet)'] as $title)
+    studioCheck(['snippet'=>compact('title')]);
+foreach (['Записано на концерте в Москве','Recorded live at Glastonbury','Live in London 2025','Концертная версия','фрагмент с концерта','Премьера #YouTubeShorts','Новая песня #live','Снято на концерте'] as $description)
+    studioCheck(['snippet'=>compact('description')]);
+studioCheck(['snippet'=>['tags'=>['music','shorts']]]);
+studioCheck(['snippet'=>['liveBroadcastContent'=>'upcoming']]);
+studioCheck(['liveStreamingDetails'=>['actualEndTime'=>'2025-11-01']]);
+studioCheck(['snippet'=>['title'=>'Live Forever','description'=>'Билеты на концерты группы. Tour dates and concert tickets https://example.org/live']],true);
+studioCheck(['snippet'=>['title'=>'Long Live the King','description'=>'Provided to YouTube by Label']],true);
+echo "Studio filter boundaries, live markers, tags and ticket links OK\n";

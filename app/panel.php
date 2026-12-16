@@ -40,6 +40,16 @@ function unavailableOrders(): string {
     return "status IN ('queued','playing') AND (video_id IS NOT NULL OR status='playing') AND url NOT LIKE 'yt:%'";
 }
 function reviewVideoOrders(array $ch): void {
+    // No outbound calls while holding the channel lock. Unverified orders
+    // stay available for explicit review and cannot advance automatically.
+    $hold=[];
+    foreach (sql("SELECT id,video_id FROM tracks WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL AND url LIKE 'yt:%'",[$ch['id']]) as $item) {
+        if (ytVerdict($item['video_id'])!==true) $hold[]=$item['id'];
+    }
+    if ($hold) {
+        $marks=implode(',',array_fill(0,count($hold),'?'));
+        sql("UPDATE tracks SET video_id=NULL WHERE channel_id=? AND status='queued' AND id IN ($marks)",[$ch['id'],...$hold]);
+    }
     sql("UPDATE tracks SET status='queued',video_id=NULL WHERE channel_id=? AND ".unavailableOrders(),[$ch['id']]);
 }
 function modifyTrack(array $ch,string $action,int $id): void {
@@ -47,6 +57,8 @@ function modifyTrack(array $ch,string $action,int $id): void {
         row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
         $track=row('SELECT * FROM tracks WHERE channel_id=? AND id=?',[$ch['id'],$id]);
         if (!$track) throw new UserError('Заказ не найден.');
+        if (in_array($action,['play','up'],true) && $track['video_id'] && str_starts_with($track['url'],'yt:') && ytVerdict($track['video_id'])!==true)
+            throw new UserError('Сначала проверьте студийную версию трека.');
         if ($action==='play' && $track['status']==='queued' && $track['video_id'] && audioTrack($track)) {
             $prior=row("SELECT title,url FROM tracks WHERE channel_id=? AND status='playing'",[$ch['id']]);
             if ($prior) mixRemember($ch,$prior);
@@ -461,6 +473,8 @@ function widgetResponse(string $hash): never {
     }
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         if ($record['kind']!=='track' || !$obsClient) jsonOut(['ok'=>false],403);
+        $state=musicOutput($record);
+        if ($state['mode']==='obs' && $state['client']===$client && $state['hash']===$hash) ytReviewSaved($record);
         $refill=false;
         atomic(function() use($record,$client,$hash,&$refill) {
             row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$record['id']]);

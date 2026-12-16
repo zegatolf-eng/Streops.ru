@@ -41,3 +41,32 @@ function alternateRecording(string $title,string $channel='',string $description
     if (preg_match('~(?<![\pL\pN])(?:'.$variants.')(?![\pL\pN])~iu',$line)) return true;
     return (bool)preg_match('~(?:^|[\s#])(?:cover by|originally performed by|my cover of|ai cover|кавер на|кавер от|перепевка песни|каверверсия|aicover)\b~iu',mb_substr($description,0,450));
 }
+
+// YouTube does not expose an isShort flag. Ask for the embed dimensions and
+// only accept short recordings when the API confirms a landscape player.
+function ytStudioRecording(array $video,int $seconds): bool {
+    if ($seconds<60 || isset($video['liveStreamingDetails'])) return false;
+    $s=$video['snippet']??[];
+    if (($s['liveBroadcastContent']??'none')!=='none') return false;
+    if ($seconds<=180) {
+        $width=(int)($video['player']['embedWidth']??0);
+        $height=(int)($video['player']['embedHeight']??0);
+        if ($height<=0 || $width<=$height) return false;
+    }
+    $clean=static function(string $value): string {
+        $value=html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8');
+        $value=preg_replace('~https?://\S+~iu',' ',$value);
+        return mb_strtolower(preg_replace('/[\p{Cf}]/u','',$value));
+    };
+    $title=$clean($s['title']??'');
+    $desc=$clean($s['description']??'');
+    $tags=$clean(implode("\n",$s['tags']??[]));
+    $all=$title."\n".$tags."\n".$desc;
+    if (preg_match('~#(?:youtube[ _-]?)?shorts?\b|#(?:шортс|ютубшортс|reels|tiktok)\b~u',$all)) return false;
+    if (preg_match('~(?<![\pL\pN])(?:shorts?|youtube[ _-]?shorts|шортс\w*|reels?|snippet|preview|trailer|teaser|отрывок|фрагмент|сниппет|тизер|превью|концерт\w*|лайв\w*|живой звук|живое исполнение|акустический сет|concert\w*|unplugged|live[ -]?(?:session|version|performance|concert|recording|show|stream)|tiny desk|live (?:at|from|on stage)\b|live in [\pL-]+ \d{4})(?![\pL\pN])~u',$title)) return false;
+    if (preg_match('~(?:^|[\[(|–—:/-])\s*live\s*(?:in\s+|[\])!.,:–—-]|$)|\blive\s*(?:\d{4})?\s*$~u',$title)) return false;
+    if (preg_match('~^(?:#?(?:shorts?|youtubeshorts|шортс|live|concert|концерт|лайв|live performance|live session|unplugged|живой звук|сниппет))$~mu',$tags)) return false;
+    if (preg_match('~(?:^|[\[(|–—:/-])\s*(?:live (?:in|at|from)\b|концерт(?:ная запись|ная версия)?\s*(?:$|[\])]))|#(?:live|concert|концерт|лайв)\b~mu',$desc)) return false;
+    // Tour dates and ticket links are common even under official studio releases.
+    return !preg_match('~\b(?:recorded (?:and filmed )?live|filmed live|performed live|live (?:at|from|performance|session|version|recording)|in concert|concert footage|full concert|live in [\pL-]+ \d{4}|live on stage|запись выступления|записан[ао]? вживую|запис(?:ь|ано|ан[ао]?) (?:с |на )?концерт\w*|снято на концерт\w*|концертн\w+ (?:запись|версия|исполнение)|жив(?:ой звук|ое исполнение|ая запись)|выступление на (?:фестивале|концерте)|фрагмент (?:из |с )?концерт\w*|отрывок (?:из |с )?(?:песни|трека|концерта)|full (?:song|track) (?:in|on) (?:bio|my channel)|полная версия в профиле)\b|#(?:liveperformance|livesession|концертнаяверсия)\b~u',$desc);
+}

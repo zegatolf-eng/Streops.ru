@@ -13,7 +13,7 @@ function mixOnline(string $mode): bool {
 function mixFingerprint(array $ch): string {
     $opts=songOptions($ch);
     $profile=mixProfile($ch);
-    return hash('sha256',j(['yt-original-v1',artistTasteId($profile),$opts['minutes'],$opts['views']]));
+    return hash('sha256',j(['yt-studio-v24',artistTasteId($profile),$opts['minutes'],$opts['views']]));
 }
 function mixCandidates(array $ch,array $history,array $favorites): array {
     $mode=sourceMode($ch);
@@ -43,6 +43,7 @@ function mixCandidates(array $ch,array $history,array $favorites): array {
             $items[$row['url']]??=$row;
         }
     }
+    if ($mode==='youtube') $items=array_filter($items,fn($item)=>ytVerdict(substr($item['url'],3))===true);
     return $items;
 }
 function mixFetch(array $ch,bool $preferSimilar=false,bool $force=false): void {
