@@ -94,7 +94,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
     $mix=mixOptions($ch);
     $main=audioDeck($ch,$current,$next,$mix);
     if ($withLibrary) $main.=libraryControls($ch).'<div id="song-feedback" role="status"></div>';
-    $main.=mixBar($ch,$mix,$current).'<section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small>'.count($queue).'</small></header>';
+    $main.=mixBar($ch,$mix,$current).'<section class="box song-queue" id="music-queue"><header><h2>Очередь заказов</h2><small aria-label="Количество заказов">'.count($queue).'</small></header>';
     foreach ($queue as $i=>$item) {
         $rejected=str_starts_with($item['url'],'yt:') && ytVerdict(substr($item['url'],3))===false;
         $ready=!$rejected && $item['video_id'] && audioTrack($item);
@@ -113,7 +113,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
             if ($op==='play' && !$ready) continue;
             $startOnUp=$op==='up' && !$i && !$current && $ready && !$item['requester_id'];
             if ($startOnUp) $label='↑ Запустить';
-            $main.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$op).'<button class="button" aria-label="'.h(($startOnUp?'Запустить':['up'=>'Поднять','down'=>'Опустить','play'=>'Воспроизвести','skip'=>'Пропустить'][$op]).' · '.$item['title']).'"'.(($op==='up' && !$i && !$startOnUp)||($op==='down' && $i===count($queue)-1)?' disabled':'').'>'.$label.'</button>');
+            $main.=actionForm('track-change',hidden('id',$item['id']).hidden('operation',$op).'<button class="button" data-queue-action="'.$op.'" aria-label="'.h(($startOnUp?'Запустить':['up'=>'Поднять','down'=>'Опустить','play'=>'Воспроизвести','skip'=>'Пропустить'][$op]).' · '.$item['title']).'"'.(($op==='up' && !$i && !$startOnUp)||($op==='down' && $i===count($queue)-1)?' disabled':'').'>'.$label.'</button>');
         }
         $main.='</div></article>';
     }
@@ -136,13 +136,14 @@ function musicScreen(array $ch): array {
         });
     }
     $opts=songOptions($ch);
-    $main=paneTitle('Музыка','Заказы зрителей и воспроизведение в эфире').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
-    $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav>';
-    foreach (['song-add'=>'Добавить заказ','song-settings'=>'Настройки заказов','song-history'=>'История заказов','song-favorites'=>'Избранные треки'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
+    $main=paneTitle('Музыка','Ваша волна, поиск треков и заказы зрителей').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
+    $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
+    foreach (['song-add'=>'Добавить заказ','song-settings'=>'Настройки','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $side.='</nav>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Команда в чате'=>$opts['chat']?'!song название или ссылка':'Выключена'];
-    foreach ($methods as $name=>$value) $side.='<p>'.h($name).' · '.h($value).'</p>';
-    $side.='<h3>Заказы</h3><p>Нажмите «Слушать» для запуска или «+» для добавления в очередь. Источник звука и видео — YouTube.</p></section>';
+    $side.='<dl class="order-methods">';
+    foreach ($methods as $name=>$value) $side.='<div><dt>'.h($name).'</dt><dd>'.h($value).'</dd></div>';
+    $side.='</dl><p>В поиске нажмите «Слушать», чтобы включить трек с YouTube, или «+», чтобы добавить его в очередь.</p></section>';
     $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
     foreach (['minutes'=>['Макс. длина, мин',1,60],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
     $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автозапуск проверенной музыки зрителей</label><p>Поиск проверяет названия и длительность записей. Для игр ищем OST. При выключенной опции внешние заказы ждут проверки. Заказы владельца можно запускать сразу.</p>';

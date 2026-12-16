@@ -49,15 +49,18 @@ function mixDialog(array $ch): string {
     $p=mixProfile($ch);
     $first=!$p['onboarded'];
     $dialog='<dialog class="box song-dialog" id="mix-dialog" aria-labelledby="mix-title"'.($first?' data-welcome':'').'>';
-    $dialog.='<header><div><span class="mix-kicker">STREOPS / МУЗЫКА</span><h2 id="mix-title">Что вам нравится?</h2></div>'.
+    $dialog.='<header><div><span class="mix-kicker">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="mix-title">Мои вкусы</h2></div>'.
         ($first?actionForm('mix-later',btn('Позже')):'<form method="dialog">'.btn('Закрыть').'</form>').'</header>';
-    $dialog.='<p>Выберите до 20 артистов и любые жанры. Своих можно добавить через поиск.</p>';
-    $form=artistPicker($ch,$p);
-    $form.='<fieldset><legend>Жанры</legend><div class="mix-chips">';
+    $form='<div class="taste-nav" role="group" aria-label="Раздел настроек">';
+    foreach (['artists'=>'Исполнители','genres'=>'Жанры','wave'=>'Волна'] as $key=>$label)
+        $form.='<button type="button" aria-pressed="'.($key==='artists'?'true':'false').'" data-taste="'.$key.'">'.$label.'</button>';
+    $form.='</div><div data-pane="artists"><p>Выберите до 20 исполнителей или добавьте своих через поиск.</p>'.artistPicker($ch,$p).'</div>'.
+        '<div data-pane="genres" hidden><p>Отметьте любимые жанры. Можно выбрать несколько.</p>';
+    $form.='<fieldset><div class="mix-chips">';
     foreach (MIX_GENRES as $id=>$name) {
         $form.='<label><input type="checkbox" name="genres[]" value="'.h($id).'"'.(in_array($id,$p['genres'],true)?' checked':'').'><span>'.h($name).'</span></label>';
     }
-    $form.='</div></fieldset><div class="mix-options"><label>Подборка<select name="style">';
+    $form.='</div></fieldset></div><div data-pane="wave" hidden>'.waveFields($p).'<div class="mix-options"><label>Стиль поиска<select name="style">';
     foreach (MIX_STYLES as $id=>$name) $form.='<option value="'.$id.'"'.($id===$p['style']?' selected':'').'>'.h($name).'</option>';
     $form.='</select></label><label>Не повторять треки<select name="hours">';
     foreach ([24,72] as $h) $form.='<option value="'.$h.'"'.($p['hours']===$h?' selected':'').'>'.$h.' ч</option>';
@@ -67,34 +70,36 @@ function mixDialog(array $ch): string {
         $form.='<label class="check"><input type="checkbox" name="restore" value="1"> Вернуть скрытые треки ('.$hidden.')</label>';
     }
     if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять рекомендации автоматически</label><small>OctavAPI учитывает вкусы, избранное, дизлайки и историю прослушиваний. Запросы оплачиваются с баланса API.</small>';
-    $form.=waveFields($p).
+    $form.='</div>'.
         '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
     return $dialog.actionForm('mix-profile',$form,'mix-form').'</dialog>';
 }
 function mixBar(array $ch,array $state,?array $current): string {
     $active=$state['enabled'];
+    $settings=mixProfile($ch)['wave'];
+    $mode=WAVE_MODES[$settings['mode']];
     $isMix=$current && (int)$current['id']===(int)$state['song'];
     $caption=$active?'После заказов подберём трек под ваши вкусы.':'После заказов плеер остановится.';
     if ($isMix) $caption=$state['why'].($active?'':' · Автоподбор выключен');
     elseif (!$current && $state['message']!=='') $caption=$state['message'];
     $out='<section id="mix-strip" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-strip'.($active?' mix-on':'').'"><div class="mix-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'.
-        '<div class="mix-description"><b>Мой микс</b><small>'.h($caption).'</small></div>'.
-        actionForm('song-auto',hidden('enabled',$active?'0':'1').'<button class="button mix-toggle" role="switch" aria-checked="'.($active?'true':'false').'"><span>Автовоспроизведение</span><i></i></button>').
+        '<div class="mix-description"><button class="wave-mode" type="button" data-open-dialog="mix-dialog" data-taste="wave" title="Настроить волну">'.h($mode).' <span aria-hidden="true">⌄</span></button><small>'.h($caption).'</small></div>'.
+        actionForm('song-auto',hidden('enabled',$active?'0':'1').'<button class="button mix-toggle" role="switch" aria-checked="'.($active?'true':'false').'"><span>Автоподбор</span><i></i></button>').
         '<button type="button" class="button" data-open-dialog="mix-dialog">Мои вкусы</button>';
-    if ($active && !$current) $out.=actionForm('mix-refresh',btn('Подобрать трек'));
-    if ($isMix) $out.=actionForm('mix-hide',hidden('id',$current['id']).btn('Скрыть и пропустить'));
+    if ($active && !$current) $out.=actionForm('mix-refresh',btn('Запустить волну'));
+
     return $out.'</section><div id="wave-live" class="wave-live">'.($current?waveControls($current):'').'</div>';
 }
 function mixSuggestions(array $ch): string {
     $items=mixWeighted($ch);
     $profile=mixProfile($ch);
-    $msg=WAVE_MODES[$profile['wave']['mode']];
+    $msg=WAVE_MODES[$profile['wave']['mode']].' · '.WAVE_LANG[$profile['wave']['language']];
     $out='<section id="mix-picks" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-picks"><header><div><h2>Для вас</h2><small>'.h($msg).'</small></div>'.
-        actionForm('mix-preview',btn('Обновить подборку')).'</header>'.mixAiPanel($ch,$profile);
+        actionForm('mix-preview',btn('Обновить')).'</header>';
     if (!$items) {
         $msg=!$profile['onboarded']?'Отметьте любимых исполнителей в разделе «Мои вкусы».':mixEmpty($ch);
-        return $out.'<p>'.h($msg).'</p></section>';
+        return $out.'<p>'.h($msg).'</p>'.mixAiPanel($ch,$profile).'</section>';
     }
     $shown=pref($ch,'wave-shown');
     $fresh=array_filter($items,fn($t)=>($shown[$t['key']]??0)<time()-1800);
@@ -111,13 +116,15 @@ function mixSuggestions(array $ch): string {
     foreach ($sections as $source=>$label) {
         $group=array_filter(array_diff_key($items,$cards),fn($t)=>$t['source']===$source);
         if (!$group) continue;
-        $out.='<details class="wave-group"><summary>'.h($label).'</summary><div class="mix-cards">';
+        $out.='<details class="wave-group"><summary>'.h($label).' <span>'.count($group).'</span></summary><div class="mix-cards">';
         foreach ($group as $item) $out.=waveCard($ch,$item);
         $out.='</div></details>';
     }
-    return $out.'</section>';
+    return $out.mixAiPanel($ch,$profile).'</section>';
 }
 function waveCard(array $ch,array $pick): string {
-    return '<article>'.coverTag($ch,$pick).'<small>'.h($pick['why']).'</small><b>'.h($pick['title']).'</b>'.
-        actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).btn('В очередь')).'</article>';
+    $parts=preg_split('/\s+[—–-]\s+/u',$pick['title'],2);
+    $title=array_pop($parts);
+    return '<article>'.coverTag($ch,$pick).'<div class="wave-track"><b>'.h($title).'</b><span>'.h($parts[0]??'').'</span></div><small>'.h($pick['why']).'</small>'.
+        actionForm('track-add',hidden('url',$pick['url']).hidden('title',$pick['title']).'<button class="button" aria-label="'.h('В очередь · '.$pick['title']).'">+ В очередь</button>').'</article>';
 }

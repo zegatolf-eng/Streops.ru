@@ -1,0 +1,42 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ try {
+  const url='http://127.0.0.1:8196', c=await b.newContext({viewport:{width:390,height:844}});
+  await c.addCookies([{name:'streops',value:process.env.STREOPS_TEST_COOKIE,url}]);
+  await c.route('https://**',route=>route.abort());
+  const p=await c.newPage();
+  const errors=[];
+  p.on('pageerror',error=>errors.push(error.message));
+  p.setDefaultTimeout(6000);
+  await p.goto(url+'/panel/music');
+  const modal=p.locator('#mix-dialog');
+  if(await modal.isVisible())await modal.locator('header button').click();
+  await p.click('.wave-mode');
+  const field=k=>modal.locator('[name="wave['+k+']"]');
+  assert(await field('mode').isVisible());
+  await field('mode').selectOption('track');
+  assert(await field('seed').isVisible());
+  await field('language').selectOption('selected');
+  await field('languages').fill('ru, en');
+  await modal.locator('[data-taste=genres]').click();
+  await modal.locator('.mix-chips input[value=pop]').check();
+  await modal.locator('.artist-save button').click();
+  await field('seed').waitFor();
+  await field('mode').selectOption('discover');
+  assert(!await field('seed').isVisible());
+  await field('discovery').focus();
+  await p.keyboard.press('End');
+  assert.equal(await modal.locator('output').textContent(),'100');
+  await modal.locator('.artist-save button').click();
+  await modal.waitFor({state:'hidden'});
+  await p.reload();
+  await p.click('.wave-mode');
+  assert.equal(await field('mode').inputValue(),'discover');
+  assert.equal(await field('languages').inputValue(),'ru, en');
+  assert(await modal.locator('.mix-chips input[value=pop]').isChecked());
+  assert.deepEqual(errors,[]);
+  console.log('Mobile preferences, validation and persistence OK');
+ }finally{await b.close()}
+})();

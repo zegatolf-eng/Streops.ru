@@ -364,6 +364,21 @@ if (music) {
   document.addEventListener('click',event=>{
     if(event.target.closest('[data-show-ai]'))document.querySelector('[data-artists="ai"]')?.click();
   });
+  function showTastePane(name) {
+    const modal=document.getElementById('mix-dialog');
+    if(!modal)return;
+    for(const pane of modal.querySelectorAll('[data-pane]'))pane.hidden=pane.dataset.pane!==name;
+    for(const tab of modal.querySelectorAll('.taste-nav button'))tab.setAttribute('aria-pressed',String(tab.dataset.taste===name));
+    modal.scrollTop=0;
+  }
+  document.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-taste],[data-open-dialog="mix-dialog"]');
+    if(tab)showTastePane(tab.dataset.taste||'artists');
+  });
+  document.addEventListener('invalid',event=>{
+    const pane=event.target.closest('#mix-dialog [data-pane]');
+    if(pane?.hidden)showTastePane(pane.dataset.pane);
+  },true);
   const welcome=document.querySelector('#mix-dialog[data-welcome]');
   if(welcome){
     welcome.addEventListener('cancel',event=>{
@@ -397,7 +412,7 @@ if (music) {
     }
     if(body.get('action')==='mix-profile'){
       const picker=form.querySelector('streops-artists');
-      if(!picker?.prepare || !picker.prepare(body))return;
+      if(!picker?.prepare || !picker.prepare(body)){showTastePane('artists');return;}
     }
     form.dataset.sending='1';
     body.set('musicAjax','1');
@@ -751,3 +766,35 @@ aiProvider?.addEventListener('change',()=>{
   field.required=!keep;
   field.placeholder=keep?'Оставьте пустым, чтобы сохранить ключ':'Введите ключ проекта';
 });
+
+;(() => {
+  if (customElements.get('streops-wave')) return;
+  customElements.define('streops-wave', class extends HTMLElement {
+    connectedCallback() {
+      this.addEventListener('input', this.update);
+      this.addEventListener('change', this.update);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => this.update(), {once:true});
+      }
+      this.update();
+    }
+    update() {
+      const field = key => this.querySelector('[name="wave[' + key + ']"]');
+      const discovery = field('discovery');
+      if (!discovery || !this.querySelector('[data-wave-seed]')) return;
+      const mode = field('mode').value;
+      const radio = mode === 'artist' || mode === 'track';
+      const seed = field('seed');
+      this.querySelector('[data-wave-seed]').textContent = mode === 'artist' ? 'Имя исполнителя' : 'Исполнитель и название песни';
+      seed.closest('label').hidden = !radio;
+      seed.required = radio;
+      seed.setCustomValidity(radio && !seed.value.trim() ? 'Введите название для радио.' : '');
+      const codes = field('languages');
+      const selected = field('language').value === 'selected';
+      codes.closest('label').hidden = !selected;
+      codes.required = selected;
+      codes.setCustomValidity(selected && !codes.value.trim() ? 'Введите коды языков, например ru, en.' : '');
+      this.querySelector('output').value = discovery.value;
+    }
+  });
+})();
