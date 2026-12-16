@@ -202,7 +202,6 @@ async function poll() {
         }
         if (nearBottom) chat.scrollTop = chat.scrollHeight;
         cursor = Number(data.cursor || cursor);
-        replaceIfChanged(document.querySelector('#home-music'), data.homeMusic);
         replaceIfChanged(document.querySelector('#stream-status'), data.stream);
         replaceIfChanged(document.querySelector('#activity'), data.activity);
         updateClock();
@@ -798,3 +797,19 @@ aiProvider?.addEventListener('change',()=>{
     }
   });
 })();
+
+// Return to the existing music window without starting another player.
+if (window.opener && window.top === window) {
+  document.addEventListener('click',event=>{
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const anchor=event.target.closest('a[href="/panel/music"]');
+    if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+    try {
+      const musicWindow=window.opener;
+      if (!musicWindow || musicWindow.closed || musicWindow.location.origin!==location.origin ||
+          musicWindow.location.pathname!=='/panel/music' || !musicWindow.document.getElementById('music-player')) return;
+      musicWindow.focus();
+      event.preventDefault();
+    } catch { /* Normal link navigation if the original window changed origin. */ }
+  });
+}

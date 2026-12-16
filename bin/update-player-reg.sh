@@ -5,9 +5,9 @@ web="$HOME/www/streops.ru"
 test -f "$app/app/bootstrap.php" && test -f "$web/index.php" || { echo 'Проверьте каталоги установки STREOPS'; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.26.0.tar.gz -o "$tmp/release.tgz"
+curl -fsSL https://github.com/zegatolf-eng/Streops.ru/archive/refs/tags/v1.27.0.tar.gz -o "$tmp/release.tgz"
 tar -xzf "$tmp/release.tgz" -C "$tmp"
-cd "$tmp/Streops.ru-1.26.0"
+cd "$tmp/Streops.ru-1.27.0"
 for file in app/catalogs.php app/listening.php app/covers.php app/artists.php app/mix_ai.php app/radio_catalog.php app/radio.php app/radio_view.php app/music_filter.php app/help.php app/soundcloud.php app/library.php app/song_search.php app/access.php app/music_view.php app/twitch.php app/emotes.php app/orbit_error.php public/index.php app/jobs.php app/panel.php app/rules.php app/screens.php app/views.php bin/worker.php; do
     /opt/php/8.3/bin/php -l "$file" >/dev/null
 done
@@ -61,7 +61,7 @@ $a=strpos($old,$from); $b=strpos($old,$to);
 if ($a!==false && $b!==false && $a<$b) {
     $old=substr_replace($old,substr($new,strpos($new,$from),strpos($new,$to)-strpos($new,$from)),$a,$b-$a);
 }
-if (!str_contains($old,'homeMusic($ch)')) $old=str_replace('$result[\'stream\']=streamInner($ch);','$result[\'homeMusic\']=homeMusic($ch); $result[\'stream\']=streamInner($ch);',$old);
+$old=str_replace('$result[\'homeMusic\']=homeMusic($ch);','',$old);
 if (!str_contains($old,'https://*.mzstatic.com')) $old=str_replace("img-src 'self'","img-src 'self' https://*.mzstatic.com",$old);
 $old=str_replace([' https://www.youtube-nocookie.com',' https://www.youtube.com',' https://s.ytimg.com'],'',$old);
 if (!str_contains($old,'https://creatornode.audius.co')) $old=str_replace("img-src 'self'","img-src 'self' https://creatornode.audius.co",$old);
@@ -76,7 +76,7 @@ PATCH
         install -m 644 "$stage" "$web/index.php"
     fi
 fi
-echo 'STREOPS 1.26.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
+echo 'STREOPS 1.27.0 установлен. Откройте раздел «Музыка» и обновите страницу.'
 echo 'Если используете OBS, обновите источник «Текущий трек» в OBS.'
 
 if [ "${1:-}" = "--octav" ]; then
