@@ -32,6 +32,10 @@ function octavEnabled(array $ch): bool {
     $options=mixAiOptions($ch);
     return ($options['provider']??'')==='octav' && !empty($options['secret']);
 }
+// Keep the previous music view usable during a rolling update or rollback.
+function mixAiUsed(array $ch): int {
+    return mixWindow(pref($ch,'mix-ai-usage'),gmdate('Y-m-d'))[0];
+}
 function mixCaps(array $policy,array $options=[]): array {
     $day=max(0,(int)($policy['daily']??max(MIX_AI_LIMITS)));
     $month=max(0,(int)($policy['monthly']??310));
