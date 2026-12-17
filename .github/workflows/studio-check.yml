@@ -1,0 +1,27 @@
+name: Studio release checks
+on:
+  push:
+    branches: [stage-studio-20261218]
+concurrency:
+  group: studio-stage
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP and browser code checks
+        run: |
+          php --version
+          for file in app/{views_v1,screens,jobs}.php tests/{dashboard,studio-song,auth-maintenance,worker-jobs}-test.php; do
+            php -l "$file"
+          done
+          php tests/auth-maintenance-test.php
+          php tests/worker-jobs-test.php
+          php tests/studio-song-test.php
+          php tests/dashboard-test.php --preview
+          node --check public/assets/site.v4.js
+          node --check public/assets/studio-nav.v1.js
