@@ -4,9 +4,9 @@ declare(strict_types=1);
 function artistPicker(array $ch,array $profile): string {
     $charts=artistCharts();
     $ai=similarArtists($ch,$profile);
-    $tabs=['catalog'=>'Русские','ru'=>'Чарт РФ','us'=>'Чарт США','more'=>'Ещё'];
+    $tabs=['catalog'=>'Каталог','ru'=>'Чарт РФ','us'=>'Чарт США','more'=>'Ещё'];
     if ($ai) $tabs['ai']='От ИИ';
-    $tabs['mine']='Мои';
+    $tabs['mine']='Выбрано';
     // The full directory is a cacheable asset. The first page also works if it fails to load.
     $pool=['catalog'=>array_slice(artistDirectory(),0,18),'more'=>MIX_ARTISTS,'ai'=>$ai];
     foreach ($charts as $id=>$list) $pool[$id]=$list['items'];
@@ -18,7 +18,7 @@ function artistPicker(array $ch,array $profile): string {
         $out.='<button data-artists="'.$id.'" data-caption="'.h($caption).'" type="button" aria-pressed="'.($id==='catalog'?'true':'false').'">'.h($tab).
             ($id==='mine'?' <span data-artist-count>'.count($profile['artists']).'</span>':'').'</button>';
     }
-    $out.='</div><div class="artist-find"><input type="search" aria-label="Поиск и добавление исполнителя" name="extra" autocomplete="off" maxlength="1320" placeholder="Дора, Монеточка, Морген…"><button type="button" data-artist-add hidden>Добавить</button></div></div>'.
+    $out.='</div><div class="artist-find"><input type="search" aria-label="Поиск и добавление исполнителя" name="extra" autocomplete="off" maxlength="1320" placeholder="Имя или несколько через запятую"><button type="button" data-artist-add hidden>Добавить</button></div></div>'.
         '<div class="artist-caption" aria-live="polite">Загружаем исполнителей…</div>'.
         '<div class="artist-grid" role="group" aria-label="Исполнители"></div><div class="artist-empty" hidden></div>'.
         '<div class="artist-notice" role="status"></div><div data-artist-values hidden>';
@@ -49,12 +49,12 @@ function mixDialog(array $ch): string {
     $p=mixProfile($ch);
     $first=!$p['onboarded'];
     $dialog='<dialog class="box song-dialog" id="mix-dialog" aria-labelledby="mix-title"'.($first?' data-welcome':'').'>';
-    $dialog.='<header><div><span class="mix-kicker">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="mix-title">Мои вкусы</h2></div>'.
+    $dialog.='<header><div><span class="mix-kicker">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="mix-title">Музыкальные вкусы</h2></div>'.
         ($first?actionForm('mix-later',btn('Позже')):'<form method="dialog">'.btn('Закрыть').'</form>').'</header>';
     $form='<div class="taste-nav" role="group" aria-label="Раздел настроек">';
-    foreach (['artists'=>'Исполнители','genres'=>'Жанры','wave'=>'Волна'] as $key=>$label)
+    foreach (['artists'=>'Исполнители','genres'=>'Жанры','wave'=>'Подбор'] as $key=>$label)
         $form.='<button type="button" aria-pressed="'.($key==='artists'?'true':'false').'" data-taste="'.$key.'">'.$label.'</button>';
-    $form.='</div><div data-pane="artists"><p>Выберите до 20 исполнителей или добавьте своих через поиск.</p>'.artistPicker($ch,$p).'</div>'.
+    $form.='</div><div data-pane="artists"><p>Отметьте любимых исполнителей. Поиск работает по всем спискам.</p>'.artistPicker($ch,$p).'</div>'.
         '<div data-pane="genres" hidden><p>Отметьте любимые жанры. Можно выбрать несколько.</p>';
     $form.='<fieldset><div class="mix-chips">';
     foreach (MIX_GENRES as $id=>$name) {
@@ -71,7 +71,7 @@ function mixDialog(array $ch): string {
     }
     if (octavEnabled($ch)) $form.='<label class="check"><input type="checkbox" name="ai_feedback" value="1"'.(($p['ai_feedback']??false)?' checked':'').'> Обновлять рекомендации автоматически</label><small>OctavAPI учитывает вкусы, избранное, дизлайки и историю прослушиваний. Запросы оплачиваются с баланса API.</small>';
     $form.='</div>'.
-        '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Автоподбор после заказов</label>'.
+        '<div class="artist-save"><label class="check"><input type="checkbox" name="enabled" value="1"'.(mixOptions($ch)['enabled']?' checked':'').'> Продолжать после очереди</label>'.
         '<span data-artist-summary>Выбрано '.count($p['artists']).' из 20</span>'.btn('Сохранить выбор',true).'</div>';
     return $dialog.actionForm('mix-profile',$form,'mix-form').'</dialog>';
 }
