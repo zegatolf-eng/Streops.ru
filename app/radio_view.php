@@ -53,7 +53,7 @@ function mixDialog(array $ch): string {
         ($first?actionForm('mix-later',btn('Позже')):'<form method="dialog">'.btn('Закрыть').'</form>').'</header>';
     $form='<div class="taste-nav" role="group" aria-label="Раздел настроек">';
     foreach (['artists'=>'Исполнители','genres'=>'Жанры','wave'=>'Подбор'] as $key=>$label)
-        $form.='<button type="button" aria-pressed="'.($key==='artists'?'true':'false').'" data-taste="'.$key.'">'.$label.'</button>';
+        $form.='<button type="button" aria-pressed="'.($key==='artists'?'true':'false').'" data-mix-pane="'.$key.'">'.$label.'</button>';
     $form.='</div><div data-pane="artists"><p>Отметьте любимых исполнителей. Поиск работает по всем спискам.</p>'.artistPicker($ch,$p).'</div>'.
         '<div data-pane="genres" hidden><p>Отметьте любимые жанры. Можно выбрать несколько.</p>';
     $form.='<fieldset><div class="mix-chips">';
@@ -84,7 +84,7 @@ function mixBar(array $ch,array $state,?array $current): string {
     if ($isMix) $caption=$state['why'].($active?'':' · Автоподбор выключен');
     elseif (!$current && $state['message']!=='') $caption=$state['message'];
     $out='<section id="mix-strip" data-feedback="'.mixFeedbackStamp($ch).'" class="box mix-strip'.($active?' mix-on':'').'"><div class="mix-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'.
-        '<div class="mix-description"><button class="wave-mode" type="button" data-open-dialog="mix-dialog" data-taste="wave" title="Настроить волну">'.h($mode).' <span aria-hidden="true">⌄</span></button><small>'.h($caption).'</small></div>'.
+        '<div class="mix-description"><button class="wave-mode" type="button" data-open-dialog="mix-dialog" data-mix-pane="wave" title="Настроить волну">'.h($mode).' <span aria-hidden="true">⌄</span></button><small>'.h($caption).'</small></div>'.
         actionForm('song-auto',hidden('enabled',$active?'0':'1').'<button class="button mix-toggle" role="switch" aria-checked="'.($active?'true':'false').'"><span>Автоподбор</span><i></i></button>').
         '<button type="button" class="button" data-open-dialog="mix-dialog">Мои вкусы</button>';
     if ($active && !$current) $out.=actionForm('mix-refresh',btn('Запустить волну'));
