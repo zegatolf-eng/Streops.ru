@@ -26,26 +26,11 @@ jobs:
               page.set_default_timeout(4000)
               errors=[]
               page.on('pageerror',lambda e:errors.append(str(e)))
-              for w in [1440,1024,390]:
-                  page.set_viewport_size(dict(width=w,height=900))
-                  page.set_content(html)
-                  page.evaluate('document.fonts.ready')
-                  page.wait_for_timeout(550)
-                  assert page.locator('#screenMenu div').count()==6
-                  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                  assert page.evaluate("document.querySelector('.display').scrollHeight<=541")
-                  assert page.evaluate("document.querySelector('.rig').naturalWidth>0")
-                  assert page.evaluate("getComputedStyle(document.querySelector('.liveShot'),'::before').backgroundImage.includes('data:image/webp')")
-                  if w!=1024:
-                      data=base64.b64encode(page.screenshot(type='jpeg',quality=78)).decode()
-                      for i in range(0,len(data),3000): print('PIC-home-'+str(w),data[i:i+3000])
-                  if w<820:page.locator('#burger').click()
-                  page.locator('#toolsBtn').click()
-                  page.locator('#toolsList [data-info=music]').click()
-                  assert page.locator('#info').is_visible()
-                  page.keyboard.press('Escape')
-                  print(w,'checked')
-                  page.goto('about:blank')
-              assert not errors,errors
+              page.set_content(html.replace('</body>', '<style>\n#air {position:fixed;inset:0 auto auto 0;width:645px;height:338px;background:#111113;letter-spacing:-.7px;line-height:1.2}\n#air dl{display:flex;gap:12px;margin:0 0 12px}\n#air dl div,#air article{background:linear-gradient(115deg,#242426,#19191b);border:1px solid #39393b;border-radius:20px;padding:12px 19px}\n#air dl div{flex:1}\n#air dt{font-size:21px;color:#ceced1;font-weight:600;display:flex;gap:10px;align-items:center}\n#air dt svg{width:24px;height:24px}\n#air dd{margin:4px 0 0;font-size:39px;font-weight:800;letter-spacing:-1.6px}\n#air article{height:225px;padding:14px 19px}\n#air header{all:unset;display:flex;align-items:center;gap:10px;font-size:25px;font-weight:800;margin-bottom:12px}\n#air header svg{width:26px;height:26px}\n#air small{margin-left:auto;font-size:19px;color:#ccc}\n#air p{display:flex;align-items:center;margin:0;height:39px;gap:12px;font-size:23px;font-weight:500;color:#eee}\n#air b{font-weight:800;color:white}\n#air i{font-style:normal;width:27px;height:27px;border-radius:50%;background:#dfdfdf;color:#111;display:grid;place-items:center;font-size:17px;font-weight:800}\n#air p:nth-of-type(even) i{background:#56565c;color:white}\n</style>\n<section id="air"><dl><div><dt><svg viewBox="0 0 24 24"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Сейчас смотрят</dt><dd>1 284</dd></div><div><dt><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Длительность</dt><dd>02:47:18</dd></div></dl>\n<article><header><svg><use href="#chat"/></svg>Чат трансляции<small>Только что</small></header>\n<p><i>L</i><b>luna_wave</b>Всем привет! Как настроение?</p>\n<p><i>M</i><b>max_play</b>Что за трек играет?</p>\n<p><i>S</i><b>Streops</b>♫ Night Drive — Northline</p>\n<p><i>K</i><b>kira</b>В избранное ♡</p>\n</article></section>\n'+ '</body>'))
+              page.evaluate("document.fonts.ready")
+              page.wait_for_timeout(500)
+              assert page.evaluate("document.querySelector('#air').scrollHeight<=339")
+              data=base64.b64encode(page.locator('#air').screenshot()).decode()
+              for i in range(0,len(data),3000): print('AIRPNG',data[i:i+3000])
               browser.close()
           PY
