@@ -120,7 +120,7 @@ jobs:
               tags.last.click()
               assert tags.count()==1
               page.locator('[data-taste=genres]').first.click()
-              page.locator('[data-pane=genres] .mix-chips span').first.click()
+              page.locator('[data-pane=genres] .mix-chips input').first.check()
               page.locator('.artist-save button').click()
               page.locator('#mix-dialog[open]').wait_for(state='hidden')
               print('Music save passed')
