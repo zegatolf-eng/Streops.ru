@@ -108,8 +108,9 @@ function opsPage(array $s,array $u):never {
  header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  $labels=['open'=>'Открыт','notice'=>'Открыт с объявлением','closed'=>'Только главная'];
  if(query('users')==='1') ownerUI($s,$u);
- $body='<p><a class="button" href="/admin?users=1">Пользователи и доступ →</a></p><p>Текущий режим — '.h($labels[$s['mode']]).'</p>';
- if(!empty($_SESSION['ops_saved'])){$body.='<p role="status">Настройки сохранены.</p>';unset($_SESSION['ops_saved']);}
+ if(query('view')==='log')adminRender('clock','Журнал сайта','<section>'.adminHistory($s,$labels,100).'</section>');
+ if(query('view')!=='site') adminOverview($s,$labels);
+ $body='<section><p>Сейчас · '.h($labels[$s['mode']]).'</p>';
  if(!isset($s['seed'])){
   if(empty($_SESSION['ops_seed'])||($_SESSION['ops_until']??0)<=time()){
    [$secret]=totpSecret();$_SESSION['ops_seed']=seal($secret);$_SESSION['ops_until']=time()+600;
@@ -119,9 +120,11 @@ function opsPage(array $s,array $u):never {
   foreach(str_split($bits,5) as $part)$encoded.='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[bindec($part)];
   $body.='<p>Добавьте ключ в приложение-аутентификатор как TOTP, 6 цифр, 30 секунд. Сохраните резервную копию ключа. Он закрепится при первом сохранении.</p><code>'.h($encoded).'</code>';
  }
- $body.='<form class="ops-form" method="post" action="/admin">'.csrf().'<input type="hidden" name="version" value="'.$s['version'].'"><label>Режим<select name="mode">';
- foreach($labels as $k=>$label)$body.='<option value="'.$k.'"'.($k===$s['mode']?' selected':'').'>'.$label.'</option>';
- $body.='</select></label><label>Текст плашки<textarea maxlength="280" rows="3" name="message">'.h($s['text']).'</textarea></label><p>При закрытии посетителям останется главная страница. Для входа владельца используйте /admin с аккаунтом '.h(OPS_LOGIN).'.</p><label><input type="checkbox" name="confirm" value="yes"> Подтверждаю закрытие, если выбран режим «Только главная»</label><label>Код из приложения<input type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label><button class="button">Сохранить</button><a href="/panel">В кабинет</a></form>';
- foreach(array_reverse(array_slice($s['audit'],-5)) as $item)$body.='<p>'.h($item['at']).' UTC · '.h($item['action']??($labels[$item['from']].' → '.$labels[$item['to']])).'</p>';
- infoPage('Управление сайтом',$body,$u);exit;
+ $body.='<form method="post" action="/admin">'.csrf().'<input type="hidden" name="version" value="'.$s['version'].'"><fieldset><legend>Выберите режим</legend>';
+ $descriptions=['open'=>'Все разделы доступны. Объявление скрыто.','notice'=>'Посетители увидят сообщение над страницей.','closed'=>'Личные кабинеты закроются. Вход владельца останется через /admin.'];
+ foreach($labels as $key=>$label) $body.='<label class="mode"><input type="radio" name="mode" value="'.$key.'"'.($key===$s['mode']?' checked':'').'><span>'.h($label).'<small>'.$descriptions[$key].'</small></span></label>';
+ $body.='</fieldset><label>Сообщение для посетителей<textarea name="message" rows="3" maxlength="280" placeholder="Например, обновляем плеер до 18:00 МСК">'.h($s['text']).'</textarea><small>До 280 символов. Обязательно для режима с объявлением.</small></label>
+ <label class="check closing"><input type="checkbox" name="confirm" value="yes">Подтверждаю закрытие кабинетов</label>
+ <div class="submit"><label>Код из приложения<input name="code" autocomplete="one-time-code" pattern="[0-9]{6}" inputmode="numeric" placeholder="000000" required></label><button>Сохранить режим</button></div></form></section>';
+ adminRender('site','Доступ к сайту',$body);
 }
