@@ -11,6 +11,7 @@ const mime={'.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.j
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(path==='/assets/gear.webp'){res.setHeader('Content-Type','image/webp');return res.end(Buffer.from(readFileSync('tests/gear.b64','utf8'),'base64'));}
   if(path==='/api/live'){res.setHeader('Content-Type','application/json');return res.end('{"unread":0}');}
   const file=resolve(publicDir,'.'+path);
   if(file.startsWith(publicDir+sep)&&existsSync(file)&&path.startsWith('/assets/')){
@@ -55,10 +56,20 @@ try{
     const state=await run('({width:innerWidth,scroll:document.documentElement.scrollWidth,font:getComputedStyle(document.body).fontFamily,brand:document.querySelector(".brand").innerText})');
     assert(state.scroll<=state.width+2,JSON.stringify({label,state}));
     assert(state.font.includes('Manrope'));
+    await sleep(450);
     if(label==='desktop'){
       const shot=await call('Page.captureScreenshot',{format:'jpeg',quality:48,captureBeyondViewport:false});
       console.log('STUDIO_SCREENSHOT:'+shot.data);
     }
+    const chatTest=await run(`(()=>{
+      const box=document.getElementById('chat-lines'), f=document.getElementById('air-find'), p=document.getElementById('air-pause');
+      box.innerHTML='<div class="chat-line">Александр</div><div class="chat-line">Ivan</div>';
+      f.value='алекс';f.dispatchEvent(new Event('input'));
+      const filtered=box.children[1].hidden&&!box.children[0].hidden;
+      p.click();p.click();const paused=box.hasAttribute('data-paused');p.click();
+      return filtered&&paused&&!box.hasAttribute('data-paused')&&!box.children[1].hidden;
+    })()`);
+    assert(chatTest,'Chat search/pause');
     const interaction=await run(`(()=>{
       document.querySelector('#studio-search-open').click();
       const d=document.querySelector('#studio-route-dialog'), q=document.querySelector('#studio-route-query');
