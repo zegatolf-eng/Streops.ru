@@ -33,7 +33,7 @@ function audiusItem(array $raw): ?array {
         'duration'=>$duration,'cover'=>$cover];
 }
 function audiusImage(string $cid): string {
-    return preg_match('/^[a-zA-Z0-9]{20,90}$/D',$cid)?'https://creatornode.audius.co/content/'.$cid.'/480x480.jpg':'/assets/music/record.svg';
+    return preg_match('/^[a-zA-Z0-9]{20,90}$/D',$cid)?'https://creatornode.audius.co/content/'.$cid.'/480x480.jpg':'/assets/music/note-d99c28a867.webp';
 }
 function audiusCache(string $id): string {
     return ROOT.'/var/audius-'.substr(hash('sha256',$id),0,1).'.json';
@@ -139,7 +139,7 @@ function sameRecording(array $target,string $artist,string $song,int $duration=0
         (str_starts_with(songKey($song),songKey($target['artist']).' ') && $compact($song)===$compact($wanted));
 }
 function listeningRow(string $url,string $title,string $artist,string $art,string $detail,bool $native=true,int $seconds=0): string {
-    $image='<img src="'.h($art).'" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" data-image-fallback="/assets/music/record.svg">';
+    $image='<img src="'.h($art).'" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" data-image-fallback="/assets/music/note-d99c28a867.webp">';
     $name='<div class="result-name"><b>'.h($title).'</b><span>'.h($artist).'</span><small>'.h($detail).'</small></div>';
     if ($native) {
         $play='<button class="button listen-now" type="submit" name="intent" value="now" aria-label="Слушать '.h($title).'">'.playerIcon('imgPause').'<span>Слушать</span></button>';
