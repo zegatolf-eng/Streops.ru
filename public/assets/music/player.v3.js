@@ -311,7 +311,7 @@
     current.querySelector('.song-output').replaceChildren(back);
     current.querySelector('.deck-meta .track-reactions')?.remove();
     current.querySelector('.sc-credit')?.remove();
-    current.querySelector('.track-art').src=item.cover||'/assets/music/record.svg';
+    current.querySelector('.track-art').src=item.cover||'/assets/music/note-d99c28a867.webp';
     current.querySelector('h2').textContent=item.title;
     current.querySelector('.deck-meta p').textContent=item.name;
     for(const form of current.querySelectorAll('.song-transport form')){
