@@ -17,6 +17,7 @@ function emoteCatalog(array $ch): array { return ['global'=>[],'channel'=>[]]; }
 function visibleChat(array $ch): array { return []; }
 function emotePicker(array $catalog): string { return '<details></details>'; }
 function twitchReady(): bool { return true; }
+function twitchLoginReady(): bool { return true; }
 function displayTime(string $value,string $zone): string { return $value; }
 function coverTag(array $ch,array $song): string { return '<span class="track-art"></span>'; }
 function musicOutput(array $ch): array { return ['mode'=>$ch['output']??'browser']; }
@@ -76,6 +77,7 @@ $playing=['id'=>9,'title'=>'Now <track>'];
 $queue=[['title'=>'Next <track>','requester_id'=>'1','nickname'=>'<user>','video_id'=>'ok']];
 $events=[['kind'=>'channel.ban','actor'=>'<actor>','created'=>'12:00','data'=>j(['reason'=>'<reason>'])]];
 $page=dashboard();
+if (in_array('--preview',$argv,true)) echo 'STUDIO_FIXTURE:'.base64_encode($page).PHP_EOL;
 checkMarkup($page,[
     '/assets/dashboard.v1.css','dashboard-home has-aside','data-stream-state="live"','Live &lt;title&gt; &amp; music',
     '<dd>0</dd>','data-start="2025-01-02T03:04:05Z"','href="/panel/analytics"','href="/panel/events"',
@@ -85,7 +87,8 @@ checkMarkup($page,[
     'name="context" value="67"','name="csrf" value="fixture"','name="action" value="music-audio"',
     'data-hm="browser" data-id="9"','data-hm-play','data-hm-next','href="/panel/music#music-queue"',
     'Now &lt;track&gt;','Next &lt;track&gt;','&lt;user&gt;','&lt;actor&gt;','&lt;reason&gt;',
-    'data-activity-filter=""','data-activity-filter="ban"','data-activity-filter="subscribe"',
+    'data-activity-filter=""','data-activity-filter="ban"','data-activity-filter="subscribe"','data-activity-filter="follow"','data-activity-filter="song"','data-activity-filter="reward"',
+    'studio-system.v1.css','studio-nav.v1.js','studio-route-dialog','studio-search-open','@channel','<strong>Streops</strong>',
 ],['<track>','<actor>','<reason>']);
 foreach (['chat','chat-lines','chat-delivery-status','chat-preferences','chat-emote-picker','stream-status','duration','activity','home-music'] as $id) {
     if (substr_count($page,' id="'.$id.'"')!==1) throw new RuntimeException('Expected exactly one #'.$id);
@@ -99,6 +102,9 @@ checkMarkup(homeMusic($ch),['Ожидание OBS','aria-label="Следующи
 $events=[];
 checkMarkup(recentActivity($u,$ch,'ban'),['Блокировок и тайм-аутов пока нет.']);
 checkMarkup(recentActivity($u,$ch,'subscribe'),['Подписок пока нет.']);
+checkMarkup(recentActivity($u,$ch,'follow'),['Новых фолловеров пока нет.']);
+checkMarkup(recentActivity($u,$ch,'song'),['Музыкальных заказов пока нет.']);
+checkMarkup(recentActivity($u,$ch,'reward'),['Использованных наград пока нет.']);
 $ch['permissions']=j([]);
 $ownerOnly=['id="home-music"','href="/panel/music"','href="/panel/settings"','href="/panel/notifications"','href="/panel/settings?tab=integrations"','href="/panel/settings?tab=check"'];
 checkMarkup(dashboard(),['только для чтения','id="chat-lines"','href="/panel/team"','Сменить канал'],array_merge($ownerOnly,[
@@ -108,6 +114,13 @@ $ch['permissions']=j(['chat','analytics']);
 checkMarkup(dashboard(),['name="message"','id="chat-emote-picker"','href="/panel/analytics"','href="/panel/events"'],$ownerOnly);
 ob_start();
 shell($u,'/panel/analytics','Аналитика','');
+$analytics=ob_get_clean();
+checkMarkup($analytics,['studio-system.v1.css','studio-route-dialog','Сменить канал'],['href="/panel/settings"','href="/panel/music"','dashboard.v1.css']);
+ob_start();
+authView('/login');
+$login=ob_get_clean();
+checkMarkup($login,['public-site auth-page','Твой стрим. Твои правила.','href="/login/twitch"','studio-system.v1.css']);
+ob_start();
 htmlPage('Streops','','public-site');
 checkMarkup(ob_get_clean(),['public-site'],['dashboard.v1.css','id="chat"']);
 echo "Dashboard view tests passed.\n";
