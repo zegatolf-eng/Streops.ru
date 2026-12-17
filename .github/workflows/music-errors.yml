@@ -119,7 +119,7 @@ jobs:
               assert tags.count()==2
               tags.last.click()
               assert tags.count()==1
-              page.locator('[data-taste=genres]').first.click()
+              page.locator('[data-mix-pane=genres]').first.click()
               page.locator('[data-pane=genres] .mix-chips input').first.check()
               print('TEST before',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'))
               page.locator('.artist-save button').click()
@@ -130,7 +130,7 @@ jobs:
               print('TEST sql',subprocess.check_output(['mysql','-uroot','owner_ci','-e',"SELECT JSON_EXTRACT(value,'$.artists') FROM preferences WHERE name='song-taste'"]).decode().strip().replace('\n',' '))
               for width in [1440,390,320]:
                   page.set_viewport_size({'width':width,'height':900})
-                  page.locator('.taste-links [data-taste=artists]').click()
+                  page.locator('.taste-links [data-mix-pane=artists]').click()
                   print('TEST reload',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'),page.locator('[data-pane=genres] input:checked').count())
                   assert tags.count()==1 and 'Test Band Alpha' in tags.first.text_content()
                   assert page.locator('[data-pane=genres] input:checked').count()==1
