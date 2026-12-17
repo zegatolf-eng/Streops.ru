@@ -95,7 +95,7 @@ function libraryCover(array $ch,string $id): never {
     } else $image=file_get_contents($path);
     $type=coverMime($image);
     header('Cache-Control: private, no-cache');
-    if (!$type) {header('Location: /assets/music/record.svg',true,302);exit;}
+    if (!$type) {header('Location: /assets/music/note-d99c28a867.webp',true,302);exit;}
     header('Content-Type: '.$type);
     header('X-Content-Type-Options: nosniff');
     header('Content-Length: '.strlen($image));
@@ -123,25 +123,25 @@ function cacheSoundCover(string $url,mixed $raw): void {
 function coverSource(array $ch,array $track,string $widget=''): string {
     $url=$track['url']??'';
     if (preg_match('/^yt:([a-zA-Z0-9_-]{11})$/D',$url,$m)) return 'https://i.ytimg.com/vi/'.$m[1].'/mqdefault.jpg';
-    if (str_starts_with($url,'jamendo:')) return jamendoIndex(substr($url,8))['art']??'/assets/music/record.svg';
+    if (str_starts_with($url,'jamendo:')) return jamendoIndex(substr($url,8))['art']??'/assets/music/note-d99c28a867.webp';
     if (str_starts_with($url,'audius:')) {
         $entry=audiusRead(substr($url,7));
         return audiusImage($entry['item']['cover']??'');
     }
     if (str_starts_with($url,'library:')) {
         $id=substr($url,8);
-        if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) return '/assets/music/record.svg';
+        if (!preg_match('/^m[a-f0-9]{11}$/D',$id)) return '/assets/music/note-d99c28a867.webp';
         $path=libraryPath($ch,$id).'.cover';
-        if (is_file($path) && !filesize($path)) return '/assets/music/record.svg';
+        if (is_file($path) && !filesize($path)) return '/assets/music/note-d99c28a867.webp';
         $stamp=is_file($path)?filemtime($path).'-'.filesize($path):0;
         $base=$widget===''?'/panel/music?':'?client='.$widget.'&';
         return $base.'cover='.$id.'&v='.$stamp;
     }
-    return '/assets/music/record.svg';
+    return '/assets/music/note-d99c28a867.webp';
 }
 function coverTag(array $ch,array $track,string $widget='',bool $main=false): string {
     $src=coverSource($ch,$track,$widget);
-    return '<img class="track-art" src="'.h($src).'" data-image-fallback="/assets/music/record.svg" alt="" width="56" height="56" referrerpolicy="no-referrer"'.($main?'':' loading="lazy"').'>';
+    return '<img class="track-art" src="'.h($src).'" data-image-fallback="/assets/music/note-d99c28a867.webp" alt="" width="56" height="56" referrerpolicy="no-referrer"'.($main?'':' loading="lazy"').'>';
 }
 function audioTrack(array $track): bool {
     if (preg_match('/^yt:[a-zA-Z0-9_-]{11}$/D',$track['url'])) return true;
