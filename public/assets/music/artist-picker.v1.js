@@ -121,6 +121,28 @@
       this.notice=this.querySelector('.artist-notice');
       this.values=this.querySelector('[data-artist-values]');
       this.selected=new Set([...this.values.querySelectorAll('input')].map(node=>node.value));
+      const summary=element('div','taste-selection');
+      this.tags=element('div','taste-tags');
+      this.tags.setAttribute('aria-label','Выбранные исполнители');
+      this.resetList=element('button','taste-reset','Очистить');
+      this.resetList.type='button';
+      this.resetList.addEventListener('click',()=>{
+        if(this.previous){
+          this.selected=this.previous;this.previous=null;
+        }else{
+          this.previous=new Set(this.selected);this.selected.clear();
+        }
+        this.touched=true;this.notice.textContent='';this.render();
+      });
+      summary.append(this.tags,this.resetList);
+      this.querySelector('.artist-toolbar').after(summary);
+      this.lookupButton=element('button','taste-lookup','Уточнить через AI · 1 запрос');
+      this.lookupButton.type='button';this.lookupButton.hidden=true;
+      this.querySelector('.artist-empty').after(this.lookupButton);
+      this.lookupButton.addEventListener('click',async()=>{
+        this.lookupButton.hidden=true;
+        await this.findMissing(this.search.value.trim(),this.seq);
+      });
       this.index();
       this.render();
       loadDirectory().then(list=>{
@@ -147,7 +169,7 @@
               this.pool.online=found.map((item,i)=>({...item,term:q,order:i}));
               this.index();this.render();
             }
-            if(!this.results.length)this.lookup=setTimeout(()=>this.findMissing(q,seq),600);
+            this.lookupButton.hidden=!!this.results.length || this.dataset.luna!=='1' || compact(q).length<3;
           },650);
         }
       });
@@ -168,7 +190,7 @@
       this.grid.addEventListener('change',e=>{
         const field=e.target;
         if(!field.matches('.artist-card input'))return;
-        this.touched=true;
+        this.previous=null;this.touched=true;
         this.notice.textContent='';
         if(field.checked){
           if(this.selected.size===20){field.checked=false;this.notice.textContent='Выбрано 20 артистов. Снимите отметку с одного, чтобы выбрать другого.';return;}
@@ -201,6 +223,20 @@
       this.selected=new Set([...this.selected].map(name=>collect('mine',name).name));
     }
     sync(){
+      this.tags.replaceChildren();
+      if(!this.selected.size)this.tags.textContent='Пока никто не выбран';
+      for(const name of this.selected){
+        const tag=element('button','taste-tag',name+' ×');
+        tag.type='button';tag.setAttribute('aria-label','Убрать '+name);
+        tag.addEventListener('click',()=>{
+          this.selected.delete(name);this.previous=null;this.touched=true;
+          this.notice.textContent='';this.render();this.search.focus();
+        });
+        this.tags.append(tag);
+      }
+      this.resetList.hidden=!this.selected.size&&!this.previous;
+      this.resetList.textContent=this.previous?'Отменить очистку':'Очистить';
+
       this.querySelector('[data-artist-count]').textContent=this.selected.size;
       this.closest('form').querySelector('[data-artist-summary]').textContent='Выбрано '+this.selected.size+' из 20';
       this.values.replaceChildren(...[...this.selected].map(name=>{
@@ -219,6 +255,7 @@
     }
     render(){
       const query=this.search.value.trim();
+      this.lookupButton.hidden=true;
       const terms=keys(query);
       const sorted=words(query);
       this.exact=false;
@@ -267,8 +304,8 @@
       }
       this.querySelector('.artist-caption').textContent=caption;
       this.add.hidden=!query;
-      this.add.textContent=this.suggested?'Выбрать':'Добавить';
-      this.add.title=this.suggested?'Выбрать '+this.suggested.name:'Добавить своё имя';
+      this.add.textContent=this.exact?'Выбрать':'Добавить имя';
+      this.add.title=this.exact?'Выбрать '+this.suggested.name:'Добавить своё имя';
       const empty=this.querySelector('.artist-empty');
       empty.hidden=this.results.length>0;
       empty.textContent=query?'Нажмите «Добавить», чтобы сохранить своё имя или несколько имён через запятую.':'Выберите артистов из каталога или добавьте их через поиск.';
@@ -347,20 +384,24 @@
     addTyped(){
       const query=this.search.value.trim();
       if(!query)return true;
-      const names=this.suggested?[this.suggested.name]:query.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+      const names=this.exact && this.suggested?[this.suggested.name]:query.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
       const next=new Set(this.selected);
       for(const name of names)next.add(this.byName.get(lower(name))?.name||name);
       if(!names.length || names.some(n=>[...n].length>64 || n.includes('://')) || next.size>20){
         this.notice.textContent=next.size>20?'Можно выбрать до 20 артистов.':'Укажите имя до 64 символов без ссылок.';
         this.search.focus();return false;
       }
+      this.previous=null;
       this.selected=next;
       this.index();
-      this.switch('mine');
+      this.switch('catalog');this.search.focus();
       return true;
     }
     prepare(body){
-      if(this.search.value.trim() && !this.touched && (!this.suggested || this.exact || this.aiTerm===this.search.value.trim()) && !this.addTyped())return false;
+      if(this.search.value.trim() && !this.touched){
+        this.notice.textContent='Выберите исполнителя, добавьте имя или очистите поиск перед сохранением.';
+        this.search.focus();return false;
+      }
       body.delete('extra');
       body.delete('artists[]');
       for(const name of this.selected)body.append('artists[]',name);
