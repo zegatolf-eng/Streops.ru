@@ -6,13 +6,14 @@ const EVENT_NAMES=[
     'channel.subscribe'=>'Подписка','channel.subscription.message'=>'Сообщение подписчика','channel.ban'=>'Бан или тайм-аут',
     'channel.chat.message_delete'=>'Удаление сообщения','automod.decision'=>'Решение AutoMod','local.note'=>'Заметка команды',
     'local.timeout'=>'Тайм-аут','local.ban'=>'Бан','local.warning'=>'Предупреждение','local.vip'=>'VIP','local.moderator'=>'Модератор',
+    'local.song'=>'Заказ музыки','local.rule'=>'Сработало правило','channel.channel_points_custom_reward_redemption.add'=>'Награда канала',
 ];
 function emptyText(string $text): string { return '<p class="empty">'.h($text).'</p>'; }
 function eventRows(array $entries,array $u): string {
     $html='';
     foreach ($entries as $e) {
         $event=data($e['data']);
-        $text=$event['message']['text']??$event['reason']??$event['decision']??'';
+        $text=$event['message']['text']??$event['reason']??$event['decision']??$event['title']??'';
         $html.='<div class="event-row"><div><b>'.h(EVENT_NAMES[$e['kind']]??($e['kind']==='channel.chat.message'?'Сообщение':$e['kind'])).'</b>'.($e['actor']?' · '.h($e['actor']):'').($text?'<small>'.h($text).'</small>':'').'</div><small>'.h(displayTime($e['created'],$u['timezone'])).'</small></div>';
     }
     return $html;
@@ -111,7 +112,10 @@ function homeScreen(array $u,array $ch): array {
         '<div class="activity-filters" role="group" aria-label="Фильтр событий">'.
         '<button type="button" data-activity-filter="" aria-controls="activity" aria-pressed="true">Все</button>'.
         '<button type="button" data-activity-filter="ban" aria-controls="activity" aria-pressed="false">Блокировки</button>'.
-        '<button type="button" data-activity-filter="subscribe" aria-controls="activity" aria-pressed="false">Подписки</button></div>'.
+        '<button type="button" data-activity-filter="subscribe" aria-controls="activity" aria-pressed="false">Подписки</button>'.
+        '<button type="button" data-activity-filter="follow" aria-controls="activity" aria-pressed="false">Фолловеры</button>'.
+        '<button type="button" data-activity-filter="song" aria-controls="activity" aria-pressed="false">Музыка</button>'.
+        '<button type="button" data-activity-filter="reward" aria-controls="activity" aria-pressed="false">Награды</button></div>'.
         '<div id="activity" tabindex="0" aria-label="События канала" role="region">'.$activity.'</div></section>';
     if ($owner) {
         $music=homeMusic($ch);
@@ -168,13 +172,19 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
     $condition=match($filter) {
         'ban'=>"kind IN ('channel.ban','local.ban','local.timeout')",
         'subscribe'=>"kind IN ('channel.subscribe','channel.subscription.message')",
-        default=>"kind NOT IN ('channel.chat.message','automod.message.hold','automod.message.update')",
+        'follow'=>"kind='channel.follow'",
+        'song'=>"kind='local.song'",
+        'reward'=>"kind='channel.channel_points_custom_reward_redemption.add'",
+        default=>"kind IN ('stream.online','stream.offline','channel.follow','channel.subscribe','channel.subscription.message','channel.ban','channel.chat.message_delete','automod.decision','local.timeout','local.ban','local.warning','local.vip','local.moderator','local.rule','local.song','channel.channel_points_custom_reward_redemption.add')",
     };
     $entries=sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll();
     if (!$entries) {
         $empty=match($filter) {
             'ban'=>'Блокировок и тайм-аутов пока нет.',
             'subscribe'=>'Подписок пока нет.',
+            'follow'=>'Новых фолловеров пока нет.',
+            'song'=>'Музыкальных заказов пока нет.',
+            'reward'=>'Использованных наград пока нет.',
             default=>'Событий пока нет.',
         };
         return '<div class="studio-empty">'.icon('bell').emptyText($empty).'</div>';
@@ -187,6 +197,7 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
             'channel.subscribe','channel.subscription.message','channel.follow'=>'action-subscribe',
             'channel.ban','local.ban'=>'action-ban',
             'local.timeout'=>'action-mute',
+            'local.song'=>'music',
             'channel.channel_points_custom_reward_redemption.add'=>'action-gift',
             'local.rule','channel.chat.message_delete','automod.decision','local.warning'=>'shield',
             default=>'bell',
@@ -197,7 +208,7 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
             default=>$kind,
         };
         $data=data($entry['data']);
-        $detail=$data['message']['text']??$data['reason']??$data['decision']??'';
+        $detail=$data['message']['text']??$data['reason']??$data['decision']??$data['title']??'';
         $html.='<article class="studio-event"><span>'.icon($symbol).'</span><div><strong>'.h($label).'</strong>'.
             ($entry['actor']?'<small>'.h($entry['actor']).'</small>':'').($detail?'<p>'.h($detail).'</p>':'').'</div>'.
             '<time>'.h(displayTime($entry['created'],$u['timezone'])).'</time></article>';
