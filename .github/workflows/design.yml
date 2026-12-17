@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: PHP and database
         run: |
           for file in app/{access,owner,owner_view,auth_v1,control_v1,mix_ai,radio_view}.php; do php -l "$file"; done
@@ -22,3 +22,7 @@ jobs:
           sed -i '/^function go(/cfunction go(string $url): never { throw new Done($url); }' app/bootstrap.php
           sed -i 's/echo $page; exit;/throw new Done($page);/' app/owner_view.php
           php tests/owner-test.php
+          base64 -d tests/owner-shield.b64 > public/assets/owner-shield.webp
+          python3 -m venv /tmp/ui
+          /tmp/ui/bin/pip install -q playwright==1.55.0
+          /tmp/ui/bin/python tests/owner-check.py
