@@ -97,7 +97,7 @@ try {
         go('/login');
     }
     if (in_array($path,$auth,true)) {
-        header('Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
+        header($path==='/two-factor' ? 'Referrer-Policy: strict-origin' : 'Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
         if ($u) go('/panel');
         if ($path!=='/login' && $path!=='/two-factor') go('/login');
         if ($method==='POST') {
