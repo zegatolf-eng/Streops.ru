@@ -48,7 +48,14 @@ function logIn(int $uid): never {
     $admin=($_SESSION['ops_login']??0)>time();
     if (!session_regenerate_id(true)) throw new RuntimeException('Session renewal failed');
     $_SESSION=['uid'=>$uid,'sid'=>token(),'csrf'=>token()];
-    sql('INSERT INTO sessions (id,user_id) VALUES (?,?)',[$_SESSION['sid'],$uid]);
+    atomic(function() use($uid){
+        $ch=row('SELECT id FROM channels WHERE owner_id=? FOR UPDATE',[$uid]);
+        if (!$ch || !empty(pref($ch,'owner-policy')['blocked'])) {
+            $_SESSION=['csrf'=>token()];
+            throw new UserError('Вход ограничен. Обратитесь в поддержку.');
+        }
+        sql('INSERT INTO sessions (id,user_id) VALUES (?,?)',[$_SESSION['sid'],$uid]);
+    });
     go($admin?'/admin':'/panel');
 }
 function totpSecret(): array {
