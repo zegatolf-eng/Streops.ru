@@ -1,7 +1,10 @@
-name: PHP worker regression
+name: PHP stage regression
 on:
   push:
     branches: [stage-p0-worker-20261218]
+concurrency:
+  group: stage-p0-php
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,8 +16,9 @@ jobs:
       - name: PHP checks
         run: |
           php --version
-          php -l bin/worker.php
-          php -l bin/worker-check.php
-          php -l app/jobs.php
-          php -l tests/worker-jobs-test.php
+          for file in bin/{worker,worker-check}.php app/{jobs,control_v1,auth_v1,twitch_login_v1,twitch,views_v1,screens}.php public/index.php tests/{worker-jobs,auth-maintenance,dashboard}-test.php; do
+            php -l "$file"
+          done
           php tests/worker-jobs-test.php
+          php tests/auth-maintenance-test.php
+          php tests/dashboard-test.php
