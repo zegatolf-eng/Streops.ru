@@ -43,7 +43,7 @@ function brand(bool $public=false): string {
     return '<a class="brand" href="/" aria-label="Streops — главная"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="currentColor"><path d="M47 4 18 26H1L28 4ZM1 44l29-22h17L20 44Z"/></svg></span><strong>Streops</strong></a>';
 }
 function htmlPage(string $title,string $body,string $class='',bool $moderation=false,bool $music=false,bool $home=false): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="icon" href="/assets/studio-mark.svg" type="image/svg+xml"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css?v=120"><link rel="stylesheet" href="/assets/site.v5.css?v=1330">'.($music?'<link rel="stylesheet" href="/assets/music/page.css?v=1330"><script defer src="/assets/music/artist-picker.v1.js?v=1330"></script><script defer src="/assets/music/player.v3.js?v=1330"></script><script defer src="/assets/music/navigation.js?v=1330"></script><script defer src="/assets/music/listen.v1.js?v=1330"></script>':'').($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<link rel="stylesheet" href="/assets/chat.v1.css?v=151"><script defer src="/assets/chat.v1.js?v=151"></script><script defer src="/assets/plus.v1.js?v=132"></script><script src="/assets/site.v4.js?v=1331" defer></script><link rel="stylesheet" href="/assets/ops-v1.css">'.($home?'<link rel="stylesheet" href="/assets/dashboard.v1.css">':'').'<link rel="stylesheet" href="/assets/studio-system.v1.css?v=1"><script defer src="/assets/studio-nav.v1.js?v=1"></script></head><body class="'.h($class).'">'.opsBanner().$body.'</body></html>';
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="icon" href="/assets/studio-mark.svg" type="image/svg+xml"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Панель управления Twitch-стримом, чатом, модерацией и виджетами OBS"><title>'.h($title).' · STREOPS</title><link rel="stylesheet" href="/assets/fonts.css?v=120"><link rel="stylesheet" href="/assets/site.v5.css?v=1330">'.($music?'<link rel="stylesheet" href="/assets/music/page.css?v=1330"><script defer src="/assets/music/artist-picker.v1.js?v=1330"></script><script defer src="/assets/music/player.v3.js?v=1330"></script><script defer src="/assets/music/navigation.js?v=1330"></script><script defer src="/assets/music/listen.v1.js?v=1330"></script>':'').($moderation?'<link rel="stylesheet" href="/assets/moderation.v1.css">':'').'<link rel="stylesheet" href="/assets/chat.v1.css?v=151"><script defer src="/assets/chat.v1.js?v=151"></script><script defer src="/assets/plus.v1.js?v=132"></script><script src="/assets/site.v4.js?v=1332" defer></script><link rel="stylesheet" href="/assets/ops-v1.css">'.($home?'<link rel="stylesheet" href="/assets/dashboard.v1.css">':'').'<link rel="stylesheet" href="/assets/studio-system.v1.css?v=1"><script defer src="/assets/studio-nav.v1.js?v=1"></script><link rel="stylesheet" href="/assets/air.css"><script defer src="/assets/air.js"></script></head><body class="'.h($class).'">'.opsBanner().$body.'</body></html>';
 }
 function publicHeader(?array $u=null): string {
     return '<header class="site-header">'.brand(true).'<nav aria-label="Сайт"><a href="/#features">Инструменты</a><a href="/#how">Как это работает</a><a href="/#plans">Тарифы</a><a href="/docs">Документация</a><a href="/#faq">Частые вопросы</a></nav><a class="button" href="'.($u?'/panel':'/login').'">'.($u?'Кабинет':'Войти').'</a></header>';
@@ -121,7 +121,7 @@ function authView(string $path,string $error=''): void {
     } else {
         $form='<p class="muted">Вход станет доступен после настройки приложения Twitch.</p>';
     }
-    htmlPage($title,publicHeader().'<main class="auth-wrap"><section class="box auth-card"><h1>'.$title.'</h1>'.noticeFlash().($error?'<p role="alert" class="error">'.h($error).'</p>':'').$form.'</section></main>'.publicFooter(),'public-site auth-page');
+    htmlPage($title,publicHeader().'<main class="auth-wrap"><section class="box auth-card"><div class="air-label">Личный кабинет</div><h1>'.$title.'</h1>'.noticeFlash().($error?'<p role="alert" class="error">'.h($error).'</p>':'').$form.'</section></main>'.publicFooter(),'public-site auth-page');
 }
 function paneTitle(string $title,string $desc): string {
     return '<header class="box pane-title"><h1>'.h($title).'</h1><p>'.h($desc).'</p></header>';
@@ -151,23 +151,27 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
     $logo=brand();
     $owner=allowed($ch,'owner');
     $routes=[];
-    $nav='<aside class="box sidebar"><header>'.$logo.'<button id="sidebar-toggle" class="icon-button" type="button" aria-label="Свернуть меню" aria-expanded="true">'.$navIcon('collapse').'</button></header><a class="studio-channel" href="'.($owner?'/panel/settings?tab=integrations':'/panel/team').'"><span class="channel-mark">'.icon('twitch').'</span><span><b>'.h(!empty($ch['twitch_login'])?'@'.$ch['twitch_login']:'Twitch не подключён').'</b><small>'.(!empty($ch['twitch_login'])?'Канал Twitch':'Подключение канала').'</small></span></a><button type="button" id="studio-search-open" class="studio-search-open" aria-label="Поиск разделов">'.$navIcon('search').'<span>Поиск разделов</span><kbd>Ctrl K</kbd></button><nav aria-label="Кабинет">';
+    $teamHome=!$owner;
+    $links=$profile='';
     foreach ($groups as $label=>$pages) {
-        $visible=array_filter($pages,static fn($page)=>!$page[2]||allowed($ch,$page[2]));
-        if (!$visible) continue;
-        $nav.='<small class="group-title">'.h($label).'</small>';
         foreach ($pages as $route=>[$ic,$text,$permission]) {
-            if ($permission && isset($ch) && !allowed($ch,$permission)) continue;
+            if ($permission && !allowed($ch,$permission)) continue;
             $active=$route===$path||($route==='/panel/moderation'&&in_array($path,['/panel/rules','/panel/viewer'],true));
             $routes[$route]=[$ic,$text];
-            $nav.='<a class="nav-link'.($active?' active':'').'" '.($active?'aria-current="page"':'').' title="'.h($text).'" href="'.$route.'">'.$navIcon($ic).'<span>'.h($text).'</span></a>';
+            $link='<a '.($active?'aria-current="page"':'').' aria-label="'.h($text).'" title="'.h($text).'" href="'.$route.'">'.$navIcon($ic).'<span>'.h($text).'</span></a>';
+            if ($label==='Управление'||$ic==='events') $profile.=$link;
+            else $links.=$link;
         }
     }
-    $teamHome=!$owner;
-    $profileAction=$teamHome
-        ?'<a class="icon-button" title="Сменить канал" aria-label="Сменить канал" href="/panel/team">'.icon('link').'</a>'
-        :'<a class="icon-button" title="Настройки" aria-label="Настройки" href="/panel/settings">'.$navIcon('settings').'</a>';
-    $nav.='<a class="nav-link" href="/docs" target="_blank" rel="noopener" title="Документация в новой вкладке">'.$navIcon('docs').'<span>Документация</span></a></nav><div class="side-bottom"><button class="button notice-link" type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.$navIcon('bell').'<span>Уведомления</span> <b id="unread">'.$count.'</b></button><div class="profile"><div class="avatar">'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</div><a class="profile-text" href="/panel/team"><b>'.h($u['name']).'</b><small>'.($teamHome?'Сменить канал':'Мой канал').'</small></a>'.$profileAction.'</div></div></aside>';
+    $profile.='<a href="/docs">'.studioIcon('docs').'Документация</a>';
+    if ($owner) $profile.='<a href="/panel/settings?tab=integrations">'.studioIcon('link').'Интеграции</a>';
+    $nav='<header class="airbar">'.$logo.'<nav aria-label="Рабочее пространство">'.$links.'</nav><div class="air-tools">'.
+        '<button id="sidebar-toggle" type="button" aria-label="Свернуть меню" aria-expanded="true">'.studioIcon('collapse').'</button>'.
+        '<button id="studio-search-open" type="button" title="Поиск разделов · Ctrl K" aria-label="Поиск разделов">'.studioIcon('search').'</button>'.
+        '<button type="button" data-open-dialog="notification-preview" aria-label="Уведомления">'.studioIcon('bell').'<b id="unread">'.$count.'</b></button>'.
+        '<details class="air-account"><summary aria-label="Меню аккаунта"><b>'.h(mb_strtoupper(mb_substr($u['name'],0,2))).'</b><span>'.h($u['name']).'</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary>'.
+        '<div><small>'.($teamHome?'Сменить канал':'Мой канал').' · '.h(!empty($ch['twitch_login'])?'@'.$ch['twitch_login']:'Twitch не подключён').'</small>'.$profile.
+        actionForm('logout',btn('Выйти из аккаунта')).'</div></details></div></header>';
     $nav.='<dialog class="box studio-route-dialog" id="studio-route-dialog" aria-labelledby="studio-route-title"><div class="section-head"><h2 id="studio-route-title">Поиск по кабинету</h2><form method="dialog">'.btn('Закрыть').'</form></div><label for="studio-route-query">Название раздела</label><input id="studio-route-query" type="search" placeholder="Например, музыка" autocomplete="off"><div id="studio-route-results">';
     foreach ($routes as $route=>[$ic,$text]) $nav.='<a class="studio-route-result" href="'.$route.'">'.$navIcon($ic).'<span>'.h($text).'</span><span aria-hidden="true">→</span></a>';
     $nav.='<a class="studio-route-result" href="/docs">'.$navIcon('docs').'<span>Документация</span><span aria-hidden="true">→</span></a></div><p id="studio-route-empty" class="muted" hidden>Раздел не найден.</p></dialog>';
