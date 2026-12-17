@@ -394,12 +394,12 @@ if (music) {
     const modal=document.getElementById('mix-dialog');
     if(!modal)return;
     for(const pane of modal.querySelectorAll('[data-pane]'))pane.hidden=pane.dataset.pane!==name;
-    for(const tab of modal.querySelectorAll('.taste-nav button'))tab.setAttribute('aria-pressed',String(tab.dataset.taste===name));
+    for(const tab of modal.querySelectorAll('.taste-nav button'))tab.setAttribute('aria-pressed',String(tab.dataset.mixPane===name));
     modal.scrollTop=0;
   }
   document.addEventListener('click',event=>{
-    const tab=event.target.closest('[data-taste],[data-open-dialog="mix-dialog"]');
-    if(tab)showTastePane(tab.dataset.taste||'artists');
+    const tab=event.target.closest('[data-mix-pane],[data-open-dialog="mix-dialog"]');
+    if(tab)showTastePane(tab.dataset.mixPane||'artists');
   });
   document.addEventListener('invalid',event=>{
     const pane=event.target.closest('#mix-dialog [data-pane]');
