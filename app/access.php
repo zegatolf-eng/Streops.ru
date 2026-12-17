@@ -75,8 +75,9 @@ function teamChange(array $u,array $ch,string $action): never {
     go('/panel/team');
 }
 function plan(array $ch): string {
-    // Pro is available to every channel during the public rollout.
-    return 'pro';
+    // Keep rollout access for channels without an active override.
+    $a=row('SELECT plan FROM channel_access WHERE channel_id=? AND expires_at>UTC_TIMESTAMP()',[$ch['id']]);
+    return in_array($a['plan']??null,['start','plus','pro'],true)?$a['plan']:'pro';
 }
 function planPeriod(array $u,array $ch): array {
     $wanted=query('period')?:'week';
