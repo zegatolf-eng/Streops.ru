@@ -1,0 +1,272 @@
+/* The broadcast overview at /panel only. Keep the existing shared controls. */
+.dashboard-home {
+  --space:clamp(12px,1.2vw,22px);
+  --inset:clamp(16px,1.5vw,28px);
+  --side:clamp(208px,15.5vw,264px);
+  --chat:clamp(288px,22.7vw,390px);
+  --rail-height:calc(100dvh - 2 * var(--space));
+  --surface:#101011;
+  --text:#f4f3ef;
+  --line:#2b2b2e;
+  --muted:#acacb3;
+  --rule:#252528;
+  --radius:16px;
+  color:var(--text);
+  padding:var(--space);
+  gap:var(--space);
+  min-height:100dvh;
+}
+.dashboard-home.collapsed { --side:76px }
+.dashboard-home.dashboard.has-aside { grid-template-columns:var(--side) minmax(0,1fr) var(--chat) }
+.dashboard-home .sidebar,
+.dashboard-home .panel-aside { position:sticky;top:var(--space);height:var(--rail-height);min-height:0 }
+.dashboard-home .sidebar { padding:16px 12px;gap:23px;overflow-y:auto;scrollbar-width:thin }
+.dashboard-home .sidebar header { gap:6px;padding-inline:3px }
+.dashboard-home .brand { font-size:17px;letter-spacing:-.045em;gap:8px }
+.dashboard-home .sidebar .brand-icon { width:32px;height:32px;min-height:32px;background:transparent }
+.dashboard-home .sidebar .brand-icon img { width:24px }
+.dashboard-home .sidebar .icon-button { width:36px;min-width:36px;height:36px;min-height:36px }
+.dashboard-home .sidebar nav { gap:4px }
+.dashboard-home .sidebar .group-title { font-size:10px;letter-spacing:.115em;padding:0 10px 5px }
+.dashboard-home .sidebar .nav-link { min-height:44px;padding:9px 11px;gap:11px;font-size:14px;letter-spacing:-.01em }
+.dashboard-home .sidebar .nav-link img { width:20px;height:20px;object-fit:contain }
+.dashboard-home .sidebar .nav-link:not(.active) { color:#d8d8db }
+.dashboard-home .sidebar .nav-link.active { font-weight:600 }
+.dashboard-home .nav-link b { display:inline-grid;place-items:center;border:1.5px solid currentColor;border-radius:50%;width:18px;height:18px;font-size:12px }
+.dashboard-home .side-bottom { min-width:0;gap:15px }
+.dashboard-home .notice-link { justify-self:stretch;background:#19191b;border-color:var(--line);min-height:40px;gap:8px }
+.dashboard-home .notice-link:hover { background:#252528 }
+.dashboard-home #unread { margin-left:auto;font-variant-numeric:tabular-nums }
+.dashboard-home .profile { padding-top:14px;border-color:var(--line);gap:8px }
+.dashboard-home .avatar { background:#e4e3dd;width:33px }
+.dashboard-home .profile-text { font-size:13px;gap:3px }
+.dashboard-home.collapsed .sidebar { padding-inline:9px }
+.dashboard-home.collapsed .notice-link { padding:4px;gap:5px }
+.dashboard-home.collapsed #unread { margin-left:0 }
+.dashboard-home .panel-main { display:flex;flex-direction:column;gap:var(--space);min-height:var(--rail-height) }
+.dashboard-home .panel-main>* { margin:0;min-width:0 }
+.dashboard-home .section-head { gap:8px;flex-wrap:wrap }
+.dashboard-home .section-head h2 { margin:0;font:600 clamp(16px,1.18vw,20px)/1.25 var(--ui);letter-spacing:-.035em }
+.dashboard-home .section-head .subtle-link { margin:0;font-size:12px;color:#c4c4ca;font-weight:500 }
+.dashboard-home a.subtle-link:hover,.dashboard-home .section-head h2 a:hover { color:#fff;text-decoration:underline;text-underline-offset:4px }
+.dashboard-home :is(button,a,input,summary):focus-visible { outline:2px solid #eeece5;outline-offset:2px }
+.dashboard-home :is(#activity,#chat-lines):focus-visible { outline:1px solid #b2b2bb;outline-offset:2px }
+
+/* One polling fragment owns the title, the status and both numbers. */
+.dashboard-home .studio-summary { overflow:hidden;scroll-margin:var(--space) }
+.dashboard-home .studio-cover {
+  position:relative;isolation:isolate;overflow:hidden;
+  padding:clamp(20px,2.2vw,40px) var(--inset);
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:12px;
+  min-height:clamp(152px,21dvh,236px);
+  background:radial-gradient(ellipse at 88% 0,#2b2b30 0,transparent 68%),#141416;
+}
+.dashboard-home .studio-cover::before {
+  content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+  background:radial-gradient(circle,#ffffff24 .78px,transparent 1px) 0 0/9px 9px;
+  mask-image:linear-gradient(90deg,transparent 25%,#000);
+}
+.dashboard-home .studio-wave {
+  z-index:-1;position:absolute;right:-4%;top:50%;transform:translateY(-50%);
+  width:58%;height:auto;pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 44%);
+}
+.dashboard-home .studio-kicker,.dashboard-home .studio-kicker>span,.dashboard-home .studio-status {
+  display:flex;align-items:center;gap:8px;min-width:0;
+}
+.dashboard-home .studio-kicker { gap:10px 14px;flex-wrap:wrap;font-size:14px;font-weight:600;max-width:100%;overflow-wrap:anywhere }
+.dashboard-home .studio-kicker a { text-decoration:underline;text-decoration-color:#88888d;text-underline-offset:4px }
+.dashboard-home .studio-kicker a:hover { text-decoration-color:currentColor }
+.dashboard-home .studio-status {
+  background:#1e1e21;border:1px solid #373739;border-radius:20px;
+  padding:5px 10px;letter-spacing:0;font-size:12px;font-weight:500;color:#c3c3ca;
+}
+.dashboard-home .studio-status::before { content:"";width:7px;height:7px;flex:none;background:currentColor;border-radius:50% }
+.dashboard-home [data-stream-state="live"] { color:#9be5bc;background:#14261e;border-color:#29503a }
+.dashboard-home [data-stream-state="stale"],.dashboard-home [data-stream-state="waiting"] { color:#eac38d;background:#292216;border-color:#4e3e29 }
+.dashboard-home .studio-cover h1 {
+  max-width:72%;margin:0;text-wrap:balance;overflow-wrap:anywhere;
+  font:700 clamp(31px,3vw,54px)/1.07 var(--pixel);letter-spacing:-.035em;
+  text-shadow:0 1px 8px #111;
+}
+.dashboard-home .studio-cover p { max-width:min(70%,520px);color:#bebec4;font-size:14px;line-height:1.5;overflow-wrap:anywhere }
+.dashboard-home .studio-strip,.dashboard-home .studio-strip dl,.dashboard-home .studio-links { display:flex;align-items:center;flex-wrap:wrap;gap:16px }
+.dashboard-home .studio-strip { padding:17px var(--inset);border-top:1px solid var(--line);justify-content:space-between }
+.dashboard-home .studio-strip dl { margin:0;gap:clamp(16px,1.6vw,32px) }
+.dashboard-home .studio-strip dl>div+div { padding-left:clamp(16px,1.6vw,32px);border-left:1px solid var(--line) }
+.dashboard-home .studio-strip dt { font-size:12px;color:var(--muted) }
+.dashboard-home .studio-strip dd {
+  margin:6px 0 0;letter-spacing:-.035em;line-height:1.15;font-size:clamp(21px,1.85vw,32px);font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.dashboard-home .studio-links { gap:8px }
+.dashboard-home .studio-links .button { min-height:40px;padding:9px 13px;font-size:13px;border-radius:9px }
+.dashboard-home .studio-links .icon { height:17px;width:17px;object-fit:contain }
+.dashboard-home .studio-chat-jump { display:none }
+
+/* The event log and the two halves of the music console share a baseline. */
+.dashboard-home .studio-work { flex:1;display:grid;gap:var(--space);grid-template-columns:minmax(0,1fr) }
+.dashboard-home .studio-work.with-player { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr) }
+.dashboard-home .studio-feed { padding:var(--inset);display:flex;flex-direction:column;gap:16px;min-width:0 }
+.dashboard-home .activity-filters { display:flex;gap:4px;margin:0;padding:4px;border-radius:10px;background:#08080a }
+.dashboard-home .activity-filters button { flex:1 1 auto;background:transparent;min-height:34px;padding:6px 8px;font:500 12px/1.35 var(--ui);color:#bebec6 }
+.dashboard-home .activity-filters [aria-pressed="true"] { color:#fff;background:#29292e;box-shadow:0 1px 4px #0006 }
+.dashboard-home .activity-filters button:hover { color:#fff }
+.dashboard-home #activity { flex:1 1 220px;min-height:180px;overflow:auto;scrollbar-width:thin;scrollbar-color:#4a4a50 transparent }
+.dashboard-home .studio-event {
+  display:grid;grid-template-columns:34px minmax(0,1fr) auto;
+  gap:8px 11px;align-items:start;padding-block:14px;border-bottom:1px solid var(--rule);font-size:13px;
+}
+.dashboard-home .studio-event:last-child { border-bottom:none }
+.dashboard-home .studio-event>span,.dashboard-home .studio-art,.dashboard-home .chat-brand {
+  display:grid;place-items:center;border-radius:9px;width:34px;height:34px;background:#202023;
+}
+.dashboard-home .studio-event .icon { width:17px;height:17px;object-fit:contain }
+.dashboard-home .studio-event>div { min-width:0;overflow-wrap:anywhere }
+.dashboard-home .studio-event strong { font-weight:600;letter-spacing:-.012em }
+.dashboard-home .studio-event small,.dashboard-home .studio-event time { display:block;font-size:12px;color:var(--muted) }
+.dashboard-home .studio-event time { font-size:11px;padding-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums }
+.dashboard-home .studio-event p { margin:5px 0 0;color:#c1c1ca }
+.dashboard-home .studio-empty,.dashboard-home #chat-lines>.empty:only-child,.dashboard-home .hm-upcoming>.empty {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  height:100%;margin:0;gap:12px;color:var(--muted);font-size:13px;line-height:1.55;
+}
+.dashboard-home .studio-empty .empty { margin:0;padding:0 }
+.dashboard-home .studio-empty>.icon { width:32px;height:32px;opacity:.72;stroke-width:1.35 }
+.dashboard-home #home-music { grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;margin-top:0;gap:0;min-width:0 }
+.dashboard-home #home-music .hm-card { padding:var(--inset);gap:16px }
+.dashboard-home #home-music .studio-player { border-bottom:1px solid var(--line) }
+.dashboard-home #home-music .hm-track { gap:14px }
+.dashboard-home #home-music .hm-track strong { font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.4 }
+.dashboard-home .studio-art,.dashboard-home .hm-track .track-art { flex:none;width:66px;height:66px;border-radius:10px }
+.dashboard-home .studio-art { background:linear-gradient(145deg,#2a2a30,#19191d);border:1px solid #333338 }
+.dashboard-home .studio-art .icon { width:26px;height:26px }
+.dashboard-home #home-music .hm-track .subtle-link { margin:0;align-self:center;font-size:14px }
+.dashboard-home .hm-controls { gap:9px }
+.dashboard-home .hm-controls button { width:39px;height:39px }
+.dashboard-home .hm-controls input[type=range] { height:32px;background:none;border:0;min-width:36px }
+.dashboard-home .hm-controls :disabled { opacity:.45;cursor:default }
+.dashboard-home .hm-controls button:disabled { opacity:.45 }
+.dashboard-home .hm-controls output { font-size:13px;color:#d1d1d5 }
+.dashboard-home .studio-queue h2 small { padding:3px 7px;border-radius:6px;background:#222225;font:500 12px var(--ui) }
+.dashboard-home .hm-upcoming { flex:1;min-height:82px }
+.dashboard-home .hm-upcoming .hm-row { padding-block:9px }
+.dashboard-home .hm-row+.hm-row { border-top:1px solid var(--rule) }
+.dashboard-home .hm-row .track-art { width:38px;height:38px }
+.dashboard-home .hm-row b { font-size:13px;font-weight:600 }
+.dashboard-home .hm-row small { margin-left:0;font-size:12px }
+
+/* Chat keeps its original controls, scroll container and user font settings. */
+.dashboard-home .panel-aside { display:block }
+.dashboard-home .live-chat {
+  display:flex;flex-direction:column;min-height:0;height:100%;overflow:auto;
+  padding:16px;gap:13px;scroll-margin:var(--space);scrollbar-width:thin;
+}
+.dashboard-home .live-chat>.section-head { flex-wrap:nowrap }
+.dashboard-home .chat-title { gap:10px;min-width:0;overflow-wrap:anywhere }
+.dashboard-home .chat-title p { font-size:12px;margin-top:4px }
+.dashboard-home .chat-brand { flex:none;width:37px;height:37px }
+.dashboard-home .chat-brand .icon { width:19px;height:19px }
+.dashboard-home .live-chat .icon-button { min-width:38px;min-height:38px }
+.dashboard-home .studio-delivery,.dashboard-home .studio-readonly {
+  font-size:12px;font-weight:500;line-height:1.5;color:#c0c0c6;
+  padding:9px 11px;border-radius:9px;background:#1b1b1e;overflow-wrap:anywhere;
+}
+.dashboard-home .studio-delivery { display:flex;align-items:center;justify-content:space-between;gap:10px }
+.dashboard-home .chat-feed { min-height:134px;flex:1 1 0;overflow:hidden }
+.dashboard-home #chat-lines {
+  flex:1;min-height:0;height:auto;max-height:none;scrollbar-width:thin;scrollbar-color:#4c4c52 transparent;
+}
+.dashboard-home #chat-lines>.empty:only-child { padding:18px }
+.dashboard-home #chat-lines>.empty:only-child::before {
+  content:"";width:38px;height:38px;flex:none;background:url(figma/twitch.svg) no-repeat center / 100% auto;opacity:.55
+}
+.dashboard-home #chat-emote-picker .picker { border-color:#323236;padding:10px 12px;background:#171719 }
+.dashboard-home #chat-emote-picker .emote-grid { max-height:min(142px,20dvh) }
+.dashboard-home .chat-form label { padding:10px 12px;gap:4px;border:1px solid #404047;border-radius:10px;background:#171719;font-size:12px }
+.dashboard-home .chat-form label:focus-within { border-color:#cccbd4 }
+.dashboard-home .chat-form label input { font-size:14px;padding:6px 0 }
+.dashboard-home .chat-form .chat-send { flex-wrap:wrap;gap:8px }
+.dashboard-home .chat-form .chat-send small { display:flex;gap:5px;align-items:center }
+.dashboard-home .chat-form .chat-send .button { font-size:13px;min-height:40px;padding:8px 14px }
+
+@media(min-width:1001px) {
+  .dashboard-home .panel-main { container-type:inline-size;container-name:overview }
+}
+@media(max-width:1250px) and (min-width:651px) {
+  .dashboard-home { --side:186px;--inset:15px }
+  .dashboard-home .sidebar { padding-inline:10px }
+  .dashboard-home .sidebar header { gap:4px;padding:0 }
+  .dashboard-home .brand { gap:4px;font-size:15px }
+  .dashboard-home .sidebar .brand-icon { width:26px }
+  .dashboard-home .sidebar .nav-link { gap:8px;font-size:13px;padding:8px }
+  .dashboard-home .studio-strip { gap:12px }
+}
+@container overview (max-width:610px) {
+  .dashboard-home .studio-work.with-player { grid-template-columns:minmax(0,1fr) }
+  .dashboard-home .studio-cover .studio-wave { opacity:.52 }
+  .dashboard-home .studio-cover h1 { max-width:90% }
+}
+@media(max-width:1150px) and (min-width:1001px),
+      (max-width:860px) and (min-width:651px),
+      (max-width:650px) {
+  .dashboard-home .studio-work.with-player { grid-template-columns:minmax(0,1fr) }
+  .dashboard-home .studio-cover h1 { max-width:95% }
+  .dashboard-home .studio-cover p { max-width:90% }
+  .dashboard-home .studio-wave { opacity:.4;right:-12% }
+  .dashboard-home #activity { flex-basis:190px;max-height:390px }
+}
+@media(max-width:1000px) {
+  .dashboard-home.dashboard.has-aside { grid-template-columns:var(--side) minmax(0,1fr) }
+  .dashboard-home .panel-aside { position:static;grid-column:2;height:auto }
+  .dashboard-home .panel-main { min-height:0 }
+  .dashboard-home .live-chat { height:clamp(460px,80dvh,840px) }
+  .dashboard-home .studio-chat-jump { display:inline-flex;flex:none }
+  .dashboard-home .studio-delivery a { color:var(--text);padding-block:4px }
+}
+@media(max-width:650px) {
+  .dashboard-home { --space:10px;--inset:16px;--radius:14px;min-height:0 }
+  .dashboard-home.dashboard.has-aside { grid-template-columns:minmax(0,1fr) }
+  .dashboard-home .sidebar,.dashboard-home .panel-aside { position:static;grid-column:1;height:auto }
+  .dashboard-home .sidebar { gap:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 10px;overflow:visible }
+  .dashboard-home .sidebar header { gap:3px;padding-inline:0 }
+  .dashboard-home .sidebar .brand { gap:5px;font-size:15px }
+  .dashboard-home .sidebar .brand-icon { width:23px }
+  .dashboard-home .sidebar .brand-icon img { width:22px }
+  .dashboard-home:not(.collapsed) .sidebar nav {
+    display:flex;overflow-x:auto;gap:6px;padding:3px 2px;scrollbar-width:thin;
+    grid-column:1/-1;grid-row:2;min-width:0;
+  }
+  .dashboard-home .sidebar .nav-link { flex:none;min-height:42px;font-size:13px;gap:7px }
+  .dashboard-home .sidebar .nav-link img { zoom:1;width:17px;height:17px }
+  .dashboard-home .sidebar .side-bottom { gap:4px }
+  .dashboard-home .sidebar .icon-button { width:38px;min-width:38px;min-height:42px }
+  .dashboard-home .sidebar .notice-link { padding:5px 7px;min-height:42px;gap:4px }
+  .dashboard-home .sidebar .profile { padding:0;border:none }
+  .dashboard-home .studio-cover { min-height:0;padding-block:21px;gap:11px }
+  .dashboard-home .studio-cover h1 { font-size:clamp(29px,7vw,36px);max-width:100% }
+  .dashboard-home .studio-cover p { max-width:100%;font-size:13px }
+  .dashboard-home .studio-wave { opacity:.26;right:-7%;width:65%;top:34% }
+  .dashboard-home .studio-strip { gap:14px;padding-block:14px }
+  .dashboard-home .studio-strip dl { display:grid;grid-template-columns:1fr 1.1fr;gap:10px;width:100% }
+  .dashboard-home .studio-strip dl>div+div { padding-left:14px }
+  .dashboard-home .studio-strip dd { font-size:clamp(20px,5.5vw,25px) }
+  .dashboard-home .studio-links { width:100%;gap:7px }
+  .dashboard-home .studio-links .button { font-size:12px;min-height:42px;padding:8px 11px;flex:auto }
+  .dashboard-home .activity-filters button { min-height:40px }
+  .dashboard-home .studio-feed { gap:12px }
+  .dashboard-home .live-chat { height:clamp(460px,calc(100dvh - 20px),720px);padding:var(--inset) }
+  .dashboard-home .chat-form label input { font-size:16px }
+  .dashboard-home .chat-form .chat-send .button,.dashboard-home .hm-controls button { min-height:44px }
+  .dashboard-home .hm-controls button { width:44px }
+  .dashboard-home .studio-event { gap:7px }
+  .dashboard-home .studio-event time { font-size:11px;white-space:normal;max-width:70px;text-align:right }
+}
+@media(max-width:379px) {
+  .dashboard-home { --space:8px;--inset:12px }
+  .dashboard-home .sidebar .brand strong { font-size:13px }
+  .dashboard-home .sidebar .brand-icon { display:none }
+  .dashboard-home .studio-strip dt { font-size:11px }
+  .dashboard-home .studio-links .button { font-size:12px }
+  .dashboard-home .activity-filters button { padding-inline:5px }
+}
