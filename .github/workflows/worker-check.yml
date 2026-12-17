@@ -1,0 +1,20 @@
+name: PHP worker regression
+on:
+  push:
+    branches: [stage-p0-worker-20261218]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP checks
+        run: |
+          php --version
+          php -l bin/worker.php
+          php -l bin/worker-check.php
+          php -l app/jobs.php
+          php -l tests/worker-jobs-test.php
+          php tests/worker-jobs-test.php
