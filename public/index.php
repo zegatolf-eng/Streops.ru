@@ -61,7 +61,7 @@ try {
     if ($path==='/login/twitch') limit('oauth-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),30,300);
 
     if ($path==='/') {
-        $studio=file_get_contents(ROOT.'/var/studio.html');
+        $studio=file_get_contents(ROOT.'/var/stream-studio-v2.html');
         if (!$studio) {landing($u);exit;}
         $nonce=base64_encode(random_bytes(24));
         header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' data:; script-src 'nonce-$nonce'; style-src 'self' 'nonce-$nonce'; style-src-attr 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
