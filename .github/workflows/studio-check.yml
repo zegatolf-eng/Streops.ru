@@ -25,3 +25,5 @@ jobs:
           php tests/dashboard-test.php --preview
           node --check public/assets/site.v4.js
           node --check public/assets/studio-nav.v1.js
+
+          node tests/studio-browser-test.mjs
