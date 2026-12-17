@@ -237,7 +237,7 @@ function catalogResults(array $ch,string $term): never {
     if ($artists) {
         $first=reset($artists);
         foreach ($artists as $candidate) if (artistKey($candidate['name'])===artistKey($term)) { $first=$candidate; break; }
-        $artistCard='<article class="found-artist"><img width="48" height="48" alt="" src="'.h($first['cover']?:'/assets/music/record.svg').'" data-image-fallback="/assets/music/record.svg"><b>'.h($first['name']).'</b><button class="button" type="button" data-taste="'.h($first['name']).'">В мои вкусы</button></article>';
+        $artistCard='<article class="found-artist"><img width="48" height="48" alt="" src="'.h($first['cover']?:'/assets/music/note-d99c28a867.webp').'" data-image-fallback="/assets/music/note-d99c28a867.webp"><b>'.h($first['name']).'</b><button class="button" type="button" data-taste="'.h($first['name']).'">В мои вкусы</button></article>';
     }
     foreach ($rows as $item) {
         [$url,$title,$art]=$item;
@@ -246,7 +246,7 @@ function catalogResults(array $ch,string $term): never {
             $label=str_starts_with($url,'library:')?'Моя фонотека':'Выбранная версия · '.songLabel(['url'=>$url]);
             $html.=listeningRow($url,$name,$artist,coverSource($ch,['url'=>$url]),$label);
         } else {
-            $more.=listeningRow($url,$name,$artist,$art?:'/assets/music/record.svg','YouTube',false,$item[3]??0);
+            $more.=listeningRow($url,$name,$artist,$art?:'/assets/music/note-d99c28a867.webp','YouTube',false,$item[3]??0);
         }
     }
     jsonOut(['html'=>$html,'more'=>$more,'card'=>$artistCard,'count'=>count($rows),'hint'=>$hint,'exact'=>$exact]);
