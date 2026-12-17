@@ -1,8 +1,9 @@
 import {createServer} from 'node:http';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, mkdtempSync, rmSync} from 'node:fs';
 import {resolve, extname, sep} from 'node:path';
 import {spawn, execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
 const output=execFileSync('php',['tests/dashboard-test.php','--preview'],{encoding:'utf8'});
 const html=Buffer.from(output.match(/STUDIO_FIXTURE:([A-Za-z0-9+/=]+)/)[1],'base64');
 const publicDir=resolve('public');
@@ -19,13 +20,14 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=9222','--remote-debugging-address=127.0.0.1','--no-proxy-server','--disable-features=HttpsUpgrades','about:blank'],{stdio:'ignore'});
+const profile=mkdtempSync(resolve(tmpdir(),'streops-ci-'));
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--no-proxy-server','--disable-features=HttpsUpgrades','about:blank'],{stdio:'ignore'});
 let socket;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try{
   let target;
-  for(let i=0;i<50;i++){
-    try{target=(await(await fetch('http://127.0.0.1:9222/json/list')).json()).find(t=>t.type==='page');if(target)break;}catch{}
+  for(let i=0;i<150;i++){
+    try{const port=readFileSync(resolve(profile,'DevToolsActivePort'),'utf8').split('\n')[0];target=(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page');if(target)break;}catch{}
     await sleep(100);
   }
   assert(target,'Chrome did not start');
