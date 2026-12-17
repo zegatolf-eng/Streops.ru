@@ -64,22 +64,29 @@ function actHelix(array $channel,string $resource,string $method,array $query=[]
 }
 function twitchConnect(array $owner): never {
     if (!twitchReady()) throw new UserError('Сначала заполните параметры Twitch и HTTPS в конфигурации сервера.');
-    $_SESSION['twitch_state']=[token(),time()+600,(int)$owner['id']];
+    $_SESSION['twitch_state']=[token(),time()+600,(int)$owner['id'],(int)$owner['auth_version']];
     go('https://id.twitch.tv/oauth2/authorize?'.http_build_query([
         'client_id'=>cfg('TWITCH_CLIENT_ID'),'redirect_uri'=>twitchCallback(),'response_type'=>'code',
         'scope'=>implode(' ',TW_SCOPES),'state'=>$_SESSION['twitch_state'][0],'force_verify'=>'true',
     ]));
 }
 function twitchFinish(array $owner,array $channel): never {
-    [$state,$expiry,$uid]=$_SESSION['twitch_state']??['',0,0];
+    [$state,$expiry,$uid,$version]=array_pad($_SESSION['twitch_state']??[],4,null);
+    if (!is_string($state) || $state==='' || !hash_equals($state,query('state'))) {
+        throw new UserError('Ссылка подключения устарела. Продолжите в последней открытой вкладке Twitch.');
+    }
     unset($_SESSION['twitch_state']);
-    if ($uid!==(int)$owner['id'] || $expiry<time() || !hash_equals($state,query('state')) || query('code')==='') {
+    if ($uid!==(int)$owner['id'] || $uid!==(int)$channel['owner_id'] || $version!==(int)$owner['auth_version'] ||
+        $expiry<=time() || query('code')==='') {
         throw new UserError('Авторизация Twitch прервана или истекла.');
     }
     $credentials=twitchToken(['grant_type'=>'authorization_code','code'=>query('code'),'redirect_uri'=>twitchCallback()]);
     [$status,$result]=helix('users',$credentials['access_token']);
     $identity=$result['data'][0]??[];
-    if ($status!==200 || !preg_match('/^\d+$/D',$identity['id']??'')) throw new UserError('Не удалось получить данные канала.');
+    if ($status!==200 || !is_string($identity['id']??null) || !preg_match('/^\d{1,32}$/D',$identity['id']) ||
+        !is_string($identity['login']??null) || !preg_match('/^[a-zA-Z0-9_]{1,40}$/D',$identity['login'])) {
+        throw new UserError('Не удалось получить данные канала.');
+    }
     $loginOwner=row('SELECT user_id FROM twitch_accounts WHERE twitch_id=?',[$identity['id']]);
     $loginIdentity=row('SELECT twitch_id FROM twitch_accounts WHERE user_id=?',[$uid]);
     if (($loginOwner && (int)$loginOwner['user_id']!==$uid) || ($loginIdentity && $loginIdentity['twitch_id']!==$identity['id'])) {
@@ -87,7 +94,13 @@ function twitchFinish(array $owner,array $channel): never {
     }
     if ($channel['twitch_id'] && $channel['twitch_id']!==$identity['id']) throw new UserError('Для смены канала сначала отключите текущий Twitch.');
     try {
-        atomic(function() use($channel,$identity,$credentials,$uid) {
+        atomic(function() use($channel,$identity,$credentials,$uid,$version) {
+            // A disconnect or session revocation can finish during the Twitch HTTP calls.
+            $locked=row('SELECT c.twitch_id,u.auth_version FROM channels c JOIN users u ON u.id=c.owner_id JOIN sessions s ON s.user_id=u.id WHERE c.id=? AND c.owner_id=? AND s.id=? FOR UPDATE',
+                [$channel['id'],$uid,$_SESSION['sid']]);
+            if (!$locked || (int)$locked['auth_version']!==$version || $locked['twitch_id']!==$channel['twitch_id']) {
+                throw new UserError('Подключение изменилось. Обновите страницу и повторите действие.');
+            }
             sql('UPDATE channels SET twitch_id=?,twitch_login=?,credentials=?,stream_checked=NULL WHERE id=?',[
                 $identity['id'],$identity['login'],seal(j($credentials)),$channel['id'],
             ]);
@@ -173,6 +186,7 @@ function saveSubscription(string $id,int|string $channel,string $kind,string $st
     sql('INSERT INTO subscriptions VALUES (?,?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE status=VALUES(status),updated_at=UTC_TIMESTAMP()',[$id,$channel,$kind,$status]);
 }
 function twitchDisconnect(array $channel): void {
+    unset($_SESSION['twitch_state']);
     if (!$channel['credentials']) return;
     foreach (sql('SELECT subscription_id FROM subscriptions WHERE channel_id=?',[$channel['id']])->fetchAll() as $sub) {
         [$status]=helix('eventsub/subscriptions',appToken(),'DELETE',['id'=>$sub['subscription_id']]);
@@ -184,6 +198,8 @@ function twitchDisconnect(array $channel): void {
     if (!in_array($status,[200,400],true)) throw new UserError('Twitch не подтвердил отзыв доступа.');
     atomic(function() use($channel) {
         // Keep historical identities separated when the account later connects another broadcaster.
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$channel['id']]);
+        sql('UPDATE users SET auth_version=auth_version+1 WHERE id=?',[$channel['owner_id']]);
         foreach (['events','webhooks','subscriptions','widgets','provider_jobs'] as $table) sql("DELETE FROM $table WHERE channel_id=?",[$channel['id']]);
         sql("DELETE FROM preferences WHERE channel_id=? AND name='emotes'",[$channel['id']]);
         sql('UPDATE channels SET twitch_id=NULL,twitch_login=NULL,credentials=NULL,stream_json=NULL,stream_checked=NULL WHERE id=?',[$channel['id']]);
