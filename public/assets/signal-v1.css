@@ -46,3 +46,10 @@ body.signal{background:#030303;color:#fff;margin:0;font:16px/1.55 Inter,Arial,sa
 .taste-reset{max-width:88px;white-space:normal}
 }
 @media(max-width:540px){#mix-dialog .taste-nav button{min-width:0;overflow-wrap:anywhere;padding:9px 3px;font-size:12px}}
+#mix-dialog .artist-find button{position:static;flex:none}
+#mix-dialog .artist-find input{width:auto}
+#mix-dialog .artist-find button:hover{background:#ddd;color:black}
+#mix-dialog .artist-grid{scrollbar-color:#666 transparent}
+#mix-dialog .artist-empty{background:#191919}
+#mix-dialog .taste-nav button:focus-visible{outline-offset:0}
+#mix-dialog .taste-reset[hidden],#mix-dialog .taste-lookup[hidden]{display:none}
