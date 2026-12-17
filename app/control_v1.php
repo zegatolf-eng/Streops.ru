@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+const OPS_OWNER='999999999';
+const OPS_LOGIN='test_owner';
+const OPS_PATH=ROOT.'/var/site-control.json';
+function opsRead(): array {
+ if (is_link(OPS_PATH)) throw new RuntimeException('Invalid site control path');
+ if (!file_exists(OPS_PATH)) return ['mode'=>'open','text'=>'','version'=>0,'audit'=>[]];
+ if (!is_file(OPS_PATH)||!is_readable(OPS_PATH)) throw new RuntimeException('Site control unavailable');
+ $s=json_decode(file_get_contents(OPS_PATH),true,32,JSON_THROW_ON_ERROR);
+ if (!is_array($s)||!in_array($s['mode']??null,['open','notice','closed'],true)||
+     !is_string($s['text']??null)||!is_int($s['version']??null)||$s['version']<0||!is_array($s['audit']??null)||
+     ($s['version']>0 && (!is_string($s['seed']??null)||$s['seed']===''||!is_int($s['step']??null)))) {
+  throw new RuntimeException('Invalid site control state');
+ }
+ return $s;
+}
+function opsIdentity(array $identity): bool {
+ return ($identity['id']??null)===OPS_OWNER && ($identity['login']??null)===OPS_LOGIN;
+}
+function opsOwner(?array $u): bool {
+ return $u && opsIdentity(row('SELECT twitch_id AS id,login FROM twitch_accounts WHERE user_id=?',[$u['id']])??[]);
+}
+function opsLoginCallback(): bool {
+ $state=$_SESSION['twitch_login_state']??[];
+ return ($state[2]??false)===true && ($state[1]??0)>time() && is_string($state[0]??null) &&
+        $state[0]!=='' && hash_equals($state[0],query('state'));
+}
+function opsPendingOwner(): bool {
+ $pending=$_SESSION['pending']??[];
+ return ($_SESSION['ops_login']??0)>time() && ($pending[1]??0)>time() &&
+        is_array($pending[2]??null) && opsIdentity($pending[2]);
+}
+function opsMaintenancePass(string $path,string $method,?array $u): bool {
+ if ($path==='/') return true;
+ // The usual CSRF and session checks still run on the allowed form submissions.
+ if ($u) return $method==='POST' && $path==='/panel/action' && post('action')==='logout';
+ if ($path==='/oauth/twitch/callback') return $method==='GET' && opsLoginCallback();
+ return $path==='/two-factor' && opsPendingOwner();
+}
+function opsText(array $s): string {
+ return h($s['text']?:'Идут технические работы. Пожалуйста, зайдите позже.');
+}
+function opsBlock(array $s,?array $u=null): never {
+ http_response_code(503);
+ header('Retry-After: 600');
+ header('Cache-Control: no-store');
+ header('X-Robots-Tag: noindex');
+ if(str_starts_with($_SERVER['REQUEST_URI'],'/api/'))jsonOut(['error'=>html_entity_decode(opsText($s),ENT_QUOTES,'UTF-8')],503);
+ $logout=$u?actionForm('logout',btn('Выйти из аккаунта')):'';
+ htmlPage('Технические работы','<main class="public-main slim"><section class="box content"><h1>Технические работы</h1><p>'.opsText($s).'</p><a class="button" href="/">На главную</a>'.$logout.'</section></main>','public-site');
+ exit;
+}
+function opsBanner():string {
+ $s=$GLOBALS['opsState']??null;
+ if(!$s)return '';
+ $link=($GLOBALS['opsIsOwner']??false)?'<a href="/admin">Управление сайтом</a>':'';
+ if($s['mode']==='open'&&!$link)return '';
+ $note=$s['mode']==='open'?'':('<strong>'.($s['mode']==='closed'?'Технические работы':'Объявление').'</strong> '.opsText($s));
+ return '<aside class="ops-notice" role="status">'.$note.$link.'</aside>';
+}
+function opsSave(array $s):void {
+ $temp=tempnam(dirname(OPS_PATH),'ops-');
+ try {
+  $body=j($s);
+  if(!$temp||!chmod($temp,0600)||file_put_contents($temp,$body)!==strlen($body)||!rename($temp,OPS_PATH)) throw new RuntimeException('Write failed');
+ }finally{if($temp&&is_file($temp))unlink($temp);}
+}
+function opsUpdate():never {
+ verifyCsrf();
+ limit('owner-control:'.OPS_OWNER,8,600);
+ $lock=fopen(ROOT.'/var/site-control.lock','c');
+ if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Lock failed');
+ try{
+  // A different session may have revoked this one while we waited for the lock.
+  if(!opsOwner(user()))throw new UserError('Войдите снова под аккаунтом владельца.');
+  $s=opsRead();
+  if(post('version')!==(string)$s['version'])throw new UserError('Настройки изменились. Откройте управление заново.');
+  $mode=post('mode');$text=trim(post('message'));
+  if(!in_array($mode,['open','notice','closed'],true)||!mb_check_encoding($text,'UTF-8')||mb_strlen($text)>280||($mode==='notice'&&$text===''))throw new UserError('Проверьте режим и текст объявления до 280 символов.');
+  if($mode==='closed'&&post('confirm')!=='yes')throw new UserError('Подтвердите закрытие разделов сайта.');
+  $seed=null;
+  if(isset($s['seed']))$seed=$s['seed'];
+  elseif(($_SESSION['ops_until']??0)>time())$seed=$_SESSION['ops_seed']??null;
+  if(!$seed)throw new UserError('Срок настройки истёк. Откройте управление заново.');
+  $step=totpMatch(unseal($seed),post('code'));
+  if(!$step||$step<=($s['step']??0))throw new UserError('Неверный или уже использованный код. Дождитесь нового кода.');
+  $s['audit'][]=['at'=>gmdate('Y-m-d H:i:s'),'from'=>$s['mode'],'to'=>$mode,'actor'=>OPS_OWNER];
+  $s['audit']=array_slice($s['audit'],-100);
+  $s['seed']=$seed;$s['step']=$step;$s['text']=$text;$s['mode']=$mode;$s['version']++;
+  opsSave($s);
+  unset($_SESSION['ops_seed'],$_SESSION['ops_until']);
+  $_SESSION['ops_saved']=true;
+ }finally{flock($lock,LOCK_UN);fclose($lock);}
+ go('/admin');
+}
+function opsPage(array $s,array $u):never {
+ header('Cache-Control: private, no-store');
+ header('X-Robots-Tag: noindex');
+ header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+ $labels=['open'=>'Открыт','notice'=>'Открыт с объявлением','closed'=>'Только главная'];
+ $body='<p>Текущий режим — '.h($labels[$s['mode']]).'</p>';
+ if(!empty($_SESSION['ops_saved'])){$body.='<p role="status">Настройки сохранены.</p>';unset($_SESSION['ops_saved']);}
+ if(!isset($s['seed'])){
+  if(empty($_SESSION['ops_seed'])||($_SESSION['ops_until']??0)<=time()){
+   [$secret]=totpSecret();$_SESSION['ops_seed']=seal($secret);$_SESSION['ops_until']=time()+600;
+  }
+  $bits='';$encoded='';
+  foreach(str_split(base64_decode(unseal($_SESSION['ops_seed']))) as $c)$bits.=str_pad(decbin(ord($c)),8,'0',STR_PAD_LEFT);
+  foreach(str_split($bits,5) as $part)$encoded.='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[bindec($part)];
+  $body.='<p>Добавьте ключ в приложение-аутентификатор как TOTP, 6 цифр, 30 секунд. Сохраните резервную копию ключа. Он закрепится при первом сохранении.</p><code>'.h($encoded).'</code>';
+ }
+ $body.='<form class="ops-form" method="post" action="/admin">'.csrf().'<input type="hidden" name="version" value="'.$s['version'].'"><label>Режим<select name="mode">';
+ foreach($labels as $k=>$label)$body.='<option value="'.$k.'"'.($k===$s['mode']?' selected':'').'>'.$label.'</option>';
+ $body.='</select></label><label>Текст плашки<textarea maxlength="280" rows="3" name="message">'.h($s['text']).'</textarea></label><p>При закрытии посетителям останется главная страница. Для входа владельца используйте /admin с аккаунтом '.h(OPS_LOGIN).'.</p><label><input type="checkbox" name="confirm" value="yes"> Подтверждаю закрытие, если выбран режим «Только главная»</label><label>Код из приложения<input type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label><button class="button">Сохранить</button><a href="/panel">В кабинет</a></form>';
+ foreach(array_reverse(array_slice($s['audit'],-5)) as $item)$body.='<p>'.h($item['at']).' UTC · '.h($labels[$item['from']]).' → '.h($labels[$item['to']]).'</p>';
+ infoPage('Управление сайтом',$body,$u);exit;
+}
