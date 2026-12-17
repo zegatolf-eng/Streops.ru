@@ -16,14 +16,14 @@ function eventJobs(array $ch,string $type,string $eventId,array $event): void {
         $message=trim($event['message']['text']??'');
         if (preg_match('/^!song\s+(.{1,700})$/iuD',$message,$match) && !empty(pref($ch,'song')['chat'])) {
             $id=$event['chatter_user_id']??'';
-            if (preg_match('/^\d{1,30}$/D',$id)) queueProviderJob($ch,'song',$eventId,['input'=>trim($match[1]),'source'=>'chat'],$id);
+            if (preg_match('/^\d{1,30}$/D',$id)) queueProviderJob($ch,'song',$eventId,['input'=>trim($match[1]),'source'=>'chat','actor'=>is_string($event['chatter_user_name']??null)?$event['chatter_user_name']:''],$id);
         }
     }
     if ($type==='channel.channel_points_custom_reward_redemption.add') {
         $reward=pref($ch,'song')['reward']??'';
         $id=$event['user_id']??'';
         if ($reward!=='' && ($event['reward']['id']??'')===$reward && preg_match('/^\d{1,30}$/D',$id)) {
-            queueProviderJob($ch,'song',$eventId,['input'=>trim($event['user_input']??''),'source'=>'points','reward'=>$reward],$id);
+            queueProviderJob($ch,'song',$eventId,['input'=>trim($event['user_input']??''),'source'=>'points','reward'=>$reward,'actor'=>is_string($event['user_name']??null)?$event['user_name']:''],$id);
         }
     }
 }
@@ -102,6 +102,13 @@ function finishSong(array $ch,array $job,array $track): void {
             !row("SELECT id FROM tracks WHERE channel_id=? AND status='playing'",[$cid])) {
             sql("UPDATE tracks SET status='playing' WHERE channel_id=? AND status='queued' AND video_id IS NOT NULL ORDER BY position,id LIMIT 1",[$cid]);
         }
+        // Record only an accepted order, atomically with the actual queue entry.
+        $request=data($job['data']);
+        sql('INSERT INTO events(channel_id,kind,provider_id,actor_id,actor,data) VALUES (?,?,?,?,?,?)',[
+            $cid,'local.song','job:'.$job['id'],$job['actor_id'],
+            is_string($request['actor']??null)?mb_substr($request['actor'],0,80):null,
+            j(['title'=>$title,'source'=>$request['source']??'unknown']),
+        ]);
         sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
     });
 }
