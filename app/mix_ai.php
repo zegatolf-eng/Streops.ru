@@ -32,9 +32,45 @@ function octavEnabled(array $ch): bool {
     $options=mixAiOptions($ch);
     return ($options['provider']??'')==='octav' && !empty($options['secret']);
 }
-function mixAiUsed(array $ch): int {
+function mixCaps(array $policy,array $options=[]): array {
+    $day=max(0,(int)($policy['daily']??max(MIX_AI_LIMITS)));
+    $month=max(0,(int)($policy['monthly']??310));
+    if ($options && ($options['provider']??'openai')!=='octav') $day=min($day,max(0,(int)($options['limit']??0)));
+    return [$day,$month];
+}
+function mixWindow(array $usage,string $today): array {
+    $month=substr($today,0,7);
+    $day=($usage['day']??'')===$today?(int)$usage['count']:0;
+    $period=($usage['month']??substr($usage['day']??'',0,7))===$month?(int)($usage['total']??$usage['count']??0):0;
+    return [$day,max($day,$period)];
+}
+function mixQuotaText(array $ch,?bool &$full=null): string {
+    [$day,$month]=mixCaps(pref($ch,'owner-policy'),mixAiOptions($ch));
+    [$used,$total]=mixWindow(pref($ch,'mix-ai-usage'),gmdate('Y-m-d'));
+    $full=$used>=$day || $total>=$month;
+    return "Запросы AI за сутки $used / $day · за месяц $total / $month (UTC)";
+}
+// Caller holds the channel row lock. Charge attempts before any external I/O.
+function mixCharge(array $ch,array $options,?string $fingerprint): string {
     $usage=pref($ch,'mix-ai-usage');
-    return ($usage['day']??'')===gmdate('Y-m-d')?(int)$usage['count']:0;
+    $today=gmdate('Y-m-d');
+    [$day,$month]=mixCaps(pref($ch,'owner-policy'),$options);
+    [$used,$total]=mixWindow($usage,$today);
+    if (!$day || !$month) throw new UserError('Запросы AI отключены для канала.');
+    if ($total>=$month) throw new UserError('Лимит AI исчерпан до начала следующего месяца UTC.');
+    if ($used>=$day) throw new UserError('Лимит AI исчерпан до 00:00 UTC.');
+    if ($fingerprint!==null) {
+        if (($usage['fingerprint']??'')===$fingerprint && ($usage['expires']??0)>time()) throw new UserError('Повторный запрос. Подождите 20 секунд.');
+        $usage['fingerprint']=$fingerprint;
+        $usage['expires']=time()+20;
+        $usage['id']=token();
+    }
+    $usage['day']=$today;
+    $usage['month']=substr($today,0,7);
+    $usage['count']=$used+1;
+    $usage['total']=$total+1;
+    setPref($ch,'mix-ai-usage',$usage);
+    return $usage['id']??'';
 }
 function mixAiConfigure(array $ch,string $key,int $limit,bool $remove,string $provider,string $folder): void {
     if (sharedOctavKey()!=='' && !$remove) throw new UserError('Включён общий доступ OctavAPI. Личный ключ не требуется.');
@@ -195,11 +231,8 @@ function mixAiReserve(array $ch,?string $expected=null,?string $revision=null): 
             if ($revision!==null) return null;
             throw new UserError('Вкусы уже изменились.');
         }
-        $count=mixAiUsed($ch);
-        if (($options['provider']??'')!=='octav' && $count>=$options['limit']) throw new UserError('Дневной лимит исчерпан. Новый лимит будет доступен в 00:00 UTC.');
-        $usage=['day'=>gmdate('Y-m-d'),'count'=>$count+1,'id'=>token()];
-        setPref($ch,'mix-ai-usage',$usage);
-        return [$profile,$options,$usage['id']];
+        $id=mixCharge($ch,$options,hash('sha256',j([$profile,$options['provider']??'openai'])));
+        return [$profile,$options,$id];
     });
 }
 function mixChartCandidates(array $profile): array {
@@ -393,7 +426,13 @@ function mixFindArtist(array $ch,string $term): array {
     } finally { fclose($file); }
 }
 function mixLookupLuna(array $ch,string $term): array {
-    $options=mixAiOptions($ch);
+    $options=atomic(function() use($ch) {
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+        $options=mixAiOptions($ch);
+        if (($options['provider']??'')!=='octav' || empty($options['secret'])) throw new UserError('Сервис изменился.');
+        mixCharge($ch,$options,null);
+        return $options;
+    });
     $token=!empty($options['shared'])?sharedOctavKey():unseal($options['secret']);
     $body=['model'=>MIX_LUNA,'max_tokens'=>320,'stream'=>false,
         'messages'=>[
@@ -443,7 +482,7 @@ function mixAiSettings(array $ch): string {
     if (!mixAiSecure()) return '<p id="mix-ai">Чтобы подключить ИИ, включите HTTPS и настройте APP_URL.</p>';
     $options=mixAiOptions($ch);
     if (!empty($options['shared'])) {
-        $out='<section id="mix-ai" class="stack"><h3>Музыка · OctavAPI</h3><b>Общий доступ STREOPS</b>'.
+        $out='<p>'.h(mixQuotaText($ch)).'</p>'.'<section id="mix-ai" class="stack"><h3>Музыка · OctavAPI</h3><b>Общий доступ STREOPS</b>'.
             '<p>Личный ключ не нужен. Запросы оплачивает владелец сайта. Вкусы и история сохраняются отдельно для каждого канала.</p>'.
             '<a class="button" href="/panel/music">Настроить подбор музыки</a>';
         if (!empty(pref($ch,'mix-ai')['secret'])) $out.=actionForm('mix-ai-settings',hidden('remove','1').btn('Удалить неиспользуемый личный ключ'),'','Удалить личный ключ и сбросить рекомендации этого канала? Общий доступ останется.');
@@ -470,7 +509,7 @@ function mixAiSettings(array $ch): string {
         ($configured?'placeholder="Оставьте пустым, чтобы сохранить ключ"':'required placeholder="Введите ключ проекта"').'></label>'.
         '<label data-daily'.($provider==='octav'?' hidden':'').'>Попыток в сутки<select name="daily"'.($provider==='octav'?' disabled':'').'>';
     foreach (MIX_AI_LIMITS as $n) $fields.='<option'.($n===($options['limit']??1)?' selected':'').'>'.$n.'</option>';
-    $fields.='</select></label><small>Для OctavAPI лимит расходов задаётся у провайдера. Для остальных сервисов попытки сбрасываются в 00:00 UTC.</small>'.
+    $fields.='</select></label><small>Поиск артистов и подборки используют общий лимит канала. Сброс в 00:00 UTC.</small>'.
         '<div class="actions">'.btn('Сохранить',true).'<a class="button" href="/panel/music">Перейти к музыке</a></div>';
     $out.=actionForm('mix-ai-settings',$fields,'stack');
     if ($configured) $out.=actionForm('mix-ai-settings',hidden('remove','1').btn('Удалить ключ'),'','Удалить ключ и последние рекомендации ИИ?');
