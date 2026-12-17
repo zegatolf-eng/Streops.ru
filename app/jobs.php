@@ -114,6 +114,12 @@ function workProviderJobs(float $deadline): void {
         try {
             $payload=data($job['data']);
             if ($job['kind']==='rule') {
+                // A delayed automatic punishment is not a live moderation decision.
+                // Keep the job for review, but never sanction a viewer after an outage.
+                if (sql("UPDATE provider_jobs SET status='expired' WHERE id=? AND status='pending' AND created<UTC_TIMESTAMP()-INTERVAL 5 MINUTE",[$job['id']])->rowCount()) {
+                    error_log('STREOPS: stale moderation job expired');
+                    continue;
+                }
                 applyRuleJob($channel,$job,$payload);
                 sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
             } elseif ($job['kind']==='song') {
@@ -131,10 +137,16 @@ function workProviderJobs(float $deadline): void {
             });
         } catch (Throwable $e) {
             $attempts=(int)$job['attempts']+1;
-            sql('UPDATE provider_jobs SET status=?,attempts=?,run_after=? WHERE id=?',[
+            // Once a moderation job enters dispatching, its external outcome may
+            // be unknown. A database or transport error must not send it twice.
+            if ($job['kind']==='rule' && sql("UPDATE provider_jobs SET status='failed' WHERE id=? AND status='dispatching'",[$job['id']])->rowCount()) {
+                notice((int)$channel['owner_id'],'Проверьте журнал Twitch','Результат действия модерации не подтверждён. Повторная отправка отключена.');
+                continue;
+            }
+            $retried=sql("UPDATE provider_jobs SET status=?,attempts=?,run_after=? WHERE id=? AND status='pending'",[
                 $attempts>=4?'failed':'pending',$attempts,future(60*(2**$attempts)),$job['id'],
-            ]);
-            if ($attempts>=4) notice((int)$channel['owner_id'],'Интеграция не ответила','Операция не завершилась после повторов.');
+            ])->rowCount();
+            if ($retried && $attempts>=4) notice((int)$channel['owner_id'],'Интеграция не ответила','Операция не завершилась после повторов.');
         }
     }
 }
