@@ -73,7 +73,7 @@ function ownerChange(array $s,string $action): never {
 require_once __DIR__.'/owner_view.php';
 function ownerUI(array $s,array $u):never {
     if (!opsOwner($u)) jsonOut(['error'=>'Нет доступа'],403);
-    header('Referrer-Policy: no-referrer');
+    header('Referrer-Policy: strict-origin');
     $body='<p><a href="/admin">← Обзор</a></p>';
     $start='<form class="operation" method="post" action="/admin">'.csrf().'<input type="hidden" name="version" value="'.$s['version'].'">';
     $code='<label>Код из приложения<input name="code" placeholder="000000" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>';
