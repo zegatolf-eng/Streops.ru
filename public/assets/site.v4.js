@@ -4,7 +4,7 @@ function retryImage(img) {
   if(img.matches?.('.artist-record img')){img.hidden=true;return;}
   if (!img.matches?.('img[data-image-fallback]')) return;
   const fallback = img.dataset.imageFallback;
-  if(img.matches('.track-art') && fallback!=='/assets/music/record.svg')img.dataset.imageFallback='/assets/music/record.svg';
+  if(img.matches('.track-art') && fallback!=='/assets/music/note-d99c28a867.webp')img.dataset.imageFallback='/assets/music/note-d99c28a867.webp';
   else delete img.dataset.imageFallback;
   img.src = fallback;
 }
