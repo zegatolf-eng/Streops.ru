@@ -121,14 +121,18 @@ jobs:
               assert tags.count()==1
               page.locator('[data-taste=genres]').first.click()
               page.locator('[data-pane=genres] .mix-chips input').first.check()
+              print('TEST before',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'))
               page.locator('.artist-save button').click()
               page.locator('#mix-dialog[open]').wait_for(state='hidden')
               print('Music save passed')
               page.reload()
+              import subprocess
+              print('TEST sql',subprocess.check_output(['mysql','-uroot','owner_ci','-e',"SELECT JSON_EXTRACT(value,'$.artists') FROM preferences WHERE name='song-taste'"]).decode().strip().replace('\n',' '))
               for width in [1440,390,320]:
                   page.set_viewport_size({'width':width,'height':900})
                   page.locator('.taste-links [data-taste=artists]').click()
-                  assert tags.count()==1 and 'Test Band Alpha' in tags.first.inner_text()
+                  print('TEST reload',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'),page.locator('[data-pane=genres] input:checked').count())
+                  assert tags.count()==1 and 'Test Band Alpha' in tags.first.text_content()
                   assert page.locator('[data-pane=genres] input:checked').count()==1
                   assert page.evaluate("document.querySelector('#mix-dialog').getBoundingClientRect().width<=innerWidth")
                   page.keyboard.press('Escape')
