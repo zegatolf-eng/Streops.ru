@@ -91,6 +91,7 @@ const activityButtons = document.querySelectorAll('[data-activity-filter]');
 for (const button of activityButtons) {
   button.addEventListener('click', () => {
     activityFilter = button.dataset.activityFilter;
+    document.querySelector('#activity')?.setAttribute('aria-busy', 'true');
     for (const other of activityButtons) other.setAttribute('aria-pressed', String(other === button));
   });
 }
@@ -165,8 +166,9 @@ async function poll() {
   if (!active) return;
   if (!document.hidden || obs || music) {
     try {
+      const requestedActivity = activityFilter;
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, homeVersion: document.querySelector('#home-music')?.dataset.version || '', after: cursor, activity: activityFilter, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, homeVersion: document.querySelector('#home-music')?.dataset.version || '', after: cursor, activity: requestedActivity, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const version=music && !obs && musicVersion && !document.querySelector('#wave-live details[open],#music-player[data-local]')?'&musicVersion='+musicVersion:'';
       const response = await fetch(url+version, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
@@ -205,7 +207,11 @@ async function poll() {
         cursor = Number(data.cursor || cursor);
         replaceIfChanged(document.querySelector('#stream-status'), data.stream);
         const home=document.querySelector('#home-music'); if(home && data.homeMusic!==undefined && !home.matches(':active')){replaceIfChanged(home,data.homeMusic);home.dataset.version=data.homeVersion;}
-        replaceIfChanged(document.querySelector('#activity'), data.activity);
+        if (requestedActivity === activityFilter) {
+          const activity = document.querySelector('#activity');
+          replaceIfChanged(activity, data.activity);
+          activity?.removeAttribute('aria-busy');
+        }
         updateClock();
       }
       if (notices && !notices.contains(document.activeElement)) replaceIfChanged(notices, data.notices);
