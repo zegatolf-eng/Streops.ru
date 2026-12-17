@@ -203,7 +203,7 @@ async function poll() {
             if (deleted.has(line.dataset.message)) line.remove();
           }
         }
-        if (nearBottom) chat.scrollTop = chat.scrollHeight;
+        if (nearBottom && !chat.hasAttribute("data-paused")) chat.scrollTop = chat.scrollHeight;
         cursor = Number(data.cursor || cursor);
         replaceIfChanged(document.querySelector('#stream-status'), data.stream);
         const home=document.querySelector('#home-music'); if(home && data.homeMusic!==undefined && !home.matches(':active')){replaceIfChanged(home,data.homeMusic);home.dataset.version=data.homeVersion;}
@@ -693,7 +693,7 @@ if(chat && chatFont){
   function applyFont(){
     const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<50;
     chat.dataset.font=chatFont.value;
-    if(follow) chat.scrollTop=chat.scrollHeight;
+    if(follow && !chat.hasAttribute("data-paused")) chat.scrollTop=chat.scrollHeight;
   }
   try {
     const value=localStorage.getItem('streops-chat-font');
