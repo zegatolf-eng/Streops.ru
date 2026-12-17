@@ -17,21 +17,55 @@ function eventRows(array $entries,array $u): string {
     }
     return $html;
 }
-function streamPlatforms(string $status): string {
-    $html='<div class="stream-platforms">';
-    foreach (['Twitch'=>'twitch.svg','Kick'=>'kick.svg','VK Видео'=>'vk.svg'] as $name=>$graphic) {
-        $live=$name==='Twitch';
-        $icon=figmaGraphic($graphic);
-        $html.='<div class="event-row platform-row"><div class="platform-name"><span class="platform-icon">'.$icon.'</span><b>'.h($name).'</b></div><small'.($live?'':' class="platform-soon"').'>'.h($live?$status:'Скоро').'</small></div>';
-    }
-    return $html.'</div>';
-}
+// The live endpoint replaces the entire summary. Keep its headline, status and
+// metrics together so a new broadcast never inherits the previous title.
 function streamInner(array $ch): string {
     $stream=data($ch['stream_json']);
-    $connected=$ch['twitch_id']!==null;
-    $status=$stream?'В эфире':($connected?($ch['stream_checked']?'Вне эфира':'Ожидание Twitch'):'Twitch не подключён');
-    if ($ch['stream_checked'] && strtotime($ch['stream_checked'])<time()-180) $status.=' · данные устарели';
-    return '<div class="section-head"><div><h2>Трансляция</h2><p>'.($connected?'@'.h($ch['twitch_login']):'Подключённые площадки').'</p></div><small>● '.h($status).'</small></div><div class="metrics"><div class="rail"><small>Сейчас смотрят</small><strong>'.h(isset($stream['viewer_count'])?number_format($stream['viewer_count'],0,',',' '):'—').'</strong></div><div class="rail"><small>Длительность эфира</small><strong id="duration" data-start="'.h($stream['started_at']??'').'">—</strong></div></div><p class="tiny-title">Платформы</p>'.streamPlatforms($status).'<a class="subtle-link" href="/panel/settings?tab=integrations">Управление трансляцией →</a>';
+    $connected=!empty($ch['twitch_id']);
+    $checked=!empty($ch['stream_checked'])?strtotime($ch['stream_checked'].' UTC'):false;
+    $state=match(true) {
+        !$connected=>'unlinked',
+        !$checked=>'waiting',
+        $checked<time()-180=>'stale',
+        !empty($stream)=>'live',
+        default=>'offline',
+    };
+    $status=match($state) {
+        'unlinked'=>'Нет подключения',
+        'waiting'=>'Ждём данные Twitch',
+        'stale'=>'Данные устарели',
+        'live'=>'В эфире',
+        default=>'Вне эфира',
+    };
+    $live=$state==='live';
+    $name=$connected&&!empty($ch['twitch_login'])?'@'.$ch['twitch_login']:'Twitch';
+    $channel=$connected&&allowed($ch,'owner')
+        ?'<a href="/panel/settings?tab=integrations" title="Настройки интеграций">'.h($name).'</a>'
+        :h($name);
+    $title=$live?trim((string)($stream['title']??'')):'';
+    if ($title==='') $title=$state==='unlinked'?'Подключение Twitch':'Обзор канала';
+    $summary=match($state) {
+        'unlinked'=>allowed($ch,'owner')?'Свяжите канал, чтобы получать сообщения и события эфира.':'Владелец ещё не подключил канал.',
+        'waiting'=>'Статус появится после проверки канала.',
+        'stale'=>'Последняя проверка '.gmdate('d.m в H:i',(int)$checked).' UTC. Текущий статус неизвестен.',
+        'live'=>(string)($stream['game_name']??''),
+        default=>'Показатели появятся с началом трансляции.',
+    };
+    $viewers=$live&&isset($stream['viewer_count'])?number_format((int)$stream['viewer_count'],0,',',' '):'—';
+    $started=$live?($stream['started_at']??''):'';
+    $links='<a class="button studio-chat-jump" href="#chat">К чату ↓</a>';
+    if (allowed($ch,'owner')) {
+        $links.=$state==='unlinked'
+            ?'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>'
+            :'<a class="button" href="/panel/settings?tab=check">'.icon('chat-shield').'Проверка канала</a>';
+    }
+    if ($connected&&allowed($ch,'analytics')) $links.='<a class="button" href="/panel/analytics">'.icon('chart').'Аналитика</a>';
+    return '<div class="studio-cover">'.figmaGraphic('wave.svg','studio-wave').
+        '<div class="studio-kicker"><span>'.icon('twitch').$channel.'</span><small class="studio-status" data-stream-state="'.$state.'">'.h($status).'</small></div>'.
+        '<h1>'.h($title).'</h1>'.($summary!==''?'<p>'.h($summary).'</p>':'').'</div>'.
+        '<div class="studio-strip"><dl><div><dt>Сейчас смотрят</dt><dd>'.h($viewers).'</dd></div>'.
+        '<div><dt>Длительность</dt><dd id="duration" data-start="'.h($started).'">—</dd></div></dl>'.
+        '<div class="studio-links">'.$links.'</div></div>';
 }
 function chatDeliveryStatus(array $ch): string {
     if (!$ch['twitch_id']) return 'Twitch не подключён';
@@ -46,18 +80,44 @@ function chatDeliveryStatus(array $ch): string {
 }
 function homeScreen(array $u,array $ch): array {
     $chat='';
+    $owner=allowed($ch,'owner');
+    $connected=!empty($ch['twitch_id']);
     $catalog=emoteCatalog($ch);
     $emotes=$catalog['channel']+$catalog['global'];
     foreach (array_reverse(visibleChat($ch)) as $entry) $chat.=chatLine($entry,$u,false,$emotes);
-    $side='<section class="box live-chat" id="chat"><div class="section-head"><div class="chat-title"><span class="rail chat-brand">'.icon('twitch').'</span><div><h2>Чат трансляции</h2><p>'.($ch['twitch_login']?'@'.h($ch['twitch_login']):'Twitch').'</p></div></div><button class="icon-button" type="button" data-open-dialog="chat-preferences" title="Настройки чата" aria-label="Настройки чата">'.icon('chat-settings').'</button></div>';
-    $side.='<div class="rail chat-integrations"><span>● Эмоции Twitch</span><span>'.($emotes?'✓ 7TV включён':'7TV').'</span></div><div class="chat-feed"><div class="chat-feed-header"><span>Лента чата</span><span id="chat-delivery-status">'.h(chatDeliveryStatus($ch)).'</span></div><div id="chat-lines" data-channel="'.h($ch['twitch_login']??'').'" class="chat-lines" aria-live="polite">'.($chat?:emptyText($ch['twitch_id']?'Новые сообщения появятся здесь.':'Подключите Twitch, чтобы получать сообщения.')).'</div></div>';
-    $side.= $ch['twitch_id']&&allowed($ch,'chat')?'<div id="chat-emote-picker" data-catalog="'.h(hash('sha256',j($catalog))).'">'.emotePicker($catalog).'</div>'.actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Отправить сообщение"').'<div class="chat-send"><small>'.icon('chat-shield').' От имени канала</small>'.btn('Отправить',true).'</div>','chat-form'):(isset($ch['permissions'])?'':'<a class="button primary" href="/panel/settings?tab=integrations">Подключить Twitch</a>');
+    $side='<section class="box live-chat" id="chat" tabindex="-1" aria-labelledby="studio-chat-title">'.
+        '<div class="section-head"><div class="chat-title"><span class="chat-brand">'.icon('twitch').'</span>'.
+        '<div><h2 id="studio-chat-title">Чат трансляции</h2><p>'.($connected?'@'.h($ch['twitch_login']):'Twitch').'</p></div></div>'.
+        '<button class="icon-button" type="button" data-open-dialog="chat-preferences" title="Настройки чата" aria-label="Настройки чата">'.icon('chat-settings').'</button></div>'.
+        '<div class="studio-delivery"><span id="chat-delivery-status" role="status">'.h(chatDeliveryStatus($ch)).'</span>'.
+        '<a href="#stream-status" class="studio-chat-jump">Наверх ↑</a></div>'.
+        '<div class="chat-feed"><div id="chat-lines" data-channel="'.h($ch['twitch_login']??'').'" class="chat-lines" role="log" aria-label="Сообщения Twitch" aria-live="polite" tabindex="0">'.
+        ($chat?:emptyText($connected?'Новые сообщения появятся здесь.':'Для чтения чата нужен подключённый канал.')).'</div></div>';
+    if ($connected&&allowed($ch,'chat')) {
+        $side.='<div id="chat-emote-picker" data-catalog="'.h(hash('sha256',j($catalog))).'">'.emotePicker($catalog).'</div>'.
+            actionForm('chat',field('Сообщение','message','text','maxlength="500" placeholder="Напишите в чат…"').
+            '<div class="chat-send"><small>'.icon('chat-shield').' От имени канала</small>'.btn('Отправить',true).'</div>','chat-form');
+    } elseif (!$connected&&$owner) {
+        $side.='<a class="button" href="/panel/settings?tab=integrations">Подключить Twitch</a>';
+    } elseif ($connected) {
+        $side.='<p class="studio-readonly">Чат доступен только для чтения.</p>';
+    }
     $side.=chatPreferences().'</section>';
     $activity=recentActivity($u,$ch);
-    $main='<div class="box stream-banner"><small>streops.ru / Анонс канала</small><h1>'.h(data($ch['stream_json'])['title']??$u['name']).'</h1>'.figmaGraphic('wave.svg','banner-wave').'</div>';
-    $main.='<div class="stream-grid"><section class="box content"><div class="section-head activity-heading"><div><h2>Последние действия</h2><small>'.(data($ch['stream_json'])?'● В эфире':'Вне эфира').'</small></div></div><div class="activity-filters" role="group" aria-label="Фильтр событий"><button type="button" data-activity-filter="" aria-pressed="true">Все</button><button type="button" data-activity-filter="ban" aria-pressed="false">Баны</button><button type="button" data-activity-filter="subscribe" aria-pressed="false">Подписки</button></div><div id="activity">'.$activity.'</div><a class="subtle-link" href="/panel/events">Вся история →</a></section><section class="box content" id="stream-status">'.streamInner($ch).'</section></div>';
-    if (allowed($ch,'owner')) $main.='<div id="home-music" class="stream-grid">'.homeMusic($ch).'</div>';
-    return [$main,$side];
+    $main='<section class="box studio-summary" aria-label="Трансляция" id="stream-status" tabindex="-1">'.streamInner($ch).'</section>'.
+        '<div class="studio-work'.($owner?' with-player':'').'"><section class="box studio-feed" aria-labelledby="studio-activity-title">'.
+        '<div class="section-head"><h2 id="studio-activity-title">Последние действия</h2>'.
+        (allowed($ch,'analytics')?'<a class="subtle-link" href="/panel/events">История →</a>':'').'</div>'.
+        '<div class="activity-filters" role="group" aria-label="Фильтр событий">'.
+        '<button type="button" data-activity-filter="" aria-controls="activity" aria-pressed="true">Все</button>'.
+        '<button type="button" data-activity-filter="ban" aria-controls="activity" aria-pressed="false">Блокировки</button>'.
+        '<button type="button" data-activity-filter="subscribe" aria-controls="activity" aria-pressed="false">Подписки</button></div>'.
+        '<div id="activity" tabindex="0" aria-label="События канала" role="region">'.$activity.'</div></section>';
+    if ($owner) {
+        $music=homeMusic($ch);
+        $main.='<div id="home-music" class="box" data-version="'.h(hash('sha256',$music)).'">'.$music.'</div>';
+    }
+    return [$main.'</div>',$side];
 }
 function homeMusic(array $ch): string {
     if (!allowed($ch,'owner')) return '';
@@ -87,9 +147,19 @@ function homeMusic(array $ch): string {
     $controls='<button type="button" data-hm-play aria-label="'.($on?'Пауза':'Воспроизвести').'" aria-pressed="'.($on?'true':'false').'"'.$off.'>'.playerIcon('imgPause').'</button>'.
         '<button type="button" data-hm-next aria-label="Следующий трек"'.$off.'>'.playerIcon('imgNext').'</button>'.
         '<input type="range" min="0" max="100" aria-label="Громкость" value="'.$volume.'"'.$off.'><output>'.$volume.'%</output>';
-    return '<section class="box hm-card"><h2><a href="/panel/music">Плеер</a></h2><div class="hm-track">'.($track?coverTag($ch,$track):icon('music')).'<strong>'.h($track['title']??'Выберите трек в «Музыке»').'</strong></div>'.
+    $target=match($mode) {
+        'browser'=>'В браузере',
+        'obs'=>'Вывод в OBS',
+        'handoff'=>'Переключение',
+        default=>'Ожидание OBS',
+    };
+    return '<section class="hm-card studio-player"><div class="section-head"><h2><a href="/panel/music">Плеер</a></h2><small>'.h($target).'</small></div>'.
+        '<div class="hm-track">'.($track?coverTag($ch,$track):'<span class="studio-art">'.icon('music').'</span>').
+        ($track?'<strong>'.h($track['title']).'</strong>':'<a class="subtle-link" href="/panel/music">Выбрать трек →</a>').'</div>'.
         '<div data-hm="'.h($mode).'" data-id="'.$id.'">'.actionForm('music-audio',hidden('id',$id).$controls,'hm-controls').'<small role="status"></small></div></section>'.
-        '<section class="box hm-card"><h2>Далее в очереди <small>'.$count.'</small></h2><div class="hm-upcoming">'.($queue?:emptyText('Заказов пока нет.')).'</div><a class="subtle-link" href="/panel/music#music-queue">Вся очередь →</a></section>';
+        '<section class="hm-card studio-queue"><div class="section-head"><h2>В очереди <small>'.$count.'</small></h2>'.
+        '<a class="subtle-link" href="/panel/music#music-queue">Вся очередь →</a></div>'.
+        '<div class="hm-upcoming">'.($queue?:emptyText('В очереди пока нет треков.')).'</div></section>';
 }
 function chatPreferences(): string {
     return '<dialog id="chat-preferences" class="box chat-preferences" aria-labelledby="chat-preferences-title"><div class="section-head"><h2 id="chat-preferences-title">Настройки чата</h2><form method="dialog"><button type="submit" class="icon-button" aria-label="Закрыть">×</button></form></div><p>Выберите, что показывать в чате на сайте.</p><section><h3>Видимость сообщений</h3><label class="check preference-line"><span>Приглушать обычных зрителей</span><input id="mute-ordinary" type="checkbox" role="switch"></label><small>VIP, модераторы и владелец канала сохраняют полную яркость.</small></section><section><h3>Оформление чата</h3><label>Размер текста<select id="chat-font"><option value="14">Обычный · 14 px</option><option value="16">Средний · 16 px</option><option value="18">Крупный · 18 px</option><option value="20">Очень крупный · 20 px</option></select></label><label class="check preference-line"><span>Значки Twitch</span><input id="show-chat-badges" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Значки, ники и эффекты Chatterino+</span><input id="show-plus" type="checkbox" role="switch" checked></label><small id="plus-status" role="status"></small><label class="check preference-line"><span>Время сообщений</span><input id="show-chat-time" type="checkbox" role="switch" checked></label><label class="check preference-line"><span>Эмоции 7TV</span><input id="show-chat-7tv" type="checkbox" role="switch" checked></label></section></dialog>';
@@ -100,7 +170,39 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
         'subscribe'=>"kind IN ('channel.subscribe','channel.subscription.message')",
         default=>"kind NOT IN ('channel.chat.message','automod.message.hold','automod.message.update')",
     };
-    return eventRows(sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll(),$u)?:emptyText('Событий пока нет.');
+    $entries=sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll();
+    if (!$entries) {
+        $empty=match($filter) {
+            'ban'=>'Блокировок и тайм-аутов пока нет.',
+            'subscribe'=>'Подписок пока нет.',
+            default=>'Событий пока нет.',
+        };
+        return '<div class="studio-empty">'.icon('bell').emptyText($empty).'</div>';
+    }
+    $html='';
+    foreach ($entries as $entry) {
+        $kind=$entry['kind'];
+        $symbol=match($kind) {
+            'stream.online','stream.offline'=>'twitch',
+            'channel.subscribe','channel.subscription.message','channel.follow'=>'action-subscribe',
+            'channel.ban','local.ban'=>'action-ban',
+            'local.timeout'=>'action-mute',
+            'channel.channel_points_custom_reward_redemption.add'=>'action-gift',
+            'local.rule','channel.chat.message_delete','automod.decision','local.warning'=>'shield',
+            default=>'bell',
+        };
+        $label=EVENT_NAMES[$kind]??match($kind) {
+            'local.rule'=>'Сработало правило',
+            'channel.channel_points_custom_reward_redemption.add'=>'Награда канала',
+            default=>$kind,
+        };
+        $data=data($entry['data']);
+        $detail=$data['message']['text']??$data['reason']??$data['decision']??'';
+        $html.='<article class="studio-event"><span>'.icon($symbol).'</span><div><strong>'.h($label).'</strong>'.
+            ($entry['actor']?'<small>'.h($entry['actor']).'</small>':'').($detail?'<p>'.h($detail).'</p>':'').'</div>'.
+            '<time>'.h(displayTime($entry['created'],$u['timezone'])).'</time></article>';
+    }
+    return $html;
 }
 function moderationScreen(array $u,array $ch): array {
     $main=paneTitle('Модерация','Правила чата и действия при нарушениях').'<section class="rule-panel"><h2>Режимы автомодерации</h2><p>При первом включении выберите действие и проверьте исключения.</p>';
