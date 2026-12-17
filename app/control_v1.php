@@ -66,8 +66,15 @@ function opsSave(array $s):void {
   if(!$temp||!chmod($temp,0600)||file_put_contents($temp,$body)!==strlen($body)||!rename($temp,OPS_PATH)) throw new RuntimeException('Write failed');
  }finally{if($temp&&is_file($temp))unlink($temp);}
 }
+require_once __DIR__.'/owner.php';
 function opsUpdate():never {
  verifyCsrf();
+ if (post('op')==='search') {
+  if (!ownerUnlocked() || !opsOwner($u=user())) throw new UserError('Откройте список заново.');
+  header('Cache-Control: private, no-store');
+  header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  ownerUI(opsRead(),$u);
+ }
  limit('owner-control:'.OPS_OWNER,8,600);
  $lock=fopen(ROOT.'/var/site-control.lock','c');
  if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Lock failed');
@@ -76,6 +83,7 @@ function opsUpdate():never {
   if(!opsOwner(user()))throw new UserError('Войдите снова под аккаунтом владельца.');
   $s=opsRead();
   if(post('version')!==(string)$s['version'])throw new UserError('Настройки изменились. Откройте управление заново.');
+  if(post('op')!=='') ownerChange($s,post('op'));
   $mode=post('mode');$text=trim(post('message'));
   if(!in_array($mode,['open','notice','closed'],true)||!mb_check_encoding($text,'UTF-8')||mb_strlen($text)>280||($mode==='notice'&&$text===''))throw new UserError('Проверьте режим и текст объявления до 280 символов.');
   if($mode==='closed'&&post('confirm')!=='yes')throw new UserError('Подтвердите закрытие разделов сайта.');
@@ -99,7 +107,8 @@ function opsPage(array $s,array $u):never {
  header('X-Robots-Tag: noindex');
  header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  $labels=['open'=>'Открыт','notice'=>'Открыт с объявлением','closed'=>'Только главная'];
- $body='<p>Текущий режим — '.h($labels[$s['mode']]).'</p>';
+ if(query('users')==='1') ownerUI($s,$u);
+ $body='<p><a class="button" href="/admin?users=1">Пользователи и доступ →</a></p><p>Текущий режим — '.h($labels[$s['mode']]).'</p>';
  if(!empty($_SESSION['ops_saved'])){$body.='<p role="status">Настройки сохранены.</p>';unset($_SESSION['ops_saved']);}
  if(!isset($s['seed'])){
   if(empty($_SESSION['ops_seed'])||($_SESSION['ops_until']??0)<=time()){
@@ -113,6 +122,6 @@ function opsPage(array $s,array $u):never {
  $body.='<form class="ops-form" method="post" action="/admin">'.csrf().'<input type="hidden" name="version" value="'.$s['version'].'"><label>Режим<select name="mode">';
  foreach($labels as $k=>$label)$body.='<option value="'.$k.'"'.($k===$s['mode']?' selected':'').'>'.$label.'</option>';
  $body.='</select></label><label>Текст плашки<textarea maxlength="280" rows="3" name="message">'.h($s['text']).'</textarea></label><p>При закрытии посетителям останется главная страница. Для входа владельца используйте /admin с аккаунтом '.h(OPS_LOGIN).'.</p><label><input type="checkbox" name="confirm" value="yes"> Подтверждаю закрытие, если выбран режим «Только главная»</label><label>Код из приложения<input type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label><button class="button">Сохранить</button><a href="/panel">В кабинет</a></form>';
- foreach(array_reverse(array_slice($s['audit'],-5)) as $item)$body.='<p>'.h($item['at']).' UTC · '.h($labels[$item['from']]).' → '.h($labels[$item['to']]).'</p>';
+ foreach(array_reverse(array_slice($s['audit'],-5)) as $item)$body.='<p>'.h($item['at']).' UTC · '.h($item['action']??($labels[$item['from']].' → '.$labels[$item['to']])).'</p>';
  infoPage('Управление сайтом',$body,$u);exit;
 }
