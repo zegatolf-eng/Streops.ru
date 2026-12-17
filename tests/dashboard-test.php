@@ -19,7 +19,6 @@ function emotePicker(array $catalog): string { return '<details></details>'; }
 function twitchReady(): bool { return true; }
 function displayTime(string $value,string $zone): string { return $value; }
 function coverTag(array $ch,array $song): string { return '<span class="track-art"></span>'; }
-function playerIcon(string $name): string { return h($name); }
 function musicOutput(array $ch): array { return ['mode'=>$ch['output']??'browser']; }
 function pref(array $ch,string $key): array { return $ch[$key]??[]; }
 if (!function_exists('mb_substr')) {
