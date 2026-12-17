@@ -1,15 +1,16 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../app/bootstrap.php';
-require ROOT.'/app/auth.php';
+require ROOT.'/app/control_v1.php';
+require ROOT.'/app/auth_v1.php';
 require ROOT.'/app/twitch.php';
-require ROOT.'/app/twitch_login.php';
+require ROOT.'/app/twitch_login_v1.php';
 require ROOT.'/app/panel.php';
 require ROOT.'/app/access.php';
 require ROOT.'/app/emotes.php';
 require ROOT.'/app/rules.php';
 require ROOT.'/app/jobs.php';
-require ROOT.'/app/views.php';
+require ROOT.'/app/views_v1.php';
 require ROOT.'/app/orbit_error.php';
 require ROOT.'/app/screens.php';
 
@@ -32,13 +33,43 @@ try {
     }
     if ($method==='POST' && (int)($_SERVER['CONTENT_LENGTH']??0)>26*1024*1024)
         jsonOut(['error'=>'Размер запроса превышает лимит.'],413);
+    $opsState=opsRead();
+    if($path!=='/webhooks/twitch'||$method!=='POST'){
+        $sessionRoot=ROOT.'/var/php-sessions';
+        if(!is_dir($sessionRoot)&&!@mkdir($sessionRoot,0700)&&!is_dir($sessionRoot))throw new RuntimeException('Session directory unavailable');
+        if(is_link($sessionRoot)||!is_writable($sessionRoot))throw new RuntimeException('Session storage unavailable');
+        session_save_path($sessionRoot);
+        startSession();
+        $u=user();
+        $opsIsOwner=opsOwner($u);
+        if($path==='/admin'){
+            if(!$u && $method==='GET'){
+                limit('ops-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),15,300);
+                twitchLoginStart(true);
+            }
+            if(!$opsIsOwner)jsonOut(['error'=>'Доступ только для владельца.'],403);
+            if($method==='POST')opsUpdate();
+            opsPage($opsState,$u);
+        }
+        if($opsState['mode']==='closed' && !$opsIsOwner && !opsMaintenancePass($path,$method,$u))opsBlock($opsState,$u);
+    }
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
     if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && in_array($method,['GET','POST'],true)) widgetResponse(hash('sha256',$matches[1]));
     if ($path==='/login/twitch') limit('oauth-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),30,300);
-    startSession();
-    $u=user();
-    if ($path==='/') { landing($u); exit; }
+
+    if ($path==='/') {
+        $studio=file_get_contents(ROOT.'/var/studio.html');
+        if (!$studio) {landing($u);exit;}
+        $nonce=base64_encode(random_bytes(24));
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' data:; script-src 'nonce-$nonce'; style-src 'self' 'nonce-$nonce'; style-src-attr 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+        echo strtr($studio,[
+            '@@TOKEN@@'=>$nonce, '@@NOTICE@@'=>opsBanner(),
+            '@@TWITCH@@'=>$u?'/panel':'/login/twitch',
+            '@@AUTH@@'=>$u?'Мой кабинет':'Подключить Twitch'
+        ]);
+        exit;
+    }
     if ($path==='/plans') {
         $body='<p>Предварительные цены. Покупка тарифа откроется после подключения оплаты.</p><div class="stack">';
         foreach (PLANS as [$title,$price,$desc,$features]) $body.='<div class="event-row"><div><b>'.h($title).'</b><small>'.h($desc).'</small></div><b>'.h($price).' ₽ / месяц</b></div>';
