@@ -1,5 +1,14 @@
 <?php
 declare(strict_types=1);
+if (PHP_SAPI!=='cli') exit(1);
+ini_set('display_errors','0');
+ini_set('zend.exception_ignore_args','1');
+umask(0077);
+if (($argv[1]??'')==='--check') {
+    require __DIR__.'/worker-check.php';
+    exit;
+}
+if (count($argv)!==1) { fwrite(STDERR,"Usage: php bin/worker.php [--check]\n"); exit(2); }
 require __DIR__.'/../app/bootstrap.php';
 require ROOT.'/app/auth.php';
 require ROOT.'/app/twitch.php';
@@ -8,12 +17,12 @@ require ROOT.'/app/emotes.php';
 require ROOT.'/app/access.php';
 require ROOT.'/app/jobs.php';
 require ROOT.'/app/rules.php';
-if (PHP_SAPI!=='cli') exit(1);
-$lock=fopen(ROOT.'/var/worker.lock','c');
-if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit;
+$lock=@fopen(ROOT.'/var/worker.lock','c');
+if (!$lock) { error_log('STREOPS: worker lock unavailable'); exit(1); }
+if (!flock($lock,LOCK_EX|LOCK_NB)) exit;
 $deadline=microtime(true)+43;
-try { mixFeedbackWorker($deadline); }
-catch (Throwable) { error_log('STREOPS: automatic music feedback unavailable'); }
+// Handle viewer requests and moderation before optional catalog/AI work.
+workProviderJobs($deadline);
 
 if (mailReady()) {
     foreach (sql('SELECT * FROM mail_queue WHERE attempts<6 AND next_attempt<=UTC_TIMESTAMP() ORDER BY id LIMIT 10')->fetchAll() as $mail) {
@@ -47,7 +56,8 @@ if ($channel && microtime(true)<$deadline-16) {
     }
     file_put_contents($file,(string)$channel['id'],LOCK_EX);
 }
-workProviderJobs($deadline);
+try { if (microtime(true)<$deadline-20) mixFeedbackWorker($deadline); }
+catch (Throwable) { error_log('STREOPS: automatic music feedback unavailable'); }
 mixWorker($deadline);
 try { waveRefreshReleases($deadline); }
 catch (Throwable) { error_log('STREOPS: music releases unavailable'); }
@@ -76,6 +86,9 @@ foreach ([
     'DELETE FROM webhooks WHERE received<UTC_TIMESTAMP()-INTERVAL 14 DAY LIMIT 500',
     "DELETE FROM provider_jobs WHERE status<>'pending' AND created<UTC_TIMESTAMP()-INTERVAL 14 DAY LIMIT 500",
     'DELETE FROM events WHERE created<UTC_TIMESTAMP()-INTERVAL 100 DAY LIMIT 500',
-] as $query) sql($query);
+] as $query) {
+    if (microtime(true)>$deadline-2) break;
+    sql($query);
+}
 
 touch(ROOT.'/var/worker-complete');
