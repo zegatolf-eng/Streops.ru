@@ -1,0 +1,24 @@
+name: Owner access
+on:
+  push:
+    branches: [stage-owner-design-1218]
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP and database
+        run: |
+          for file in app/{access,owner,owner_view,auth_v1,control_v1,mix_ai,radio_view}.php; do php -l "$file"; done
+          php tests/auth-maintenance-test.php
+          sudo systemctl start mysql
+          export MYSQL_PWD=root
+          mysql -uroot -e 'CREATE DATABASE owner_ci CHARACTER SET utf8mb4'
+          for file in db/00{1,2,3,4}.sql; do mysql -uroot owner_ci < "$file"; done
+          mkdir -p var
+          sed -i '/^function go(/cfunction go(string $url): never { throw new Done($url); }' app/bootstrap.php
+          sed -i 's/echo $page; exit;/throw new Done($page);/' app/owner_view.php
+          php tests/owner-test.php
