@@ -13,7 +13,7 @@ function adminGlyph(string $type): string {
     return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'.$paths[$type].'"/></svg>';
 }
 function adminRender(string $tab,string $title,string $html):never {
-    header('Referrer-Policy: no-referrer');
+    header('Referrer-Policy: strict-origin');
     header('X-Robots-Tag: noindex');
     $nav='';
     foreach(['home'=>['','Обзор'],'people'=>['?users=1','Пользователи'],'site'=>['?view=site','Доступ к сайту'],'clock'=>['?view=log','Журнал']] as $key=>[$url,$text]){
