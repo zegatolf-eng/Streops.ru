@@ -1,7 +1,7 @@
 name: Music and errors
 on:
   push:
-    branches: [stage-music-errors-1218]
+    branches: [stage-music-silver-1218]
 permissions:
   contents: read
 jobs:
@@ -139,6 +139,18 @@ jobs:
                   page.locator('[data-open-dialog=song-settings]').first.click()
                   page.locator('#song-settings[open]').wait_for()
                   page.keyboard.press('Escape')
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+                  for target in ['song-favorites','song-history','library-dialog']:
+                      page.locator('.music-head [data-open-dialog='+target+']').click()
+                      page.locator('#'+target+'[open]').wait_for()
+                      page.keyboard.press('Escape')
+                  assert page.locator('.deck-art img').evaluate('el=>el.naturalWidth===480')
+                  if width==1440:
+                      import base64
+                      page.evaluate("window.scrollTo(0,0)")
+                      page.wait_for_timeout(450)
+                      shot=base64.b64encode(page.screenshot(type='jpeg',quality=78)).decode()
+                      for i in range(0,len(shot),3000): print('MUSICPIC',shot[i:i+3000])
                   print('Music controls passed',width)
               page.context.set_offline(True)
               page.locator('#connection-state').wait_for()
