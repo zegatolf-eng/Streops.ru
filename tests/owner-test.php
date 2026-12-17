@@ -67,7 +67,7 @@ $html=page(2);
 check(str_contains($html,'user2@')&&!str_contains($html,'do-not-display')&&!str_contains($html,'<script>')&&str_contains($html,'&lt;script&gt;'),'safe view');
 function sampleView($name,$html) {
     check(str_contains($html,'owner-v1.css')&&str_contains($html,'aria-current="page"'),'shell');
-    echo 'VIEW-'.$name.' '.base64_encode(gzencode($html))."\n";
+    file_put_contents(ROOT.'/var/'.$name.'.html',$html);
 }
 sampleView('profile',$html);
 sampleView('list',page(0));
