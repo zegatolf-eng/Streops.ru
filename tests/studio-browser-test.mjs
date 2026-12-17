@@ -19,7 +19,7 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=9222','--remote-debugging-address=127.0.0.1','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost','about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--remote-debugging-port=9222','--remote-debugging-address=127.0.0.1','--no-proxy-server','--disable-features=HttpsUpgrades','about:blank'],{stdio:'ignore'});
 let socket;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try{
@@ -36,6 +36,8 @@ try{
   const call=(method,params={})=>new Promise((res,rej)=>{const i=++id;pending.set(i,{res,rej});socket.send(JSON.stringify({id:i,method,params}));});
   await call('Page.enable');
   await call('Runtime.enable');
+  await call('Network.enable');
+  await call('Network.setBlockedURLs',{urls:['https://*']});
   const run=async expression=>{
     const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
     if(r.exceptionDetails)throw Error(r.exceptionDetails.text+' '+JSON.stringify(r.exceptionDetails.exception));
@@ -43,8 +45,10 @@ try{
   };
   for (const [width,height,label] of [[1440,950,'desktop'],[390,844,'mobile']]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-    await call('Page.navigate',{url});
-    for(let i=0;i<35;i++){if(await run("document.readyState==='complete' && !!document.querySelector('#studio-search-open')"))break;await sleep(100);}
+    const nav=await call('Page.navigate',{url});
+    assert(!nav.errorText,JSON.stringify(nav));
+    let loaded=false;for(let i=0;i<100;i++){if(await run("document.readyState==='complete' && !!document.querySelector('#studio-search-open')")){loaded=true;break;}await sleep(100);}
+    assert(loaded,await run('location.href+" "+document.title+" "+document.body?.innerText.slice(0,200)'));
     await run('document.fonts.ready.then(()=>true)');
     const state=await run('({width:innerWidth,scroll:document.documentElement.scrollWidth,font:getComputedStyle(document.body).fontFamily,brand:document.querySelector(".brand").innerText})');
     assert(state.scroll<=state.width+2,JSON.stringify({label,state}));
