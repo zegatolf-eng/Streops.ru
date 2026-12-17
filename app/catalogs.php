@@ -25,7 +25,7 @@ function catalogItem(string $source,array $r): ?array {
     $duration=(int)($r['duration']??0);
     if (!preg_match('/^[0-9]{1,18}$/D',$id) || !$artist || !$song || nonSong($song) || $duration<1) return null;
     $art=$jam?($r['image']??''):($r['album']['cover_medium']??'');
-    if (!preg_match('~^https://(?:[a-z0-9-]+\.)+(?:jamendo\.com|dzcdn\.net|deezer\.com)/~i',$art)) $art='/assets/music/record.svg';
+    if (!preg_match('~^https://(?:[a-z0-9-]+\.)+(?:jamendo\.com|dzcdn\.net|deezer\.com)/~i',$art)) $art='/assets/music/note-d99c28a867.webp';
     $audio=$jam?($r['audio']??''):'';
     if ($jam && (!preg_match('~^https://(?:[a-z0-9-]+\.)+jamendo\.com/[^\s]+$~iD',$audio) ||
         preg_match('~[?&]client_id=~i',$audio) || !empty($r['is_preview']))) return null;
@@ -157,7 +157,7 @@ function artistPages(string $term): never {
     }
     $html='';
     foreach ($entry['items'] as $item) {
-        if ($id) $html.=listeningRow('mb:'.$item['id'],$item['song'],$item['artist'],'/assets/music/record.svg','YouTube',false,$item['seconds']);
+        if ($id) $html.=listeningRow('mb:'.$item['id'],$item['song'],$item['artist'],'/assets/music/note-d99c28a867.webp','YouTube',false,$item['seconds']);
         else $html.='<article class="found-artist"><button class="button" type="button" data-artist-id="'.h($item['id']).'" data-name="'.h($item['name']).'">'.h($item['name']).'</button><small>'.h($item['info']).'</small><button type="button" class="button" data-taste="'.h($item['name']).'">В мои вкусы</button></article>';
     }
     if ($entry['more']) $html.='<button type="button" class="button" data-artist-id="'.h($id).'" data-offset="'.($offset+50).'" data-name="'.h($term).'">Ещё треки</button>';
