@@ -139,7 +139,7 @@ function musicScreen(array $ch): array {
     $taste=mixProfile($ch);
     $side='<section class="box taste-links"><h2>Моя музыка</h2>';
     foreach (['artists'=>['Исполнители',count($taste['artists']).' из 20'],'genres'=>['Жанры',count($taste['genres']).' выбрано'],'wave'=>['Автоподбор',mixOptions($ch)['enabled']?'Включён':'Выключен']] as $pane=>[$title,$value]) {
-        $side.='<button type="button" data-open-dialog="mix-dialog" data-taste="'.$pane.'">'.h($title).'<small>'.h($value).' ›</small></button>';
+        $side.='<button type="button" data-open-dialog="mix-dialog" data-mix-pane="'.$pane.'">'.h($title).'<small>'.h($value).' ›</small></button>';
     }
     $side.='</section><section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
     foreach (['song-add'=>'Добавить заказ','library-dialog'=>'Мои MP3','song-settings'=>'Правила заказов','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
