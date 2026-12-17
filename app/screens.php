@@ -44,7 +44,7 @@ function streamInner(array $ch): string {
         ?'<a href="/panel/settings?tab=integrations" title="Настройки интеграций">'.h($name).'</a>'
         :h($name);
     $title=$live?trim((string)($stream['title']??'')):'';
-    if ($title==='') $title=$state==='unlinked'?'Подключение Twitch':'Обзор канала';
+    if ($title==='') $title=$state==='unlinked'?'Подключение Twitch':'Панель эфира';
     $summary=match($state) {
         'unlinked'=>allowed($ch,'owner')?'Свяжите канал, чтобы получать сообщения и события эфира.':'Владелец ещё не подключил канал.',
         'waiting'=>'Статус появится после проверки канала.',
@@ -92,6 +92,7 @@ function homeScreen(array $u,array $ch): array {
         '<button class="icon-button" type="button" data-open-dialog="chat-preferences" title="Настройки чата" aria-label="Настройки чата">'.icon('chat-settings').'</button></div>'.
         '<div class="studio-delivery"><span id="chat-delivery-status" role="status">'.h(chatDeliveryStatus($ch)).'</span>'.
         '<a href="#stream-status" class="studio-chat-jump">Наверх ↑</a></div>'.
+        '<div class="air-chat"><input type="search" id="air-find" aria-label="Поиск по загруженным сообщениям" placeholder="Ник или сообщение"><button type="button" id="air-pause" aria-pressed="false">Пауза прокрутки</button></div><small id="air-hits" role="status" hidden></small>'.
         '<div class="chat-feed"><div id="chat-lines" data-channel="'.h($ch['twitch_login']??'').'" class="chat-lines" role="log" aria-label="Сообщения Twitch" aria-live="polite" tabindex="0">'.
         ($chat?:emptyText($connected?'Новые сообщения появятся здесь.':'Для чтения чата нужен подключённый канал.')).'</div></div>';
     if ($connected&&allowed($ch,'chat')) {
@@ -107,7 +108,7 @@ function homeScreen(array $u,array $ch): array {
     $activity=recentActivity($u,$ch);
     $main='<section class="box studio-summary" aria-label="Трансляция" id="stream-status" tabindex="-1">'.streamInner($ch).'</section>'.
         '<div class="studio-work'.($owner?' with-player':'').'"><section class="box studio-feed" aria-labelledby="studio-activity-title">'.
-        '<div class="section-head"><h2 id="studio-activity-title">Последние действия</h2>'.
+        '<div class="section-head"><h2 id="studio-activity-title">События канала</h2>'.
         (allowed($ch,'analytics')?'<a class="subtle-link" href="/panel/events">История →</a>':'').'</div>'.
         '<div class="activity-filters" role="group" aria-label="Фильтр событий">'.
         '<button type="button" data-activity-filter="" aria-controls="activity" aria-pressed="true">Все</button>'.
@@ -157,7 +158,7 @@ function homeMusic(array $ch): string {
         'handoff'=>'Переключение',
         default=>'Ожидание OBS',
     };
-    return '<section class="hm-card studio-player"><div class="section-head"><h2><a href="/panel/music">Плеер</a></h2><small>'.h($target).'</small></div>'.
+    return '<section class="hm-card studio-player"><div class="section-head"><h2><a href="/panel/music">Музыка</a></h2><small>'.h($target).'</small></div>'.
         '<div class="hm-track">'.($track?coverTag($ch,$track):'<span class="studio-art">'.icon('music').'</span>').
         ($track?'<strong>'.h($track['title']).'</strong>':'<a class="subtle-link" href="/panel/music">Выбрать трек →</a>').'</div>'.
         '<div data-hm="'.h($mode).'" data-id="'.$id.'">'.actionForm('music-audio',hidden('id',$id).$controls,'hm-controls').'<small role="status"></small></div></section>'.
@@ -224,11 +225,11 @@ function moderationScreen(array $u,array $ch): array {
         $url='/panel/moderation?rule='.$key.'#rule-'.$key;
         $main.='<article class="box mod-rule" id="rule-'.$key.'"><div class="mod-row"><div><h3>'.h($title).'</h3><p>'.h($desc).'</p></div><small>'.($enabled?'Включен':($rule||$open?'Выключен':'Нужна настройка')).'</small>';
         if (!$open) {
-            $main.='<a class="button" href="'.$url.'">Настроить</a><a class="button primary" href="'.$url.'">'.($enabled?'Изменить':'Включить').'</a>';
+            $main.='<a class="button" href="'.$url.'">'.($enabled?'Изменить':'Настроить').'</a>';
         }
         $main.='</div>'.($open?ruleEditor($key,$rule):'').'</article>';
     }
-    return [$main.'</section>','<section class="box content mod-feed"><h2>Модерация чата</h2><small>События трансляции</small><div id="mod-live">'.moderationInner($u,$ch).'</div></section>'];
+    return [$main.'</section>','<section class="box content mod-feed"><h2>Журнал модерации</h2><small>Решения и нарушения</small><div id="mod-live">'.moderationInner($u,$ch).'</div></section>'];
 }
 function moderationInner(array $u,array $ch): string {
     $side='<h3>Сообщения на проверке</h3><p class="muted">Подтверждённые сообщения появятся в чате, отклонённые останутся скрыты.</p>';
@@ -327,7 +328,7 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
         }
         $html.='<h3>Быстрый мут</h3>'.actionForm('viewer',$quick.'<output aria-live="polite"></output>','quick-mute');
     }
-    $html.='</section><section><h3>Последние действия модерации</h3><div class="viewer-moderation">';
+    $html.='</section><section><h3>События канала модерации</h3><div class="viewer-moderation">';
     $html.=eventRows(sql("SELECT * FROM events WHERE channel_id=? AND actor_id=? AND (kind='channel.ban' OR kind LIKE 'local.%') ORDER BY id DESC LIMIT ".($modal?'3':'20'),[$ch['id'],$target])->fetchAll(),$u)?:emptyText('Нет данных.');
     $html.='</div></section>';
     $operations=['timeout'=>'Выдать мут','ban'=>'Забанить','warning'=>'Дать предупреждение','vip'=>'Выдать VIP','moderator'=>'Назначить модератором'];
