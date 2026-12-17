@@ -65,7 +65,17 @@ setPref($ch,'mix-ai-usage',['month'=>gmdate('Y-m'),'total'=>3]);
 deny(fn()=>mixCharge($ch,$oct,'monthly'));
 $html=page(2);
 check(str_contains($html,'user2@')&&!str_contains($html,'do-not-display')&&!str_contains($html,'<script>')&&str_contains($html,'&lt;script&gt;'),'safe view');
+function sampleView($name,$html) {
+    check(str_contains($html,'owner-v1.css')&&str_contains($html,'aria-current="page"'),'shell');
+    echo 'VIEW-'.$name.' '.base64_encode(gzencode($html))."\n";
+}
+sampleView('profile',$html);
+sampleView('list',page(0));
+foreach(['home','site','log'] as $view) {
+    $_GET=['view'=>$view];
+    try { opsPage(opsRead(),['id'=>1]); } catch(Done $e){sampleView($view,$e->getMessage());}
+}
 check(!pref(['id'=>1],'owner-policy'),'isolated channels');
 $_SESSION['owner_read_until']=0;
-check(!ownerUnlocked(),'timeout');
+check(!ownerUnlocked(),'timeout');sampleView('gate',page(2));
 echo "Owner controls passed\n";
