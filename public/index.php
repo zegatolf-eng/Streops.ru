@@ -33,6 +33,7 @@ try {
     }
     if ($method==='POST' && (int)($_SERVER['CONTENT_LENGTH']??0)>26*1024*1024)
         jsonOut(['error'=>'Размер запроса превышает лимит.'],413);
+    $pageRequest=$method==='GET' && str_contains($_SERVER['HTTP_ACCEPT']??'','text/html') && !str_starts_with($path,'/api/') && !str_starts_with($path,'/webhooks/') && !str_starts_with($path,'/widget/');
     $opsState=opsRead();
     if($path!=='/webhooks/twitch'||$method!=='POST'){
         $sessionRoot=ROOT.'/var/php-sessions';
@@ -47,6 +48,7 @@ try {
                 limit('ops-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),15,300);
                 twitchLoginStart(true);
             }
+            if(!$opsIsOwner && $pageRequest) orbitError(403,'Доступ ограничен','Управлять сайтом может только владелец. Вернитесь в свой кабинет.','/panel','В кабинет');
             if(!$opsIsOwner)jsonOut(['error'=>'Доступ только для владельца.'],403);
             if($method==='POST')opsUpdate();
             opsPage($opsState,$u);
@@ -158,9 +160,11 @@ try {
         }
         panelView($u,$ch,$path); exit;
     }
+    if(str_starts_with($path,'/api/')) jsonOut(['error'=>'Адрес не найден.'],404);
     missingPage((bool)$u);
 } catch (RequestThrottled $e) {
     header('Retry-After: 60');
+    if(!empty($pageRequest)) orbitError(429,'Слишком много запросов','Подождите немного перед следующей попыткой.','/','На главную');
     jsonOut(['error'=>$e->getMessage()],429);
 } catch (UserError $e) {
     if ($path==='/panel/action' && post('musicAjax')==='1') jsonOut(['error'=>$e->getMessage()],422);
@@ -175,5 +179,7 @@ try {
     error_log('STREOPS exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
     http_response_code(503);
     if ($path==='/api/live' || $path==='/webhooks/twitch') jsonOut(['error'=>'Сервис временно недоступен.'],503);
-    infoPage('Сервис временно недоступен','<p>Проверьте конфигурацию сервера или повторите позже.</p>',null);
+    if(str_starts_with($path,'/api/') || post('musicAjax')==='1' || post('quick')==='1') jsonOut(['error'=>'Сервис временно недоступен.'],503);
+    header('Retry-After: 60');
+    orbitError(503,'Сервис временно недоступен','Попробуйте вернуться через минуту. Если вы отправляли форму, проверьте изменения перед повторной отправкой.','/','На главную');
 }
