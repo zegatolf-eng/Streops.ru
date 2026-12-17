@@ -162,6 +162,21 @@ async function refreshMixPicks(revision) {
     }
   } catch { /* The manual refresh remains available. */ }
 }
+let signalFailures=0;
+function connectionNotice(state){
+  if(!location.pathname.startsWith('/panel'))return;
+  let el=document.getElementById('connection-state');
+  if(!state){el?.remove();return;}
+  if(!el){
+    el=document.createElement('aside');el.id='connection-state';el.setAttribute('role','status');
+    el.innerHTML='<i class="signal-art cable" aria-hidden="true"></i><span></span>';
+    document.body.append(el);
+  }
+  el.lastElementChild.textContent=state;
+}
+window.addEventListener('offline',()=>connectionNotice('Нет сети. Проверьте подключение.'));
+window.addEventListener('online',()=>connectionNotice(''));
+if(!navigator.onLine)connectionNotice('Нет сети. Проверьте подключение.');
 async function poll() {
   if (!active) return;
   if (!document.hidden || obs || music) {
@@ -174,6 +189,7 @@ async function poll() {
       const response = await fetch(url+version, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (response.status === 401 || (obs && response.status === 404)) {
         active = false;
+        if(!obs)connectionNotice('Сессия истекла. Войдите снова.');
         if (chatDelivery) chatDelivery.textContent='Сессия истекла. Войдите снова.';
         if (obs) obs.textContent = 'Виджет недоступен';
         else if (sidebarNotifications) sidebarNotifications.textContent = '—';
@@ -181,6 +197,7 @@ async function poll() {
       }
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.json();
+      signalFailures=0;connectionNotice('');
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
       if (obs) { obsSeen=Date.now(); obs.dataset.autoSong=String(!!data.autoSong); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
       if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
@@ -253,6 +270,7 @@ async function poll() {
       if (moderation && !moderation.contains(document.activeElement)) replaceIfChanged(moderation, data.moderation);
       delay = obs?.dataset.kind==='track' || document.querySelector('#music-player[data-route=obs]') ? 1600 : stream === 'stream' || stream === 'mod' || stream === 'music' || obs ? 3500 : 7000;
     } catch {
+      if(!obs && ++signalFailures>=2)connectionNotice('Связь с сервером прервана. Пробуем снова…');
       if (chatDelivery) chatDelivery.textContent = 'Связь с сайтом прервана. Повторяем подключение…';
       delay = Math.min(delay * 2, 30000);
     }
