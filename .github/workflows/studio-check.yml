@@ -1,9 +1,9 @@
 name: Studio release checks
 on:
   push:
-    branches: [stage-studio-20261218]
+    branches: [stage-air-1218]
 concurrency:
-  group: studio-stage
+  group: air-stage
   cancel-in-progress: true
 permissions:
   contents: read
@@ -22,7 +22,8 @@ jobs:
           php tests/auth-maintenance-test.php
           php tests/worker-jobs-test.php
           php tests/studio-song-test.php
-          php tests/dashboard-test.php --preview
+          php tests/dashboard-test.php
+          node --check public/assets/air.js
           node --check public/assets/site.v4.js
           node --check public/assets/studio-nav.v1.js
 
