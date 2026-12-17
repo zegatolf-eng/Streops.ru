@@ -136,21 +136,26 @@ function musicScreen(array $ch): array {
     }
     $opts=songOptions($ch);
     $main=paneTitle('Музыка','Ваша волна, поиск треков и заказы зрителей').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
-    $side='<section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
-    foreach (['song-add'=>'Добавить заказ','library-dialog'=>'Мои MP3','song-settings'=>'Настройки','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
+    $taste=mixProfile($ch);
+    $side='<section class="box taste-links"><h2>Моя музыка</h2>';
+    foreach (['artists'=>['Исполнители',count($taste['artists']).' из 20'],'genres'=>['Жанры',count($taste['genres']).' выбрано'],'wave'=>['Автоподбор',mixOptions($ch)['enabled']?'Включён':'Выключен']] as $pane=>[$title,$value]) {
+        $side.='<button type="button" data-open-dialog="mix-dialog" data-taste="'.$pane.'">'.h($title).'<small>'.h($value).' ›</small></button>';
+    }
+    $side.='</section><section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
+    foreach (['song-add'=>'Добавить заказ','library-dialog'=>'Мои MP3','song-settings'=>'Правила заказов','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $side.='</nav>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Команда в чате'=>$opts['chat']?'!song название или ссылка':'Выключена'];
     $side.='<dl class="order-methods">';
     foreach ($methods as $name=>$value) $side.='<div><dt>'.h($name).'</dt><dd>'.h($value).'</dd></div>';
     $side.='</dl><p>В поиске нажмите «Слушать», чтобы включить трек с YouTube, или «+», чтобы добавить его в очередь.</p></section>';
-    $settings='<h3>Способы заказа</h3><label>Баллы канала<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Ограничения треков</h3><div class="song-limits">';
-    foreach (['minutes'=>['Макс. длина, мин',1,60],'cooldown'=>['Пауза, секунд',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
-    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автозапуск проверенной музыки зрителей</label><p>Поиск проверяет названия и длительность записей. Для игр ищем OST. При выключенной опции внешние заказы ждут проверки. Заказы владельца можно запускать сразу.</p>';
+    $settings='<h3>Способы заказа</h3><label>ID награды за баллы Twitch<input name="reward" placeholder="ID награды Twitch" maxlength="36" value="'.h($opts['reward']).'"></label><label class="check"><input type="checkbox" name="chat" value="1"'.($opts['chat']?' checked':'').'> Команда чата !song</label><h3>Лимиты для зрителей</h3><div class="song-limits">';
+    foreach (['minutes'=>['Макс. длина, мин',1,60],'cooldown'=>['Между заказами, сек.',0,3600],'limit'=>['Заказов на зрителя',1,20]] as $key=>[$label,$min,$max]) $settings.=field($label,$key,'number','min="'.$min.'" max="'.$max.'" value="'.h($opts[$key]).'"');
+    $settings.='</div><label class="check"><input type="checkbox" name="autocheck" value="1"'.($opts['autocheck']?' checked':'').'> Автоматически включать проверенные заказы</label><p>Выключите, чтобы подтверждать заказы зрителей вручную. Свои треки можно запускать сразу.</p>';
     foreach (['duplicates'=>'Блокировать повторы в текущей очереди','review'=>'Проверять ссылки Яндекс Музыки из чата вручную'] as $name=>$label) {
         $settings.='<label class="check"><input type="checkbox" name="'.$name.'" value="1"'.($opts[$name]?' checked':'').'>'.$label.'</label>';
     }
     $seconds=empty($opts['yt_fade'])?4:(int)$opts['fade'];
-    $settings.='<label>Плавный переход<select name="fade">';
+    $settings.='<h3>Воспроизведение</h3><label>Плавный переход<select name="fade">';
     foreach ([0,2,4,6,8] as $length) $settings.='<option value="'.$length.'"'.($length===$seconds?' selected':'').'>'.($length?$length.' сек.':'Выключен').'</option>';
     $settings.='</select></label><small>Громкость плавно снижается в конце трека и нарастает в начале следующего. Загрузка видео может занять время.</small>';
     $settings.='<h3>YouTube</h3><p>Видео воспроизводится в браузере или в подключённом виджете OBS. Выберите один выход. Для поиска по названию нужен YouTube Data API v3.</p>'.btn('Сохранить',true);
