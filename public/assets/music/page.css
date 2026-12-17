@@ -609,3 +609,8 @@ body.music-browsing{overflow:hidden;margin:0}
 .panel .dashboard-music #music-player{padding:14px}
 .silver-empty{gap:10px}
 }
+.panel .dashboard .taste-links{padding:22px 22px 6px}
+.panel .dashboard .taste-links h2{margin:0 0 14px;font-size:21px}
+.panel .dashboard .taste-links button{min-height:48px;text-align:left;flex-wrap:wrap}
+.panel .dashboard .taste-links button:hover{text-decoration:underline;text-underline-offset:4px}
+.panel .dashboard .taste-links small{margin-left:auto}
