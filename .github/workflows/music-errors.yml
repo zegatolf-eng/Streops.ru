@@ -1,7 +1,7 @@
 name: Music and errors
 on:
   push:
-    branches: [stage-music-silver-1218]
+    branches: [stage-note-cover-1218]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,8 @@ jobs:
       - run: |
           for file in public/index.php app/{owner,owner_view}.php; do php -l "$file"; done
           for f in app/{views_v1,radio_view,music_view,orbit_error}.php; do php -l "$f"; done
+          for f in app/{covers,catalogs,library,listening,views}.php; do php -l "$f"; done
+          base64 -d tests/note.b64 > public/assets/music/note-d99c28a867.webp
           php tests/studio-song-test.php
           base64 -d tests/errors-v1.b64 > public/assets/errors-v1.webp
           php tests/auth-maintenance-test.php
@@ -145,12 +147,11 @@ jobs:
                       page.locator('#'+target+'[open]').wait_for()
                       page.keyboard.press('Escape')
                   assert page.locator('.deck-art img').evaluate('el=>el.naturalWidth===480')
-                  if width==1440:
-                      import base64
-                      page.evaluate("window.scrollTo(0,0)")
-                      page.wait_for_timeout(450)
-                      shot=base64.b64encode(page.screenshot(type='jpeg',quality=78)).decode()
-                      for i in range(0,len(shot),3000): print('MUSICPIC',shot[i:i+3000])
+                  img=page.locator('.deck-art img')
+                  assert img.get_attribute('src')=="/assets/music/note-d99c28a867.webp"
+                  img.evaluate("el=>{el.dataset.imageFallback=el.getAttribute('src');el.src='/assets/test-not-found.jpg'}")
+                  page.wait_for_function("() => {let el=document.querySelector('.deck-art img');return el.src.endsWith('/assets/music/note-d99c28a867.webp')&&el.complete&&el.naturalWidth===480}")
+                  print('Cover fallback passed',width)
                   print('Music controls passed',width)
               page.context.set_offline(True)
               page.locator('#connection-state').wait_for()
