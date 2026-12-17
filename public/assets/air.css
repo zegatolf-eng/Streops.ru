@@ -1,0 +1,126 @@
+/* Broadcast workspace */
+body.panel{--bg:#040404;--line:#292929;background:#040404}
+body.panel .dashboard{--space:20px;--inset:24px;--surface:#0e0e0f;--line:#272728;--radius:20px;--rail-height:calc(100dvh - 126px);display:grid;grid-template-columns:minmax(0,1fr);padding:0 4vw 32px;max-width:1810px;gap:var(--space);grid-template-rows:auto 1fr}
+body.panel .dashboard.has-aside{grid-template-columns:minmax(0,1fr) clamp(310px,24vw,410px)}
+.airbar,.airbar nav,.airbar a,.air-tools,.air-account summary,.air-tools>button{display:flex;align-items:center}
+.airbar{grid-column:1/-1;min-width:0;min-height:82px;gap:clamp(14px,3vw,58px);justify-content:space-between;border-bottom:1px solid #252525;position:relative;z-index:5}
+.airbar .brand{font:700 27px/1 var(--ui);gap:8px;letter-spacing:-.06em}
+.airbar .brand-icon{width:32px;height:32px}
+.airbar nav{gap:4px;overflow:auto;scrollbar-width:none;min-width:0}
+.airbar nav a,.air-account div>a{flex:none;gap:8px;color:#bebec2;padding:12px 16px;font-size:14px;font-weight:700;border-radius:50px;transition:background .2s,color .2s}
+.airbar a:hover,.air-tools>button:hover,.air-account summary:hover{background:#202020;color:white}
+.airbar .brand:hover{background:transparent}
+.airbar nav a[aria-current],.air-account div>a[aria-current]{background:white;color:#080808}
+.airbar .studio-icon{width:19px;height:19px}
+.air-tools{gap:6px}
+.air-tools>button,.air-account summary{color:white;background:#0d0d0e;border:1px solid #2c2c2d;justify-content:center;border-radius:40px;height:42px;min-width:42px;gap:6px;cursor:pointer}
+.air-tools #unread{font:700 11px var(--ui)}
+.air-account summary{padding:4px 11px 4px 5px;gap:9px;list-style:none;font-weight:700}
+.air-account summary::-webkit-details-marker{display:none}
+.air-account summary b{display:grid;place-items:center;border-radius:50%;width:31px;height:31px;background:linear-gradient(145deg,white,#a8a8ab);color:#101010;font-size:12px}
+.air-account summary span{max-width:105px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.air-account>div{position:absolute;right:0;top:calc(100% - 6px);display:grid;gap:4px;width:min(295px,92vw);border:1px solid #363637;background:#101011;box-shadow:0 24px 64px #000c;padding:13px;border-radius:19px}
+.air-account div small{padding:9px;overflow-wrap:anywhere}
+.air-account form{border-top:1px solid #292929;padding-top:12px}
+.air-account form button{width:100%}
+.collapsed .airbar nav span{display:none}
+.collapsed .airbar nav a{padding:13px}
+.collapsed #sidebar-toggle svg{transform:rotate(180deg)}
+body.panel .dashboard .panel-aside{top:16px;min-width:0}
+.panel .dashboard .studio-cover,.panel .dashboard .pane-title,.panel .dashboard .studio-player,.auth-page .auth-wrap,.public-site .public-main.slim>.content{position:relative;isolation:isolate;overflow:hidden;background:#090909}
+.panel .dashboard .studio-cover,.panel .dashboard .pane-title{padding:clamp(26px,3vw,52px);min-height:190px;border-bottom:1px solid #242424;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.panel .dashboard .studio-cover:before,.panel .dashboard .pane-title:before,.panel .dashboard .studio-player:before,.auth-page .auth-wrap:before,.public-site .public-main.slim>.content:before{content:"";position:absolute;z-index:-1;inset:auto 0 auto auto;top:50%;transform:translateY(-50%);width:47%;aspect-ratio:1;background:url(gear.webp) 0 0/200% 200% no-repeat;mask-image:linear-gradient(90deg,transparent,black 45%);opacity:.96;pointer-events:none}
+.panel .dashboard .pane-title:before{width:min(45%,480px);background-position:0 100%;opacity:.77}
+.panel .dashboard-music .pane-title:before,.panel .dashboard .studio-player:before{background-position:100% 0}
+.panel .dashboard-widgets .pane-title:before,.panel .dashboard-moderation .pane-title:before{background-position:100% 100%}
+.panel .dashboard .studio-cover h1,.panel .dashboard .pane-title h1{max-width:68%;font:700 clamp(34px,3.7vw,62px)/1.07 var(--ui);letter-spacing:-.066em;text-wrap:balance;overflow-wrap:anywhere}
+.panel .dashboard .pane-title p{max-width:67%}
+.panel .dashboard .studio-summary{overflow:hidden;background:#101011}
+.panel .dashboard .studio-strip{padding:22px 3vw;gap:16px;flex-wrap:wrap}
+.panel .dashboard .studio-strip dd{font-size:clamp(22px,2vw,34px)}
+.panel .dashboard .studio-links .button{border-radius:30px}
+.panel .dashboard .studio-work.with-player{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.panel .dashboard .studio-feed,.panel .dashboard .live-chat,.panel .dashboard #home-music{background:#0d0d0e}
+.panel .dashboard .section-head h2{font-size:20px;font-weight:700;letter-spacing:-.045em}
+.panel .dashboard .studio-feed .activity-filters{background:none;padding:0;gap:6px}
+.panel .dashboard .activity-filters button{flex:0 1 auto;padding:7px 12px;border:1px solid #292929;background:#151516}
+.panel .dashboard .activity-filters button[aria-pressed=true]{background:white;color:black}
+.panel .dashboard .studio-player:before{width:58%;top:43%;opacity:.37;mask-image:linear-gradient(90deg,transparent,#000)}
+.panel .dashboard .studio-player{background:linear-gradient(130deg,#161617,#080808);border-radius:0}
+.panel .dashboard #home-music .hm-card{gap:20px}
+.panel .dashboard #home-music .hm-track strong{font-size:18px;letter-spacing:-.04em}
+.panel .dashboard .studio-art{border-radius:50%;background:repeating-radial-gradient(circle,#161616 0 2px,#313131 3px,#101010 4px)}
+.panel .dashboard .live-chat{padding:20px;gap:14px}
+.air-chat{display:flex;gap:6px;align-items:center}
+.air-chat input[type=search]{min-width:0;font-size:13px;flex:1}
+.air-chat button{border:1px solid #303031;background:#19191a;color:#eee;border-radius:12px;font:700 11px var(--ui);padding:9px 10px;min-height:42px}
+.air-chat button[aria-pressed=true]{color:#111;background:white}
+.panel .dashboard .studio-delivery{background:transparent;padding:0;color:#aaa}
+.panel .dashboard .mod-rule,.panel .dashboard .song-queue article,.panel .dashboard .event-row{border:0;border-bottom:1px solid #292929;border-radius:0;background:transparent;padding-block:18px}
+.panel .dashboard .mod-rule:has(.mod-editor){background:#101011;border-radius:16px;padding-inline:18px}
+.panel .dashboard .rule-panel{padding:18px 4px}
+.panel .dashboard .tabs{display:flex;flex-wrap:wrap;gap:8px}
+.panel .dashboard .tabs a{font-size:14px}
+.panel .dashboard .song-player{background:linear-gradient(120deg,#1d1d1e,#0a0a0a);padding:25px}
+.panel .dashboard .song-side nav{display:flex;flex-wrap:wrap}
+.panel .dashboard .song-side nav button{flex:1 1 110px}
+.panel .dashboard .song-queue,.panel .dashboard .song-side,.panel .dashboard .mod-feed{padding:22px}
+.panel .dashboard .mod-row{gap:15px}
+.panel .dashboard .mod-row .button{border-radius:30px}
+.public-site .public-main.slim{max-width:1060px;margin-top:50px}
+.public-site .public-main.slim>.content{padding:clamp(24px,4vw,62px);background:#0d0d0e}
+.public-site .public-main.slim>.content:before{background-position:0 100%;width:38%;opacity:.45;top:0;transform:translateY(-32%);mask-image:linear-gradient(0deg,transparent 33%,black),linear-gradient(90deg,transparent,#000);mask-composite:intersect}
+.public-site .public-main.slim h1{max-width:78%;margin-bottom:32px;letter-spacing:-.06em}
+.public-site .ops-form{border-top:1px solid #333;padding-top:24px;max-width:680px}
+.auth-page .auth-wrap{min-height:72vh;background:#000}
+.auth-page .auth-wrap:before{width:min(58vw,840px);background-position:0 0}
+.auth-page .auth-card{background:none;box-shadow:none;backdrop-filter:none;border:0;width:min(550px,56%);padding:0}
+.auth-page .auth-card h1{font-size:clamp(48px,5.2vw,82px);line-height:1.04}
+.air-label{font-size:12px;font-weight:700;letter-spacing:.16em;color:#bebebe;text-transform:uppercase;margin-bottom:22px}
+.auth-page .auth-card .studio-login{width:auto;padding:14px 30px}
+.auth-page .auth-card .studio-login img{filter:brightness(.1)}
+@media(max-width:1250px){
+.airbar nav a{font-size:13px;padding:11px 10px}
+.air-account summary span{display:none}
+body.panel .dashboard{padding-inline:2vw;--space:14px;--inset:18px}
+.panel .dashboard .studio-work.with-player{grid-template-columns:minmax(0,1fr)}
+.panel .dashboard #home-music{grid-template-columns:1fr 1fr;grid-template-rows:auto}
+}
+@media(max-width:1070px){
+.airbar{display:grid;grid-template-columns:1fr auto;gap:12px;padding:14px 0}
+.airbar nav{grid-area:2/1/3/3}
+.air-tools{grid-area:1/2}
+.airbar nav a{flex:auto;justify-content:center}
+body.panel .dashboard.has-aside{grid-template-columns:minmax(0,1fr)}
+body.panel .dashboard .panel-aside{grid-column:1;position:static;height:auto}
+.panel .dashboard .live-chat{height:78dvh}
+.panel .dashboard .studio-chat-jump{display:inline-flex}
+body.panel .dashboard .panel-main{min-height:0}
+}
+@media(max-width:720px){
+body.panel .dashboard{padding:0 12px 24px;--inset:16px;--space:14px}
+.airbar .brand{font-size:20px;gap:6px}
+.airbar .brand-icon{width:24px;height:24px}
+.air-tools>button,.air-account summary{height:36px;min-width:34px;padding:4px}
+.air-tools{gap:4px}
+.air-account summary svg{display:none}
+.airbar nav a{flex:1 0 auto;font-size:12px;gap:6px}
+.airbar nav a svg{width:16px}
+.panel .dashboard .studio-cover,.panel .dashboard .pane-title{padding:24px 18px;min-height:160px}
+.panel .dashboard .studio-cover h1,.panel .dashboard .pane-title h1{font-size:31px;max-width:94%}
+.panel .dashboard .studio-cover:before,.panel .dashboard .pane-title:before{width:65%;opacity:.44}
+.panel .dashboard .studio-strip{padding:18px}
+.panel .dashboard .studio-links{width:100%;flex-wrap:wrap}
+.panel .dashboard #home-music{grid-template-columns:minmax(0,1fr)}
+.auth-page .auth-wrap{padding:195px 22px 38px}
+.auth-page .auth-card{width:100%}
+.auth-page .auth-wrap:before{width:100%;top:0;transform:translateY(-23%);mask-image:linear-gradient(0deg,transparent 18%,black 52%)}
+.auth-page .auth-card h1{font-size:44px}
+.public-site .public-main.slim h1{max-width:100%;overflow-wrap:anywhere;font-size:32px}
+.panel .dashboard .mod-row{flex-wrap:wrap}
+.panel .dashboard .mod-row>div{width:100%}
+}
+@media(prefers-reduced-motion:no-preference){
+.air-account>div,.airbar,.panel-main,.auth-card{animation:airin .32s ease-out both}
+@keyframes airin{from{opacity:0;translate:0 6px}to{opacity:1;translate:none}}
+}
