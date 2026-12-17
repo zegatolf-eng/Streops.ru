@@ -120,7 +120,7 @@
       this.grid=this.querySelector('.artist-grid');
       this.notice=this.querySelector('.artist-notice');
       this.values=this.querySelector('[data-artist-values]');
-      this.selected=new Set([...this.values.querySelectorAll('input')].map(node=>node.value));
+      this.selected=new Set([...this.values.querySelectorAll('input[type=hidden][name="artists[]"]')].map(node=>node.value));
       const summary=element('div','taste-selection');
       this.tags=element('div','taste-tags');
       this.tags.setAttribute('aria-label','Выбранные исполнители');
@@ -189,6 +189,7 @@
       },{passive:true});
       this.grid.addEventListener('change',e=>{
         const field=e.target;
+        if (field.type!=='checkbox' || !this.grid.contains(field) || !this.byName.has(lower(field.value))) return;
         if(!field.matches('.artist-card input'))return;
         this.previous=null;this.touched=true;
         this.notice.textContent='';
