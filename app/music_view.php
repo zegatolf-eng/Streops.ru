@@ -116,7 +116,7 @@ function musicContent(array $ch,bool $withLibrary=false): string {
         }
         $main.='</div></article>';
     }
-    return $main.($queue?'':emptyText('В очереди пока нет треков.')).'</section>';
+    return $main.($queue?'':'<div class="silver-empty"><span>Очередь пуста</span><button class="button" type="button" data-open-dialog="song-add">+ Добавить трек</button></div>').'</section>';
 }
 function musicScreen(array $ch): array {
     if (query('engine')!=='') waveRead($ch,query('engine'));
@@ -135,14 +135,17 @@ function musicScreen(array $ch): array {
         });
     }
     $opts=songOptions($ch);
-    $main=paneTitle('Музыка','Ваша волна, поиск треков и заказы зрителей').musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
+    $main='<header class="music-head"><h1>Музыка</h1><div role="group" aria-label="Медиатека">'.
+        '<button type="button" class="button" data-open-dialog="song-favorites">Избранное</button>'.
+        '<button type="button" class="button" data-open-dialog="song-history">История</button>'.
+        '<button type="button" class="button" data-open-dialog="library-dialog">Мои MP3</button></div></header>'.musicContent($ch,true).mixSuggestions($ch).mixDialog($ch);
     $taste=mixProfile($ch);
     $side='<section class="box taste-links"><h2>Моя музыка</h2>';
     foreach (['artists'=>['Исполнители',count($taste['artists']).' из 20'],'genres'=>['Жанры',count($taste['genres']).' выбрано'],'wave'=>['Автоподбор',mixOptions($ch)['enabled']?'Включён':'Выключен']] as $pane=>[$title,$value]) {
         $side.='<button type="button" data-open-dialog="mix-dialog" data-mix-pane="'.$pane.'">'.h($title).'<small>'.h($value).' ›</small></button>';
     }
     $side.='</section><section class="box song-side"><h2>Заказы зрителей</h2><nav aria-label="Управление заказами">';
-    foreach (['song-add'=>'Добавить заказ','library-dialog'=>'Мои MP3','song-settings'=>'Правила заказов','song-history'=>'История','song-favorites'=>'Избранное'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
+    foreach (['song-add'=>'Добавить заказ','song-settings'=>'Правила заказов'] as $id=>$label) $side.='<button class="button" data-open-dialog="'.$id.'">'.$label.'</button>';
     $side.='</nav>';
     $methods=['Баллы канала'=>$opts['reward']?'Награда подключена':'Награда не настроена','Команда в чате'=>$opts['chat']?'!song название или ссылка':'Выключена'];
     $side.='<dl class="order-methods">';
