@@ -493,7 +493,10 @@ function visibleChat(array $ch,int $after=0): array {
         SELECT 1 FROM events d WHERE d.channel_id=e.channel_id AND d.kind='channel.chat.message_delete' AND d.provider_id=e.provider_id
     ) ORDER BY e.id $order LIMIT 50",[$ch['id'],$after])->fetchAll();
 }
+// Bump when widget assets or the document shell changes. URLs issued to OBS stay stable.
+const OBS_REVISION = '20261218-2';
 function widgetResponse(string $hash): never {
+    $style='<link rel="stylesheet" href="/assets/obs-frame.css?v='.OBS_REVISION.'">';
     header('X-Robots-Tag: noindex, nofollow');
     header('Referrer-Policy: no-referrer');
     $record=row('SELECT w.kind,c.*,u.timezone FROM widgets w JOIN channels c ON c.id=w.channel_id JOIN users u ON u.id=c.owner_id WHERE w.hash=?',[$hash]);
@@ -569,7 +572,9 @@ function widgetResponse(string $hash): never {
                 if (($audio[$slot]['time']??0)<time()-20) unset($audio[$slot]);
             }
         }
-        jsonOut(['html'=>$html,'autoSong'=>$autoSong??false,'audio'=>$audio]);
+        // Older sources already polling can adopt layout fixes without a manual refresh.
+        if (query('obsVersion')!==OBS_REVISION) $html.=$style;
+        jsonOut(['html'=>$html,'obsVersion'=>OBS_REVISION,'autoSong'=>$autoSong??false,'audio'=>$audio]);
     }
-    htmlPage(WIDGETS[$record['kind']],'<main id="obs" data-kind="'.h($record['kind']).'">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
+    htmlPage(WIDGETS[$record['kind']],$style.'<main id="obs" data-version="'.OBS_REVISION.'" data-kind="'.h($record['kind']).'">'.$html.'</main>','widget',false,$record['kind']==='track'); exit;
 }
