@@ -1,0 +1,121 @@
+name: OBS chat isolation
+on:
+  push:
+    branches: [stage-obs-chat-1218]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          for file in public/index.php app/{owner,owner_view}.php; do php -l "$file"; done
+          for f in app/{views_v1,radio_view,music_view,orbit_error}.php; do php -l "$f"; done
+          for f in app/{covers,catalogs,library,listening,views}.php; do php -l "$f"; done
+          base64 -d tests/note.b64 > public/assets/music/note-d99c28a867.webp
+          php tests/studio-song-test.php
+          base64 -d tests/errors-v1.b64 > public/assets/errors-v1.webp
+          php tests/auth-maintenance-test.php
+          sudo systemctl start mysql
+          export MYSQL_PWD=root
+          mysql -uroot -e 'CREATE DATABASE owner_ci CHARACTER SET utf8mb4'
+          for file in db/00{1,2,3,4}.sql; do mysql -uroot owner_ci < "$file"; done
+          mkdir -p var/php-sessions
+          python3 -m venv /tmp/ui
+          /tmp/ui/bin/pip install -q playwright==1.55.0
+          cat > .env <<EOF
+          APP_URL=http://127.0.0.1:8765
+          DB_HOST=127.0.0.1
+          DB_DATABASE=owner_ci
+          DB_USERNAME=root
+          DB_PASSWORD=root
+          APP_KEY="$(openssl rand -base64 32)"
+          EOF
+          sed -i 's/^APP_KEY="\(.*\)"$/APP_KEY=\1/' .env
+          php <<'PHP'
+          <?php
+          require 'app/bootstrap.php';
+          require 'app/control_v1.php';
+          require 'app/auth_v1.php';
+          [$secret]=totpSecret();
+          [$admin]=totpSecret();
+          sql('INSERT INTO users(id,name,email,password,totp) VALUES (1,?,?,?,?)',['owner','test@example.invalid','unused',seal($secret)]);
+          sql('INSERT INTO channels(id,owner_id) VALUES(1,1)');
+          sql('INSERT INTO twitch_accounts VALUES(?,?,?)',[OPS_OWNER,1,OPS_LOGIN]);
+          session_save_path(ROOT.'/var/php-sessions');
+          startSession();
+          $_SESSION['pending']=[1,time()+300,['version'=>0,'login'=>OPS_LOGIN,'id'=>OPS_OWNER,'credentials'=>seal('{}')]];
+          $_SESSION['ops_login']=time()+300;
+          opsSave(['mode'=>'open','step'=>0,'version'=>1,'text'=>'','audit'=>[],'seed'=>seal($admin)]);
+          file_put_contents('var/fixture',j([session_id(),$secret,$admin]));
+          PHP
+          php -S 127.0.0.1:8765 -t public public/index.php >var/server.log 2>&1 &
+          trap 'grep -E "exception|Fatal" var/server.log | tail -4 || true' EXIT
+          php -l app/control_v1.php
+          /tmp/ui/bin/python - <<'PY'
+          import json,hashlib,secrets,subprocess,time
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          url='http://127.0.0.1:8765'
+          def sql(q):
+              subprocess.run(['mysql','-uroot','owner_ci','-e',q],check=True)
+          def link(kind):
+              token=secrets.token_hex(32)
+              digest=hashlib.sha256(token.encode()).hexdigest()
+              sql(f"INSERT INTO widgets(channel_id,kind,hash) VALUES(1,'{kind}','{digest}')")
+              return url+'/widget/'+token
+          chat=link('chat')
+          track=link('track')
+          def send(n):
+              sql(f"INSERT INTO events(channel_id,kind,provider_id,actor,data) VALUES(1,'channel.chat.message','msg{n}','viewer',JSON_OBJECT('message',JSON_OBJECT('text','chat-test-{n}')))")
+          state=Path('var/site-control.json')
+          def mode(name):
+              cfg=json.loads(state.read_text())
+              cfg.update(mode=name,text='OBS-NOTICE-TEST')
+              state.write_text(json.dumps(cfg))
+          send(1)
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
+              page=browser.new_page()
+              page.set_default_timeout(12000)
+              page.add_init_script('window.obsstudio={}')
+              from urllib.parse import urlsplit
+              import mimetypes
+              def route(r):
+                  if not r.request.url.startswith(url+'/'):return r.abort()
+                  path=urlsplit(r.request.url).path
+                  if path.startswith('/assets/'):
+                      file=Path('public'+path)
+                      if file.is_file():return r.fulfill(body=file.read_bytes(),content_type=mimetypes.guess_type(file)[0] or 'application/octet-stream')
+                      return r.abort()
+                  r.continue_()
+              page.route('**/*',route)
+              for m in ['open','notice','closed']:
+                  mode(m)
+                  response=page.goto(chat)
+                  assert response.status==200
+                  assert 'OBS-NOTICE-TEST' not in response.text() and 'ops-notice' not in response.text()
+                  assert page.locator('body.widget #obs[data-kind=chat]').count()==1
+                  assert 'chat-test-1' in page.locator('#obs').inner_text()
+                  result=page.request.get(chat+'?data=1')
+                  assert result.status==200 and 'chat-test-1' in result.json()['html']
+                  assert 'OBS-NOTICE-TEST' not in result.text()
+                  login=page.request.get(url+'/login')
+                  assert login.status==(503 if m=='closed' else 200)
+                  assert ('OBS-NOTICE-TEST' in login.text())==(m!='open')
+                  print('Chat and site passed',m)
+              send(2)
+              page.get_by_text('chat-test-2',exact=True).wait_for()
+              assert page.request.get(url+'/panel').status==503
+              assert page.request.get(url+'/api/live').status==503
+              assert page.request.post(chat).status==503
+              assert page.request.get(track).status==503
+              sql("UPDATE widgets SET hash=NULL WHERE kind='chat'")
+              assert page.request.get(chat+'?data=1').status==503
+              mode('notice')
+              assert page.request.get(chat).status==404
+              print('Polling, access and revocation passed')
+              browser.close()
+          PY
