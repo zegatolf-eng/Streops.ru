@@ -103,7 +103,7 @@ jobs:
                   assert page.request.get(target+'?data=1&obsVersion='+version).json()['obsVersion']==version
                   assert 'obs-frame.css' in page.request.get(target+'?data=1').json()['html']
                   page.evaluate("document.querySelector('#obs').dataset.version='previous'")
-                  page.wait_for_function("document.querySelector('#obs')?.dataset.version==='20261218-2'")
+                  page.locator('#obs[data-version="20261218-2"]').wait_for(state='attached')
                   assert page.url==target
               print('Automatic widget updates passed')
               for m in ['open','notice','closed']:
@@ -139,7 +139,8 @@ jobs:
               # Simulate the HTML received by a source already open before the upgrade.
               legacy=page.request.get(chat+'?data=1').json()['html']
               page.evaluate('''html=>{document.querySelectorAll('link[href*="obs-frame"]').forEach(el=>el.remove());document.querySelector('#obs').innerHTML=html}''',legacy)
-              page.wait_for_function("getComputedStyle(document.querySelector('#obs')).display==='flex'")
+              from playwright.sync_api import expect
+              expect(page.locator('#obs')).to_have_css('display','flex')
               assert layout()[0]>=height-13
               print('Chat resizing and existing sources passed')
               assert page.request.get(url+'/panel').status==503
