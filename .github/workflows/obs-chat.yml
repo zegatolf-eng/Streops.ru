@@ -126,7 +126,7 @@ jobs:
                   page.evaluate('document.fonts.ready')
                   page.wait_for_timeout(150)
                   return page.evaluate('''() => {
-                      const root=document.querySelector('#obs'), line=root.querySelector('.chat-line:last-child');
+                      const root=document.querySelector('#obs'), line=root.querySelectorAll('.chat-line').item(root.querySelectorAll('.chat-line').length-1);
                       const r=line.getBoundingClientRect();
                       return [Math.round(r.bottom),innerHeight,document.documentElement.scrollHeight,document.documentElement.scrollWidth,innerWidth,getComputedStyle(root).overflowY]
                   }''')
