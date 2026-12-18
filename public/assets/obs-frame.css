@@ -1,0 +1,42 @@
+html:has(>body.widget),body.widget {
+  margin:0;
+  padding:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  background:transparent;
+  overflow:hidden;
+  scrollbar-width:none;
+}
+body.widget #obs {
+  position:fixed;
+  inset:0;
+  box-sizing:border-box;
+  min-width:0;
+  min-height:0;
+  padding:clamp(2px,2vmin,10px);
+  overflow:hidden;
+  overflow:clip;
+  overflow-wrap:anywhere;
+  scrollbar-width:none;
+}
+body.widget #obs[data-kind="chat"] {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  align-items:stretch;
+}
+body.widget #obs .chat-line {
+  flex:0 0 auto;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+body.widget #obs .chat-line p {white-space:pre-wrap;overflow-wrap:anywhere}
+body.widget #obs .chat-line img {max-width:100%}
+body.widget #obs .obs-track h2 {min-width:0;overflow-wrap:anywhere}
+body.widget #obs .obs-track .track-art {flex:none;max-width:25%;height:auto;aspect-ratio:1}
+body.widget::-webkit-scrollbar,body.widget #obs::-webkit-scrollbar {display:none}
