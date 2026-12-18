@@ -183,7 +183,7 @@ async function poll() {
     try {
       const requestedActivity = activityFilter;
       const stream = chat ? 'stream' : moderation ? 'mod' : music ? 'music' : location.pathname === '/panel/notifications' ? 'notices' : '';
-      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, homeVersion: document.querySelector('#home-music')?.dataset.version || '', after: cursor, activity: requestedActivity, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
+      const url = obs ? location.pathname + '?'+new URLSearchParams({data:'1',obsVersion:obs.dataset.version||'',client:obsClient,state:obs.dataset.state||'loading',position:obs.querySelector('[data-song]')?.dataset.position||'',duration:obs.querySelector('[data-song]')?.dataset.duration||'',listened:obs.querySelector('[data-song]')?.dataset.listened||'',song:obs.querySelector('[data-song]')?.dataset.song||''}) : '/api/live?' + new URLSearchParams({ mode: stream, homeVersion: document.querySelector('#home-music')?.dataset.version || '', after: cursor, activity: requestedActivity, catalog: picker?.dataset.catalog || '', before: new URLSearchParams(location.search).get('before') || '' });
       const revision = musicRevision;
       const version=music && !obs && musicVersion && !document.querySelector('#wave-live details[open],#music-player[data-local]')?'&musicVersion='+musicVersion:'';
       const response = await fetch(url+version, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(30000) });
@@ -199,7 +199,18 @@ async function poll() {
       const data = await response.json();
       signalFailures=0;connectionNotice('');
       if (sidebarNotifications) sidebarNotifications.textContent = String(data.unread || 0);
-      if (obs) { obsSeen=Date.now(); obs.dataset.autoSong=String(!!data.autoSong); replaceIfChanged(obs, data.html); if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio})); }
+      if (obs) {
+        obsSeen=Date.now();
+        // Keep playing media mounted until the player becomes idle.
+        if (data.obsVersion && data.obsVersion!==obs.dataset.version &&
+            !obs.querySelector('[data-song]') && !data.autoSong) {
+          location.reload();
+          return;
+        }
+        obs.dataset.autoSong=String(!!data.autoSong);
+        replaceIfChanged(obs, data.html);
+        if(data.audio) window.dispatchEvent(new CustomEvent('streops-widget-audio',{detail:data.audio}));
+      }
       if (chatDelivery && typeof data.delivery === 'string') chatDelivery.textContent = data.delivery;
       if (picker && data.picker && data.catalog !== picker.dataset.catalog && !picker.contains(document.activeElement) && !picker.querySelector('details[open]')) {
         picker.innerHTML = data.picker;
