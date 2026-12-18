@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-const OPS_OWNER='999999999';
-const OPS_LOGIN='test_owner';
+const OPS_OWNER='818241118';
+const OPS_LOGIN='zaka_00';
 const OPS_PATH=ROOT.'/var/site-control.json';
 function opsRead(): array {
  if (is_link(OPS_PATH)) throw new RuntimeException('Invalid site control path');
@@ -33,6 +33,10 @@ function opsPendingOwner(): bool {
 }
 function opsMaintenancePass(string $path,string $method,?array $u): bool {
  if ($path==='/') return true;
+ // OBS reads the same private chat URL for the document and its polling requests.
+ if ($method==='GET' && preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$match)) {
+  return (bool)row("SELECT 1 FROM widgets WHERE hash=? AND kind='chat'",[hash('sha256',$match[1])]);
+ }
  // The usual CSRF and session checks still run on the allowed form submissions.
  if ($u) return $method==='POST' && $path==='/panel/action' && post('action')==='logout';
  if ($path==='/oauth/twitch/callback') return $method==='GET' && opsLoginCallback();
