@@ -1,7 +1,7 @@
-name: OBS chat isolation
+name: OBS automatic refresh
 on:
   push:
-    branches: [stage-obs-chat-1218]
+    branches: [stage-obs-refresh-1218]
 permissions:
   contents: read
 jobs:
@@ -54,6 +54,8 @@ jobs:
           php -S 127.0.0.1:8765 -t public public/index.php >var/server.log 2>&1 &
           trap 'grep -E "exception|Fatal" var/server.log | tail -4 || true' EXIT
           php -l app/control_v1.php
+          php -l app/panel.php
+          node --check public/assets/site.v4.js
           /tmp/ui/bin/python - <<'PY'
           import json,hashlib,secrets,subprocess,time
           from pathlib import Path
@@ -92,6 +94,18 @@ jobs:
                       return r.abort()
                   r.continue_()
               page.route('**/*',route)
+              stream=link('stream')
+              page.set_viewport_size(dict(width=300,height=160))
+              for target in [track,stream,chat]:
+                  assert page.goto(target).status==200
+                  version=page.locator('#obs').get_attribute('data-version')
+                  assert version
+                  assert page.request.get(target+'?data=1&obsVersion='+version).json()['obsVersion']==version
+                  assert 'obs-frame.css' in page.request.get(target+'?data=1').json()['html']
+                  page.evaluate("document.querySelector('#obs').dataset.version='previous'")
+                  page.wait_for_function("document.querySelector('#obs')?.dataset.version==='20261218-2'")
+                  assert page.url==target
+              print('Automatic widget updates passed')
               for m in ['open','notice','closed']:
                   mode(m)
                   response=page.goto(chat)
@@ -106,8 +120,28 @@ jobs:
                   assert login.status==(503 if m=='closed' else 200)
                   assert ('OBS-NOTICE-TEST' in login.text())==(m!='open')
                   print('Chat and site passed',m)
-              send(2)
-              page.get_by_text('chat-test-2',exact=True).wait_for()
+              for n in range(2,56):send(n)
+              page.get_by_text('chat-test-55',exact=True).wait_for()
+              def layout():
+                  page.evaluate('document.fonts.ready')
+                  page.wait_for_timeout(150)
+                  return page.evaluate('''() => {
+                      const root=document.querySelector('#obs'), line=root.querySelector('.chat-line:last-child');
+                      const r=line.getBoundingClientRect();
+                      return [Math.round(r.bottom),innerHeight,document.documentElement.scrollHeight,document.documentElement.scrollWidth,innerWidth,getComputedStyle(root).overflowY]
+                  }''')
+              for width,height in [(300,160),(180,110),(640,540)]:
+                  page.set_viewport_size(dict(width=width,height=height))
+                  result=layout()
+                  print('Chat bounds',result)
+                  assert height-13<=result[0]<=height and result[2]<=height and result[3]<=width and result[5] in ['hidden','clip']
+              assert page.locator('#obs .chat-line').count()==50
+              # Simulate the HTML received by a source already open before the upgrade.
+              legacy=page.request.get(chat+'?data=1').json()['html']
+              page.evaluate('''html=>{document.querySelectorAll('link[href*="obs-frame"]').forEach(el=>el.remove());document.querySelector('#obs').innerHTML=html}''',legacy)
+              page.wait_for_function("getComputedStyle(document.querySelector('#obs')).display==='flex'")
+              assert layout()[0]>=height-13
+              print('Chat resizing and existing sources passed')
               assert page.request.get(url+'/panel').status==503
               assert page.request.get(url+'/api/live').status==503
               assert page.request.post(chat).status==503
