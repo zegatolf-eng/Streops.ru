@@ -28,8 +28,7 @@ function artistPicker(array $ch,array $profile): string {
 function mixAiPanel(array $ch,array $profile): string {
     $opt=mixAiOptions($ch);
     $names=similarArtists($ch,$profile);
-    $link='<a href="/panel/settings?tab=integrations#mix-ai">'.($opt?'Настройки ИИ':'Подключить ИИ').'</a>';
-    if (!$opt) return '<div class="artist-ai"><small>Найти похожих исполнителей с помощью ИИ</small>'.$link.'</div>';
+    if (!$opt) return '';
     $quota=mixQuotaText($ch,$full);
     $octav=octavEnabled($ch);
     $out='<div class="artist-ai"><b>Похожие исполнители</b><small>'.h($quota).'</small>';
@@ -40,7 +39,7 @@ function mixAiPanel(array $ch,array $profile): string {
         $out.='<div hidden>'.actionForm('mix-sync',hidden('batch',$feedback['revision']),'mix-sync').'</div>';
     if (!$profile['artists'] && !$profile['genres'] && !($octav && (pref($ch,'song-favorites') || !empty($feedback['recent'])))) $out.='<small>Сначала сохраните артистов или жанры в «Моих вкусах».</small>';
     elseif ($full) $out.='<small>Лимит AI исчерпан. Обычный подбор доступен.</small>';
-    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, до 60 последних дизлайков, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? '.(!empty($opt['shared'])?'Запрос оплатит STREOPS.':'Один платный запрос с вашего баланса API.'));
+    else $out.=actionForm('mix-ai',hidden('provider',$opt['provider']??'openai').hidden('send_feedback','1').btn($names?'Обновить с ИИ':'Подобрать с ИИ'),'','Отправить вкусы и, для OctavAPI, все избранные песни, до 60 последних дизлайков, недавние реакции и прошлые рекомендации в '.mixAiName($opt).'? Запрос будет учтён в лимите канала.');
     if ($names) $out.='<div class="artist-results"><span>'.h(implode(' · ',$names)).'</span><button type="button" class="button" data-open-dialog="mix-dialog" data-show-ai>Выбрать артистов</button></div>';
     return $out.'</div>';
 }
