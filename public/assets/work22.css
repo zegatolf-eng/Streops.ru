@@ -1,0 +1,56 @@
+.scale-choice{display:none}
+@media(min-width:1050px) and (pointer:fine){
+ body.panel,body.ops22{zoom:.8}
+ body.panel[data-scale="90"]{zoom:.9}
+ body.panel[data-scale="100"]{zoom:1}
+ body.panel .dashboard{max-width:2150px;--rail-height:calc(125dvh - 126px);margin-inline:auto}
+ body.panel[data-scale="90"] .dashboard{--rail-height:calc(111dvh - 126px)}
+ body.panel[data-scale="100"] .dashboard{--rail-height:calc(100dvh - 126px)}
+ body.panel .dashboard.has-aside{grid-template-columns:minmax(0,1fr) clamp(340px,30vw,490px)}
+ body.panel .scale-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;font-size:14px}
+ .scale-choice select{width:auto;padding:7px 12px;min-height:36px}
+ body.panel dialog{max-height:90vh}
+ body.panel .music-page{height:100%;width:100%}
+}
+.ops22 .svc{border-top:1px solid #353535;padding:18px 0}
+.svc summary{cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:650}
+.svc summary:after{content:'+';font-size:22px}
+.svc[open] summary:after{content:'−'}
+.svc summary small{color:#aaa;margin-left:auto}
+.svc code,.dashboard-settings code{overflow-wrap:anywhere;white-space:normal}
+.ops22 .svc .operation{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}
+.ops22 .svc input:not([type=checkbox]),.svc select{box-sizing:border-box;width:100%;padding:12px;background:#111;border:1px solid #484848;color:white;border-radius:10px}
+.ops22 .svc input[type=checkbox]{width:18px;height:18px}
+.auth-card .email-login{margin-top:20px;padding-top:18px;border-top:1px solid #333}
+.auth-card .auth-links{display:flex;flex-wrap:wrap;gap:12px}
+.auth-card .auth-links a{font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.auth-page .auth-wrap{height:auto;overflow:visible}
+.dashboard-settings details{padding-block:14px;border-bottom:1px solid #292929}
+.dashboard-settings summary{cursor:pointer}
+.dashboard-settings details form{margin-top:12px;max-width:560px}
+.editor22,.design22,.fields22{display:grid;gap:18px;min-width:0}
+.widget22{container-type:inline-size}
+.presets22,.editor22 .actions{display:flex;gap:8px;flex-wrap:wrap}
+.panel .presets22 .button[aria-pressed=true]{background:white;color:#111}
+.design22{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start}
+.fields22{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.fields22 label{font-size:14px;min-width:0}
+.fields22 :is(input:not([type=checkbox]),select){width:100%;box-sizing:border-box;min-width:0;height:44px}
+.fields22 input[type=color]{padding:4px;cursor:pointer}
+.preview22{position:sticky;top:14px;background:radial-gradient(ellipse at 75% 15%,#4c4656,transparent 60%),linear-gradient(145deg,#272729,#101012);border:1px solid #494949;border-radius:18px;padding:18px;min-width:0}
+.preview22 small{color:#ddd}
+#sample22{display:flex;flex-direction:column;justify-content:flex-end;min-height:235px;overflow-wrap:anywhere;margin-top:20px}
+@container(max-width:850px){.design22{grid-template-columns:100%}.fields22{grid-template-columns:repeat(2,minmax(0,1fr))}.preview22{position:static}.editor22{grid-template-columns:100%}}
+:is(#obs,#sample22).chat22{gap:var(--w-gap)}
+:is(#obs,#sample22).chat22 .chat-line{
+ padding:.36em .65em;color:var(--w-fg);background:var(--w-fill);font:500 var(--w-size)/1.34 var(--w-font);border:var(--w-stroke) solid var(--w-border);border-radius:var(--w-radius);text-shadow:none;overflow-wrap:anywhere
+}
+:is(#obs,#sample22).chat22[data-edge=left] .chat-line{border-width:0 0 0 var(--w-stroke)}
+:is(#obs,#sample22).chat22[data-edge=bottom] .chat-line{border-width:0 0 var(--w-stroke)}
+:is(#obs,#sample22).chat22.w-shadow .chat-line{text-shadow:0 1px 3px #000,0 1px 6px #000}
+:is(#obs,#sample22).chat22 .chat-line p{color:inherit;font:inherit;margin:0}
+.chat22 .chat-line b{color:var(--w-name);font-weight:800}
+.chat22 .chat-line .twitch-badge{width:var(--w-badgeSize);height:var(--w-badgeSize);border-radius:0}
+.chat22:not(.w-names) .chat-line b,.chat22:not(.w-clock) .chat-line small,.chat22:not(.w-badges) .twitch-badges,.chat22 .chat-line[hidden]{display:none!important}
+.chat22.w-inline .chat-line p{display:inline;margin-left:.3em!important}
+.chat22.w-inline .chat-line b:after{content:':'}
