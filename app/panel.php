@@ -127,6 +127,7 @@ function panelPost(array $u,array $ch): never {
     }
     if(str_starts_with($action,'account-')){requirePermission($ch,'owner');accountChange($u,$action);}
     if(in_array($action,['da-connect','da-disconnect'],true))daAction($ch,$action);
+    if(in_array($action,['widget','widget-revoke','widget-style'],true))requirePermission($ch,'owner');
     if($action==='widget-style')saveWidgetStyle($ch);
     if ($action==='channel-switch') switchChannel($u);
     if (in_array($action,['mix-ai-settings','mix-ai','mix-sync','artist-ai'],true)) mixAiAction($ch,$action);
@@ -204,11 +205,11 @@ function panelPost(array $u,array $ch): never {
         $raw=token();
         sql('INSERT INTO widgets VALUES (?,?,?) ON DUPLICATE KEY UPDATE hash=VALUES(hash)',[$cid,$kind,hash('sha256',$raw)]);
         $_SESSION['widget_once']=appUrl().'/widget/'.$raw;
-        go('/panel/widgets');
+        go('/panel/widgets?kind='.rawurlencode(post('kind')));
     }
     if ($action==='widget-revoke') {
         sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,post('kind')]);
-        go('/panel/widgets');
+        go('/panel/widgets?kind='.rawurlencode(post('kind')));
     }
     if ($action==='library') libraryManage($ch);
     if ($action==='music-audio') {
@@ -501,7 +502,7 @@ function visibleChat(array $ch,int $after=0): array {
     ) ORDER BY e.id $order LIMIT 50",[$ch['id'],$after])->fetchAll();
 }
 // Bump when widget assets or the document shell changes. URLs issued to OBS stay stable.
-const OBS_REVISION = '20261222-1';
+const OBS_REVISION = '20261222-2';
 function widgetResponse(string $hash): never {
     $style='<link rel="stylesheet" href="/assets/obs-frame.css?v='.OBS_REVISION.'">';
     header('X-Robots-Tag: noindex, nofollow');
@@ -559,7 +560,8 @@ function widgetResponse(string $hash): never {
             });
         }
         $playing=row("SELECT id,title,video_id,url FROM tracks WHERE channel_id=? AND status='playing' LIMIT 1",[$record['id']]);
-        $html='<div class="obs-track">'.($playing && $obsClient?coverTag($record,$playing,$client,true):'').'<h2>'.h($playing['title']??'Очередь пуста').'</h2>'.'</div>';
+        $design=studioDesign($record,'track');
+        $html=studioBlock('track',$design,$playing??[],($playing && $obsClient && $design['cover'])?coverTag($record,$playing,$client,true):'');
         $output=musicOutput($record);
         if ($playing && audioTrack($playing) && $obsClient && $output['mode']==='obs' && $output['client']===$client) {
             $auto=mixOptions($record);
@@ -568,9 +570,8 @@ function widgetResponse(string $hash): never {
         }
     }
     if ($record['kind']==='stream') {
-        $stream=data($record['stream_json']);
-        $html='<h2>'.h($stream['title']??($record['stream_checked']?'Вне эфира':'Нет данных')).'</h2>';
-        if ($stream) $html.='<p>'.h($stream['viewer_count']).' зрителей</p>';
+        $fresh=$record['twitch_id'] && $record['stream_checked'] && strtotime($record['stream_checked'].' UTC')>=time()-180;
+        $html=studioBlock('stream',studioDesign($record,'stream'),$fresh?data($record['stream_json']):[],'',$fresh?'Вне эфира':'Нет данных');
     }
     if (query('data')==='1') {
         $audio=null;
