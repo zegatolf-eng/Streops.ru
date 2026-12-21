@@ -44,11 +44,12 @@ function emailField(): string {
     if (strlen($email)>254 || !filter_var($email,FILTER_VALIDATE_EMAIL)) throw new UserError('Введите действующий адрес почты.');
     return $email;
 }
-function logIn(int $uid): never {
+function logIn(int $uid,?int $expectedVersion=null): never {
     $admin=($_SESSION['ops_login']??0)>time();
     if (!session_regenerate_id(true)) throw new RuntimeException('Session renewal failed');
     $_SESSION=['uid'=>$uid,'sid'=>token(),'csrf'=>token()];
-    atomic(function() use($uid){
+    atomic(function() use($uid,$expectedVersion){
+        if($expectedVersion!==null && (int)(row('SELECT auth_version FROM users WHERE id=? FOR UPDATE',[$uid])['auth_version']??-1)!==$expectedVersion){$_SESSION=['csrf'=>token()];throw new UserError('Войдите заново.');}
         $ch=row('SELECT id FROM channels WHERE owner_id=? FOR UPDATE',[$uid]);
         if (!$ch || !empty(pref($ch,'owner-policy')['blocked'])) {
             $_SESSION=['csrf'=>token()];
@@ -99,6 +100,7 @@ function twoFactorPost(): never {
     }
     if (!$ok) throw new UserError('Код недействителен или уже использован.');
     unset($_SESSION['pending']);
+    if(!empty($grant['emailLogin']))logIn($uid,(int)$grant['version']);
     bindSignedInTwitchChannel($uid,$grant);
     logIn($uid);
 }
