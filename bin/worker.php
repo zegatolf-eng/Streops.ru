@@ -10,7 +10,7 @@ if (($argv[1]??'')==='--check') {
 }
 if (count($argv)!==1) { fwrite(STDERR,"Usage: php bin/worker.php [--check]\n"); exit(2); }
 require __DIR__.'/../app/bootstrap.php';
-require ROOT.'/app/auth.php';
+require ROOT.'/app/auth_v1.php';
 require ROOT.'/app/twitch.php';
 require ROOT.'/app/panel.php';
 require ROOT.'/app/emotes.php';
@@ -21,9 +21,6 @@ $lock=@fopen(ROOT.'/var/worker.lock','c');
 if (!$lock) { error_log('STREOPS: worker lock unavailable'); exit(1); }
 if (!flock($lock,LOCK_EX|LOCK_NB)) exit;
 $deadline=microtime(true)+43;
-// Handle viewer requests and moderation before optional catalog/AI work.
-workProviderJobs($deadline);
-
 if (mailReady()) {
     foreach (sql('SELECT * FROM mail_queue WHERE attempts<6 AND next_attempt<=UTC_TIMESTAMP() ORDER BY id LIMIT 10')->fetchAll() as $mail) {
         if (microtime(true)>$deadline-12) break;
@@ -32,6 +29,22 @@ if (mailReady()) {
             sql('UPDATE mail_queue SET attempts=attempts+1,next_attempt=? WHERE id=?',[future(60*(2**$mail['attempts'])),$mail['id']]);
             error_log('STREOPS: SMTP queue attempt failed');
         }
+    }
+}
+try { daWorker(min($deadline,microtime(true)+12)); }catch(Throwable){error_log('DonationAlerts sync failed');}
+// Handle viewer requests and moderation before optional catalog/AI work.
+workProviderJobs($deadline);
+
+if(twitchReady()){
+    try{refreshBadgeCatalog('');}catch(Throwable){error_log('STREOPS: global badges unavailable');}
+    $badgeCursor=ROOT.'/var/badge-cursor';
+    $after=is_file($badgeCursor)?(int)file_get_contents($badgeCursor):0;
+    $ids=sql('SELECT id,twitch_id FROM channels WHERE twitch_id IS NOT NULL AND id>? ORDER BY id LIMIT 15',[$after])->fetchAll();
+    if(!$ids)file_put_contents($badgeCursor,'0',LOCK_EX);
+    foreach($ids as $entry){
+        if(microtime(true)>$deadline-12)break;
+        try{refreshBadgeCatalog((string)$entry['twitch_id']);}catch(Throwable){error_log('STREOPS: channel badges unavailable');}
+        file_put_contents($badgeCursor,(string)$entry['id'],LOCK_EX);
     }
 }
 try {
@@ -63,13 +76,6 @@ try { waveRefreshReleases($deadline); }
 catch (Throwable) { error_log('STREOPS: music releases unavailable'); }
 try { refreshArtistCharts($deadline); }
 catch (Throwable $e) { error_log('STREOPS: artist chart unavailable'); }
-if ($channel && twitchReady()) {
-    foreach (['',(string)$channel['twitch_id']] as $owner) {
-        if (microtime(true)>$deadline-8) break;
-        try { refreshBadgeCatalog($owner); }
-        catch (Throwable $e) { error_log('STREOPS: Twitch badge refresh failed'); }
-    }
-}
 refreshProviderSets(null,$deadline);
 if ($channel) refreshProviderSets($channel,$deadline);
 if (twitchReady()) {
