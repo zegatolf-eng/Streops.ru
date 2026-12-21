@@ -1,0 +1,214 @@
+name: Accounts and studio
+on:
+  push:
+    branches: [stage-account-services-1222]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          node --check public/assets/work22.js
+          for f in app/*.php bin/worker.php; do php -l "$f" >/dev/null; done
+          for file in public/index.php app/{owner,owner_view}.php; do php -l "$file"; done
+          for f in app/{views_v1,radio_view,music_view,orbit_error}.php; do php -l "$f"; done
+          for f in app/{covers,catalogs,library,listening,views}.php; do php -l "$f"; done
+          base64 -d tests/note.b64 > public/assets/music/note-d99c28a867.webp
+          php tests/studio-song-test.php
+          base64 -d tests/errors-v1.b64 > public/assets/errors-v1.webp
+          php tests/auth-maintenance-test.php
+          sudo systemctl start mysql
+          export MYSQL_PWD=root
+          mysql -uroot -e 'CREATE DATABASE owner_ci CHARACTER SET utf8mb4'
+          for file in db/00{1,2,3,4}.sql; do mysql -uroot owner_ci < "$file"; done
+          mkdir -p var/php-sessions
+          python3 -m venv /tmp/ui
+          /tmp/ui/bin/pip install -q playwright==1.55.0
+          cat > .env <<EOF
+          APP_URL=http://127.0.0.1:8765
+          MAIL_HOST=test.example.org
+          MAIL_FROM_ADDRESS=no-reply@example.org
+          DB_HOST=127.0.0.1
+          DB_DATABASE=owner_ci
+          DB_USERNAME=root
+          DB_PASSWORD=root
+          APP_KEY="$(openssl rand -base64 32)"
+          EOF
+          sed -i 's/^APP_KEY="\(.*\)"$/APP_KEY=\1/' .env
+          php <<'PHP'
+          <?php
+          require 'app/bootstrap.php';
+          require 'app/control_v1.php';
+          require 'app/auth_v1.php';
+          [$secret]=totpSecret();
+          [$admin]=totpSecret();
+          sql('INSERT INTO users(id,name,email,password,totp) VALUES (1,?,?,?,?)',['owner','test@example.invalid','unused',seal($secret)]);
+          sql('INSERT INTO channels(id,owner_id) VALUES(1,1)');
+          sql('INSERT INTO twitch_accounts VALUES(?,?,?)',[OPS_OWNER,1,OPS_LOGIN]);
+          session_save_path(ROOT.'/var/php-sessions');
+          startSession();
+          $_SESSION['pending']=[1,time()+300,['version'=>0,'login'=>OPS_LOGIN,'id'=>OPS_OWNER,'credentials'=>seal('{}')]];
+          $_SESSION['ops_login']=time()+300;
+          opsSave(['mode'=>'open','step'=>0,'version'=>1,'text'=>'','audit'=>[],'seed'=>seal($admin)]);
+          file_put_contents('var/fixture',j([session_id(),$secret,$admin]));
+          PHP
+          php -S 127.0.0.1:8765 -t public public/index.php >var/server.log 2>&1 &
+          trap 'grep -E "exception|Fatal" var/server.log | tail -4 || true' EXIT
+          /tmp/ui/bin/python - <<'PY'
+          import json,hmac,time,base64
+          from playwright.sync_api import sync_playwright
+          def code(seed):
+              sig=hmac.digest(base64.b64decode(seed),int(time.time()/30).to_bytes(8,'big'),'sha1')
+              n=sig[-1]&15
+              return '%06d'%((int.from_bytes(sig[n:n+4],'big')&0x7fffffff)%1000000)
+          sid,first,second=json.load(open('var/fixture'))
+          url='http://127.0.0.1:8765'
+          with sync_playwright() as p:
+              b=p.chromium.launch(channel='chrome',args=['--no-sandbox'])
+              page=b.new_page()
+              page.set_default_timeout(6000)
+              page.context.add_cookies([dict(name='streops',value=sid,url=url)])
+              page.route('**/*',lambda r:r.continue_() if r.request.resource_type=='document' else r.abort())
+              page.goto(url+'/two-factor')
+              token=page.locator('input[name=csrf]').first.input_value()
+              for origin,t in [('null',token),('https://foreign.invalid',token),(url,'invalid')]:
+                  assert page.request.post(url+'/two-factor',headers={'Origin':origin},form={'csrf':t}).status==403
+              print('Foreign, null and wrong CSRF rejected')
+              for secret,target in [(first,'/admin'),(second,'/admin?users=1')]:
+                  if secret==second:page.goto(url+'/admin?users=1')
+                  page.locator('input[name=code]').fill(code(secret))
+                  with page.expect_response(lambda r:r.request.method=='POST') as resp:
+                      page.locator('form:has(input[name=code]) button').click()
+                  print('POST',resp.value.status,resp.value.request.headers.get('origin'))
+                  assert resp.value.status==303
+                  page.wait_for_url(url+target)
+              page.locator('input[name=search]').fill('owner')
+              page.locator('button:has-text("Найти")').click()
+              page.locator('a.person').first.wait_for()
+              print('Owner login, unlock and search passed')
+              page.unroute_all()
+              def route(r):
+                  from urllib.parse import urlsplit
+                  from pathlib import Path
+                  import mimetypes
+                  path=urlsplit(r.request.url).path
+                  if not r.request.url.startswith(url+'/'):return r.abort()
+                  if path.startswith('/assets/'):
+                      file=Path('public'+path)
+                      if file.is_file():return r.fulfill(body=file.read_bytes(),content_type=mimetypes.guess_type(file)[0] or 'application/octet-stream')
+                      return r.abort()
+                  r.continue_()
+              page.route('**/*',route)
+              page.set_default_timeout(14000)
+              page.on('pageerror',lambda e: print('JS Error:',str(e)[:120]))
+              for width in [390,1440]:
+                  page.set_viewport_size({'width':width,'height':900})
+                  response=page.goto(url+'/no-such-page')
+                  assert response.status==404 and page.locator('.signal-art.tv').is_visible()
+                  assert page.evaluate('document.documentElement.scrollWidth')<=width
+              assert page.request.get(url+'/api/absent').status==404
+              response=page.goto(url+'/panel/music')
+              print('music response',response.status)
+              assert response.status==200
+              page.locator('#mix-dialog[open]').wait_for()
+              find=page.locator('streops-artists input[name=extra]')
+              find.fill('Test Band Alpha, Test Band Beta')
+              find.press('Enter')
+              tags=page.locator('.taste-tag')
+              assert tags.count()==2
+              page.locator('.taste-reset').click()
+              assert tags.count()==0
+              page.locator('.taste-reset').click()
+              assert tags.count()==2
+              tags.last.click()
+              assert tags.count()==1
+              page.locator('[data-mix-pane=genres]').first.click()
+              page.locator('[data-pane=genres] .mix-chips input').first.check()
+              print('TEST before',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'))
+              page.locator('.artist-save button').click()
+              page.locator('#mix-dialog[open]').wait_for(state='hidden')
+              print('Music save passed')
+              page.reload()
+              import subprocess
+              print('TEST sql',subprocess.check_output(['mysql','-uroot','owner_ci','-e',"SELECT JSON_EXTRACT(value,'$.artists') FROM preferences WHERE name='song-taste'"]).decode().strip().replace('\n',' '))
+              for width in [1440,390,320]:
+                  page.set_viewport_size({'width':width,'height':900})
+                  page.locator('.taste-links [data-mix-pane=artists]').click()
+                  print('TEST reload',tags.all_text_contents(),page.locator('[data-artist-values] input').evaluate_all('els=>els.map(e=>e.value)'),page.locator('[data-pane=genres] input:checked').count())
+                  assert tags.count()==1 and 'Test Band Alpha' in tags.first.text_content()
+                  assert page.locator('[data-pane=genres] input:checked').count()==1
+                  assert page.evaluate("document.querySelector('#mix-dialog').getBoundingClientRect().width<=innerWidth")
+                  page.keyboard.press('Escape')
+                  page.locator('[data-open-dialog=song-settings]').first.click()
+                  page.locator('#song-settings[open]').wait_for()
+                  page.keyboard.press('Escape')
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+                  for target in ['song-favorites','song-history','library-dialog']:
+                      page.locator('.music-head [data-open-dialog='+target+']').click()
+                      page.locator('#'+target+'[open]').wait_for()
+                      page.keyboard.press('Escape')
+                  assert page.locator('.deck-art img').evaluate('el=>el.naturalWidth===480')
+                  img=page.locator('.deck-art img')
+                  assert img.get_attribute('src')=="/assets/music/note-d99c28a867.webp"
+                  img.evaluate("el=>{el.dataset.imageFallback=el.getAttribute('src');el.src='/assets/test-not-found.jpg'}")
+                  page.wait_for_function("() => {let el=document.querySelector('.deck-art img');return el.src.endsWith('/assets/music/note-d99c28a867.webp')&&el.complete&&el.naturalWidth===480}")
+                  print('Cover fallback passed',width)
+                  print('Music controls passed',width)
+              page.context.set_offline(True)
+              page.locator('#connection-state').wait_for()
+              page.context.set_offline(False)
+              page.locator('#connection-state').wait_for(state='hidden')
+              print('Connection notice passed')
+              page.set_viewport_size({'width':1440,'height':900})
+              assert page.goto(url+'/admin?view=services').status==200
+              assert page.locator('input[name=service]').count()>=3
+              assert page.goto(url+'/panel/widgets').status==200
+              assert page.locator('.presets22 button').count()==7
+              page.locator('.presets22 button').last.click()
+              page.locator('input[name=radius]').fill('17')
+              page.get_by_text('Сохранить оформление',exact=True).click()
+              page.wait_for_load_state()
+              page.reload()
+              assert page.locator('input[name=radius]').input_value()=='17'
+              print('Services and 7 widget themes passed')
+              import re
+              def php(expr):
+                  return subprocess.check_output(['php','-r',"require 'app/bootstrap.php';"+expr]).decode().strip()
+              php("""require 'app/panel.php'; require 'app/emotes.php';
+              $ch=['id'=>1]; $a=['cursor'=>0];$n=['cursor'=>3];
+              setPref($ch,'donation-alerts',$a);
+              $d=['id'=>3,'amount'=>'12','currency'=>'RUB'];
+              if(!daSave($ch,$a,$n,[$d,$d])||daSave($ch,$a,$n,[$d])||count(sql("SELECT id FROM events WHERE kind='da.donation'")->fetchAll())!==1)exit(1);
+              sql("UPDATE channels SET twitch_id='111' WHERE id=1");
+              file_put_contents(badgeFile(''),j(['winter/2'=>['global','Winter'],'subscriber/1'=>['other','Other']]));
+              file_put_contents(badgeFile('111'),j(['subscriber/1'=>['custom','Custom']]));
+              $html=renderChatBadges([['set_id'=>'winter','id'=>'2'],['set_id'=>'subscriber','id'=>'1']],1);
+              if(!str_contains($html,'Winter')||!str_contains($html,'Custom')||str_contains($html,'Other'))exit(2);
+              """)
+              print('Seasonal, channel badge precedence and donation deduplication passed')
+              pg=b.new_page()
+              pg.route('**/*',route)
+              pg.set_default_timeout(5000)
+              email='tester@example.org'
+              def submit(path,expected=303,**fields):
+                  pg.goto(url+path)
+                  csrf=pg.locator('input[name=csrf]').first.input_value()
+                  res=pg.request.post(url+path,form=dict(csrf=csrf,**fields),headers={'Origin':url},max_redirects=0)
+                  print(path,res.status)
+                  assert res.status==expected
+              for request,action,pwd in [('/register','/verify','NewPass12345!'),('/forgot','/reset','BetterPass12345!')]:
+                  submit(request,email=email)
+                  key=php("echo unseal(row('SELECT message FROM mail_queue ORDER BY id DESC LIMIT 1')['message']);").split('?token=')[-1]
+                  assert len(key)==64
+                  submit(action,token=key,password=pwd,repeat=pwd)
+                  submit(action,422,token=key,password=pwd,repeat=pwd)
+              submit('/login',email=email,password=pwd)
+              pg.goto(url+'/panel')
+              assert 'Подключите канал' in pg.locator('body').inner_text()
+              assert pg.request.get(url+'/api/live').status==403
+              print('Account activation, recovery, replay rejection and channel gate passed')
+              b.close()
+          PY
