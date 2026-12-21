@@ -87,6 +87,7 @@ function opsUpdate():never {
   if(!opsOwner(user()))throw new UserError('Войдите снова под аккаунтом владельца.');
   $s=opsRead();
   if(post('version')!==(string)$s['version'])throw new UserError('Настройки изменились. Откройте управление заново.');
+  if(post('op')==='service')saveService($s);
   if(post('op')!=='') ownerChange($s,post('op'));
   $mode=post('mode');$text=trim(post('message'));
   if(!in_array($mode,['open','notice','closed'],true)||!mb_check_encoding($text,'UTF-8')||mb_strlen($text)>280||($mode==='notice'&&$text===''))throw new UserError('Проверьте режим и текст объявления до 280 символов.');
@@ -111,6 +112,7 @@ function opsPage(array $s,array $u):never {
  header('X-Robots-Tag: noindex');
  header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  $labels=['open'=>'Открыт','notice'=>'Открыт с объявлением','closed'=>'Только главная'];
+ if(query('view')==='services')servicesAdmin($s);
  if(query('users')==='1') ownerUI($s,$u);
  if(query('view')==='log')adminRender('clock','Журнал сайта','<section>'.adminHistory($s,$labels,100).'</section>');
  if(query('view')!=='site') adminOverview($s,$labels);
