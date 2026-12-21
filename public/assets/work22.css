@@ -86,3 +86,12 @@ body.widget #obs .studioCard.obs-track .track-art,.studioCard [data-part=cover] 
 .studioCard[data-idle="1"] i{opacity:.45}
 .studioCard [data-part=bars]{width:1em;height:1em;background:currentColor;clip-path:polygon(0 40%,20% 40%,20% 100%,40% 100%,40% 0,60% 0,60% 100%,80% 100%,80% 23%,100% 23%,100% 100%,0 100%)}
 @container(max-width:540px){.tabs23 a,.modes23 a{font-size:14px;padding:8px}.modes23 small{width:100%;margin-top:8px}.widget22 .fields22{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.widget22 .obsLinks{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px 0;border-bottom:1px solid #333}
+.widget22 .obsLinks small{display:block;color:#b8b8ba;margin-top:4px}
+.widget22 .obsLinks details{flex:1 1 100%;min-width:0}
+.widget22 .obsLinks summary{color:#ccc;cursor:pointer;padding:4px 0}
+.widget22 .obsLinks summary:hover{color:white}
+.widget22 .obsLinks input{width:100%;min-width:0;box-sizing:border-box;margin:8px 0}
+.widget22 .obsLinks form{margin:0}
+.widget22 #obsCopyStatus:empty{display:none}
+.widget22 .obsReplace .actions{margin-top:12px}
