@@ -1,7 +1,7 @@
 name: Accounts and studio
 on:
   push:
-    branches: [stage-account-services-1222]
+    branches: [stage-widget-studio-1222]
 permissions:
   contents: read
 jobs:
@@ -166,8 +166,9 @@ jobs:
               assert page.goto(url+'/admin?view=services').status==200
               assert page.locator('input[name=service]').count()>=3
               assert page.goto(url+'/panel/widgets').status==200
-              assert page.locator('.presets22 button').count()==7
-              page.locator('.presets22 button').last.click()
+              assert page.locator('.presets22 a').count()==7
+              page.locator('.presets22 a').last.click()
+              page.get_by_text('Настроить копию',exact=True).click()
               page.locator('input[name=radius]').fill('17')
               page.get_by_text('Сохранить оформление',exact=True).click()
               page.wait_for_load_state()
@@ -209,6 +210,44 @@ jobs:
               assert obs.evaluate('document.documentElement.scrollHeight<=innerHeight')
               print('OBS settings synced without URL change, badge switch and viewport passed')
               obs.close()
+              for kind in ['track','stream']:
+                  root=url+'/panel/widgets?kind='+kind
+                  page.goto(root)
+                  assert page.locator('.presets22 a').count()==7
+                  assert not page.locator('input[name=radius]').count()
+                  page.locator('.presets22 a').nth(2).click()
+                  page.get_by_text('Настроить копию',exact=True).click()
+                  assert page.locator('input[name=radius]').input_value()=='8'
+                  page.locator('input[name=radius]').fill('19')
+                  page.locator('input[name=hideIdle]').check()
+                  page.set_viewport_size(dict(width=390,height=900))
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),kind
+                  page.get_by_text('Сохранить оформление',exact=True).click()
+                  page.set_viewport_size(dict(width=1440,height=900))
+                  key=secrets.token_hex(32)
+                  php("sql('INSERT INTO widgets VALUES(1,?,?)',['"+kind+"',hash('sha256','"+key+"')]);")
+                  src=b.new_page(viewport=dict(width=420,height=240))
+                  src.route('**/*',route)
+                  assert src.goto(url+'/widget/'+key).status==200
+                  card=src.locator('#obs .studioCard')
+                  assert card.count()==1 and not card.is_visible()
+                  if kind=='stream':
+                      php("""sql("UPDATE channels SET stream_checked=UTC_TIMESTAMP(),stream_json=? WHERE id=1",[j(['title'=>'Today','viewer_count'=>123,'started_at'=>gmdate('c',time()-172)])]);""")
+                  else:
+                      php("""sql("INSERT INTO tracks(channel_id,status,position,title,url) VALUES(1,'playing',1,'Today','https://example.org/song')");""")
+                  expect(card).to_be_visible(timeout=14000)
+                  expect(card).to_have_css('border-radius','19px')
+                  assert 'Today' in card.inner_text()
+                  if kind=='stream':
+                      assert '123' in card.inner_text() and card.locator('[data-elapsed]').is_visible()
+                  page.goto(root)
+                  page.locator('.presets22 a').nth(2).click()
+                  page.get_by_text('Применить шаблон',exact=True).click()
+                  expect(card).to_have_css('border-radius','8px',timeout=12000)
+                  page.get_by_text('Кастомизация',exact=True).click()
+                  assert page.locator('input[name=radius]').input_value()=='19'
+                  src.close()
+                  print(kind,'template isolation, custom style, mobile and live update passed')
               page.goto(url+'/admin?view=services')
               form=page.locator('form:has(input[name=service][value=da])')
               dummy=secrets.token_hex(20)
