@@ -350,8 +350,10 @@ function widgetsScreen(array $ch): string {
     $main=paneTitle('Виджеты','Источники для OBS Studio');
     $once=$_SESSION['widget_once']??null; unset($_SESSION['widget_once']);
     if ($once) $main.='<section class="box content"><h2>Ссылка для OBS</h2><label>Скопируйте адрес источника<input id="widget-url" readonly value="'.h($once).'"></label><div class="actions"><button type="button" id="copy-widget" class="button">Копировать</button><a class="button" target="_blank" rel="noopener" href="'.h($once).'">Предпросмотр</a></div><p class="muted">Ссылка показывается один раз.</p></section>';
+    if(!allowed($ch,'owner'))return $main.'<p>Оформление и ссылки доступны владельцу канала.</p>';
     $main.=widgetEditor($ch);
     foreach (WIDGETS as $kind=>$title) {
+        if($kind!==(isset(WIDGETS[query('kind')])?query('kind'):'chat'))continue;
         $exists=row('SELECT kind FROM widgets WHERE channel_id=? AND kind=?',[$ch['id'],$kind]);
         $description=$exists?'Ссылка действует':'Ссылка ещё не выпущена';
         if ($kind==='track' && $exists) $description.=musicOutput($ch)['connected']?' · OBS подключён':' · ждём подключения OBS';
