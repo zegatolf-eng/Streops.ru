@@ -348,19 +348,9 @@ function viewerScreen(array $u,array $ch,bool $modal=false): string {
 require_once __DIR__.'/music_view.php';
 function widgetsScreen(array $ch): string {
     $main=paneTitle('Виджеты','Источники для OBS Studio');
-    $once=$_SESSION['widget_once']??null; unset($_SESSION['widget_once']);
-    if ($once) $main.='<section class="box content"><h2>Ссылка для OBS</h2><label>Скопируйте адрес источника<input id="widget-url" readonly value="'.h($once).'"></label><div class="actions"><button type="button" id="copy-widget" class="button">Копировать</button><a class="button" target="_blank" rel="noopener" href="'.h($once).'">Предпросмотр</a></div><p class="muted">Ссылка показывается один раз.</p></section>';
+    unset($_SESSION['widget_once']);
     if(!allowed($ch,'owner'))return $main.'<p>Оформление и ссылки доступны владельцу канала.</p>';
     $main.=widgetEditor($ch);
-    foreach (WIDGETS as $kind=>$title) {
-        if($kind!==(isset(WIDGETS[query('kind')])?query('kind'):'chat'))continue;
-        $exists=row('SELECT kind FROM widgets WHERE channel_id=? AND kind=?',[$ch['id'],$kind]);
-        $description=$exists?'Ссылка действует':'Ссылка ещё не выпущена';
-        if ($kind==='track' && $exists) $description.=musicOutput($ch)['connected']?' · OBS подключён':' · ждём подключения OBS';
-        $main.='<section class="box content section-head"><div><h2>'.h($title).'</h2><p>'.h($description).'</p></div><div class="actions">'.
-            actionForm('widget',hidden('kind',$kind).btn($exists?'Выпустить заново':'Выпустить ссылку',true),'',$exists?'Заменить действующую ссылку?':'').
-            ($exists?actionForm('widget-revoke',hidden('kind',$kind).btn('Отозвать'),'','Отозвать ссылку?'):'').'</div></section>';
-    }
     return $main.'<p><a href="/docs/obs">Инструкция для OBS →</a></p>';
 }
 function audienceGraph(array $series,array $dates): string {
