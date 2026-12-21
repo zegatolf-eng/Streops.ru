@@ -124,7 +124,7 @@ function widgetEditor(array $ch):string {
     $out='<section class="box content widget22"><nav class="tabs23" aria-label="Виджет">';
     foreach(['chat'=>'Чат','track'=>'Музыка','stream'=>'Статус трансляции'] as $k=>$label)
         $out.='<a href="/panel/widgets?kind='.$k.'"'.($k===$kind?' aria-current="page"':'').'>'.$label.'</a>';
-    $out.='</nav><div class="modes23"><a href="'.$base.'"'.(!$custom?' aria-current="page"':'').'>Шаблоны</a><a href="'.$base.'&amp;mode=custom"'.($custom?' aria-current="page"':'').'>Кастомизация</a><small>В OBS · '.h($s['active']==='custom'?'Свой стиль':$s['active']).'</small></div>';
+    $out.='</nav>'.widgetLinkTools($ch,$kind).'<div class="modes23"><a href="'.$base.'"'.(!$custom?' aria-current="page"':'').'>Шаблоны</a><a href="'.$base.'&amp;mode=custom"'.($custom?' aria-current="page"':'').'>Кастомизация</a><small>В OBS · '.h($s['active']==='custom'?'Свой стиль':$s['active']).'</small></div>';
     $meta=hidden('kind',$kind).hidden('preset',$custom?'custom':$name).hidden('rev',$s['rev']);
     $preview='<div class="preview22"><small>Предпросмотр · пример</small>';
     if($kind==='chat'){
@@ -156,4 +156,67 @@ function widgetEditor(array $ch):string {
     foreach($flags as $k=>$label)$t.='<label class="check"><input type="checkbox" name="'.$k.'" value="1"'.($d[$k]?' checked':'').'>'.$label.'</label>';
     $t.='</div></div><div class="actions">'.btn('Сохранить оформление',true).'<button type="reset" class="button">Отменить изменения</button></div>';
     return $out.'<p>Для этого виджета хранится один свой стиль. Сохранение заменит его и обновит OBS. Готовые шаблоны останутся прежними.</p>'.actionForm('widget-style',$t,'editor22').'</section>';
+}
+
+function storeWidgetLink(array $ch,string $kind,string $raw):void {
+    setPref($ch,'obs-link-'.$kind,['key'=>seal($raw)]);
+}
+function rememberWidgetLink(array $ch,string $hash):void {
+    // Migrate only an authenticated source, without changing its address or playback state.
+    $raw=basename((string)parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH));
+    if(!preg_match('/^[a-f0-9]{64}$/D',$raw)||!hash_equals($hash,hash('sha256',$raw)))return;
+    try{
+        atomic(function()use($ch,$hash,$raw){
+            $w=row('SELECT hash FROM widgets WHERE channel_id=? AND kind=? FOR UPDATE',[$ch['id'],$ch['kind']]);
+            if($w && $w['hash']===$hash && !pref($ch,'obs-link-'.$ch['kind']))storeWidgetLink($ch,$ch['kind'],$raw);
+        });
+    }catch(Throwable){error_log('STREOPS: widget link migration unavailable');}
+}
+function changeWidgetLink(array $ch,string $action):never {
+    requirePermission($ch,'owner');
+    $kind=post('kind');
+    if(!isset(WIDGETS[$kind]))throw new UserError('Неизвестный виджет.');
+    atomic(function()use($ch,$kind,$action){
+        $cid=$ch['id'];
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$cid]);
+        $w=row('SELECT hash FROM widgets WHERE channel_id=? AND kind=? FOR UPDATE',[$cid,$kind]);
+        if(post('expected')!==($w['hash']??'') || ($w && post('confirm')!=='yes'))
+            throw new UserError('Ссылка изменилась или действие не подтверждено. Обновите страницу виджетов.');
+        if($action==='widget-revoke'){
+            sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,$kind]);
+            sql('DELETE FROM preferences WHERE channel_id=? AND name=?',[$cid,'obs-link-'.$kind]);
+        }else{
+            $raw=token();
+            sql('INSERT INTO widgets VALUES (?,?,?) ON DUPLICATE KEY UPDATE hash=VALUES(hash)',[$cid,$kind,hash('sha256',$raw)]);
+            storeWidgetLink($ch,$kind,$raw);
+        }
+    });
+    flash($action==='widget-revoke'?'Ссылка отозвана.':'Ссылка готова. Скопируйте её в источник «Браузер» в OBS.');
+    go('/panel/widgets?kind='.$kind.(post('mode')==='custom'?'&mode=custom':''));
+}
+function widgetLinkTools(array $ch,string $kind):string {
+    if(!allowed($ch,'owner'))return '';
+    $w=row('SELECT hash FROM widgets WHERE channel_id=? AND kind=?',[$ch['id'],$kind]);
+    $fields=hidden('kind',$kind).hidden('expected',$w['hash']??'').hidden('mode',query('mode')==='custom'?'custom':'');
+    $url='';
+    if($w && ($key=pref($ch,'obs-link-'.$kind)['key']??'')){
+        try{
+            $raw=unseal($key);
+            if(hash_equals($w['hash'],hash('sha256',$raw)))$url=appUrl().'/widget/'.$raw;
+        }catch(Throwable){error_log('STREOPS: widget link unavailable');}
+    }
+    $status=$w?'Ссылка действует':'Для источника «Браузер»';
+    if($w && $kind==='track' && musicOutput($ch)['connected'])$status.=' · OBS подключён';
+    $body='<div class="obsLinks"><div><b>Ссылка OBS · '.h(WIDGETS[$kind]).'</b><small>'.h($status).'</small></div>';
+    if(!$w)return $body.actionForm('widget',$fields.btn('Создать ссылку',true)).'</div>';
+    if($url){
+        $body.='<div class="actions"><button type="button" class="button primary" id="obsCopy">Скопировать ссылку</button><a class="button" target="_blank" rel="noopener noreferrer" href="'.h($url).'">Открыть виджет</a></div>'.
+            '<details id="obsAddress"><summary>Показать ссылку</summary><input type="text" aria-label="Ссылка для OBS" readonly autocomplete="off" value="'.h($url).'"><small>Не показывайте адрес в эфире.</small></details><small role="status" id="obsCopyStatus"></small>';
+    }else{
+        $body.='<p>Старая ссылка по-прежнему работает. Запустите источник в OBS и обновите эту страницу через несколько секунд, чтобы скопировать адрес.</p>';
+    }
+    $body.='<details class="obsReplace"><summary>Создать новую ссылку или отозвать текущую</summary><p>Текущая ссылка перестанет работать во всех сценах. Для смены оформления заменять её не нужно.</p><div class="actions">';
+    foreach(['widget'=>'Создать новую ссылку','widget-revoke'=>'Отозвать ссылку'] as $action=>$title)
+        $body.=actionForm($action,$fields.hidden('confirm','yes').btn($title),'',$title.'? Старый адрес отключится сразу.');
+    return $body.'</div></details></div>';
 }
