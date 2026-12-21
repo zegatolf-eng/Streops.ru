@@ -203,7 +203,8 @@ jobs:
               page.locator('input[name=radius]').fill('8')
               page.locator('input[name=badges]').uncheck()
               page.get_by_text('Сохранить оформление',exact=True).click()
-              obs.wait_for_function("getComputedStyle(document.querySelector('.chat-line')).borderRadius==='8px'")
+              from playwright.sync_api import expect
+              expect(obs.locator(".chat-line")).to_have_css("border-radius","8px",timeout=12000)
               assert not obs.locator('.twitch-badge').is_visible()
               assert obs.evaluate('document.documentElement.scrollHeight<=innerHeight')
               print('OBS settings synced without URL change, badge switch and viewport passed')
