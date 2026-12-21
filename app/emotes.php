@@ -204,13 +204,23 @@ function refreshBadgeCatalog(string $owner): void {
     $items=[];
     foreach ($response['data'] as $set) {
         foreach ($set['versions'] as $version) {
-            $url=$version['image_url_2x']??$version['image_url_1x']??'';
+            $url='';
+            foreach(['image_url_2x','image_url_4x','image_url_1x'] as $field){
+                if(preg_match('~^https://static-cdn\.jtvnw\.net/badges/v1/[a-zA-Z0-9_-]+/[124]$~D',$version[$field]??'')){$url=$version[$field];break;}
+            }
             if (preg_match('~^https://static-cdn\.jtvnw\.net/badges/v1/[a-zA-Z0-9_-]+/[124]$~D',$url)) {
                 $items[$set['set_id'].'/'.$version['id']]=[$url,$version['title']??$set['set_id']];
             }
         }
     }
     if (!$items && ($owner==='' || $response['data'])) throw new RuntimeException('Invalid Twitch badges');
+    // Preserve recently retired seasonal art for messages still in the chat.
+    if(is_file($path)){
+        foreach(data(file_get_contents($path)) as $k=>$old){
+            if(isset($items[$k]) || ($old[2]??time())<time()-86400*30)continue;
+            $items[$k]=[$old[0],$old[1],$old[2]??time()];
+        }
+    }
     $tmp=tempnam(ROOT.'/var','badges-');
     try {
         if (!file_put_contents($tmp,j($items)) || !rename($tmp,$path)) throw new RuntimeException('Badge cache write failed');
@@ -244,7 +254,10 @@ function renderChatBadges(array $badges,int $channel): string {
     foreach ($badges as $badge) {
         $set=$badge['set_id']??'';
         $key=$set.'/'.($badge['id']??'1');
-        if (!isset($catalog[$key])) continue;
+        if (!isset($catalog[$key])) {
+            $html.='<span class="badge-missing22" title="'.h($set).'">'.h(mb_substr($set,0,20)).'</span>';
+            continue;
+        }
         [$src,$title]=$catalog[$key];
         $label=h($labels[$set]??$title);
         $html.='<img class="twitch-badge" width="18" height="18" src="'.h($src).'" alt="'.$label.'" title="'.$label.'">';
