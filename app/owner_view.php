@@ -16,12 +16,12 @@ function adminRender(string $tab,string $title,string $html):never {
     header('Referrer-Policy: strict-origin');
     header('X-Robots-Tag: noindex');
     $nav='';
-    foreach(['home'=>['','Обзор'],'people'=>['?users=1','Пользователи'],'site'=>['?view=site','Доступ к сайту'],'clock'=>['?view=log','Журнал']] as $key=>[$url,$text]){
+    foreach(['home'=>['','Обзор'],'people'=>['?users=1','Пользователи'],'lock'=>['?view=services','Сервисы и ключи'],'site'=>['?view=site','Доступ к сайту'],'clock'=>['?view=log','Журнал']] as $key=>[$url,$text]){
         $nav.='<a href="/admin'.$url.'"'.($tab===$key?' aria-current="page"':'').'>'.adminGlyph($key).$text.'</a>';
     }
     $notice=empty($_SESSION['ops_saved'])?'':'<p class="success" role="status">Изменения сохранены</p>';
     unset($_SESSION['ops_saved']);
-    $page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' · Streops</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/owner-v1.css"><body>
+    $page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' · Streops</title><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/owner-v1.css"><link rel="stylesheet" href="/assets/work22.css"><body class="ops22">
     <header><div><a class="brand" href="/admin"><svg width="32" height="30" viewBox="0 0 32 30" fill="currentColor" aria-hidden="true"><path d="M1 15 19 2H32L14 15ZM0 28 18 15H31L13 28Z"/></svg>Streops</a><span>Администрирование</span><a class="back" href="/panel">'.adminGlyph('back').'В кабинет</a></div></header>
     <div class="shell"><aside><nav aria-label="Управление">'.$nav.'</nav><div class="identity">'.adminGlyph('lock').'<div><b>'.h(OPS_LOGIN).'</b><small>Владелец</small></div></div></aside>
     <main><h1>'.h($title).'</h1>'.$notice.$html.'</main></div></body></html>';
