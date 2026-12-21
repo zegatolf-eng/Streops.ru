@@ -1,7 +1,7 @@
 name: Accounts and studio
 on:
   push:
-    branches: [stage-creator-mark-1222]
+    branches: [stage-widget-links-1222]
 permissions:
   contents: read
 jobs:
@@ -167,6 +167,30 @@ jobs:
               assert page.locator('input[name=service]').count()>=3
               assert page.locator('.identity .streops-admin-mark').is_visible()
               assert page.goto(url+'/panel/widgets').status==200
+              page.context.grant_permissions(['clipboard-read','clipboard-write'],origin=url)
+              page.on('dialog',lambda dialog:dialog.accept())
+              for kind in ['chat','track','stream']:
+                  root=url+'/panel/widgets?kind='+kind
+                  page.goto(root)
+                  page.get_by_role('button',name='Создать ссылку',exact=True).click()
+                  page.reload()
+                  old=page.locator('#obsAddress input').input_value()
+                  assert old.startswith(url+'/widget/') and len(old.split('/')[-1])==64
+                  page.bring_to_front()
+                  page.locator('#obsCopy').click()
+                  expect_copy=page.get_by_text('Ссылка скопирована',exact=True)
+                  expect_copy.wait_for()
+                  assert page.evaluate('navigator.clipboard.readText()')==old
+                  page.locator('.obsReplace summary').click()
+                  page.get_by_role('button',name='Создать новую ссылку',exact=True).click()
+                  current=page.locator('#obsAddress input').input_value()
+                  assert old!=current and page.request.get(old).status==404
+                  assert page.request.get(current).status==200
+                  page.locator('.obsReplace summary').click()
+                  page.get_by_role('button',name='Отозвать ссылку',exact=True).click()
+                  assert page.request.get(current).status==404
+                  print(kind,'create, clipboard, rotate and revoke passed')
+              page.goto(url+'/panel/widgets')
               assert page.locator('.presets22 a').count()==7
               page.locator('.presets22 a').last.click()
               page.get_by_text('Настроить копию',exact=True).click()
@@ -202,6 +226,10 @@ jobs:
               obs.locator('#obs.chat22 .chat-line').wait_for()
               assert obs.locator('.chat-line').evaluate("el=>getComputedStyle(el).borderRadius")=='17px'
               assert obs.locator('.twitch-badge').get_attribute('title')=='Winter'
+              page.reload()
+              assert page.locator('#obsAddress input').input_value()==url+'/widget/'+token
+              assert token not in php("""echo row("SELECT value FROM preferences WHERE name='obs-link-chat'")['value'];""")
+              print('Legacy link retained and sealed passed')
               assert obs.locator('.streops-admin-mark').is_visible()
               assert obs.locator('.streops-admin-mark').get_attribute('aria-label')=='Администратор Streops'
               php("""require 'app/control_v1.php';require 'app/panel.php';require 'app/emotes.php';
