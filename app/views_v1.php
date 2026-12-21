@@ -119,7 +119,7 @@ function authView(string $path,string $error=''): void {
     } elseif (twitchLoginReady()) {
         $form='<p>Подключите Twitch, чтобы управлять эфиром, чатом и музыкой в одном месте.</p><a class="button primary studio-login" href="/login/twitch">'.icon('twitch').' Войти через Twitch</a><small>При первом входе будет создан аккаунт Streops. Авторизация проходит на стороне Twitch.</small>';
     } else {
-        $form='<p class="muted">Вход станет доступен после настройки приложения Twitch.</p>';
+        $form='<p class="muted">Вход через Twitch временно недоступен. Вы можете войти по почте.</p>';
     }
     if(!$twoFactor){
         $form.='<form class="stack email-login" action="/login" method="post">'.csrf().field('Почта','email','email','autocomplete="email"').field('Пароль','password','password','autocomplete="current-password"').btn('Войти по почте',true).'</form><div class="auth-links"><a href="/register">Создать аккаунт</a><a href="/forgot">Забыли пароль?</a><a href="/resend">Повторить письмо</a></div>';
