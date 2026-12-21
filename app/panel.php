@@ -199,18 +199,7 @@ function panelPost(array $u,array $ch): never {
         sql('DELETE FROM sessions WHERE user_id=? AND id=? AND id<>?',[$uid,post('id'),$_SESSION['sid']]);
         go('/panel/settings?tab=security');
     }
-    if ($action==='widget') {
-        $kind=post('kind');
-        if (!isset(WIDGETS[$kind])) throw new UserError('Неизвестный виджет.');
-        $raw=token();
-        sql('INSERT INTO widgets VALUES (?,?,?) ON DUPLICATE KEY UPDATE hash=VALUES(hash)',[$cid,$kind,hash('sha256',$raw)]);
-        $_SESSION['widget_once']=appUrl().'/widget/'.$raw;
-        go('/panel/widgets?kind='.rawurlencode(post('kind')));
-    }
-    if ($action==='widget-revoke') {
-        sql('DELETE FROM widgets WHERE channel_id=? AND kind=?',[$cid,post('kind')]);
-        go('/panel/widgets?kind='.rawurlencode(post('kind')));
-    }
+    if(in_array($action,['widget','widget-revoke'],true))changeWidgetLink($ch,$action);
     if ($action==='library') libraryManage($ch);
     if ($action==='music-audio') {
         $level=filter_var(post('volume'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
@@ -510,8 +499,9 @@ function widgetResponse(string $hash): never {
     $style='<link rel="stylesheet" href="/assets/obs-frame.css?v='.OBS_REVISION.'">';
     header('X-Robots-Tag: noindex, nofollow');
     header('Referrer-Policy: no-referrer');
-    $record=row('SELECT w.kind,c.*,u.timezone FROM widgets w JOIN channels c ON c.id=w.channel_id JOIN users u ON u.id=c.owner_id WHERE w.hash=?',[$hash]);
+    $record=row('SELECT w.kind,c.*,u.timezone,p.name AS saved_link FROM widgets w JOIN channels c ON c.id=w.channel_id JOIN users u ON u.id=c.owner_id LEFT JOIN preferences p ON p.channel_id=w.channel_id AND p.name=CONCAT(\'obs-link-\',w.kind) WHERE w.hash=?',[$hash]);
     if (!$record) { http_response_code(404); echo 'Виджет недоступен'; exit; }
+    if(!$record['saved_link'])rememberWidgetLink($record,$hash);
     if ($record['kind']==='track') header('Referrer-Policy: strict-origin');
     $html='';
     $client=query('client');
