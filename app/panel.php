@@ -472,7 +472,7 @@ function recordSentChat(array $ch,string $id,string $message,?array $parent=null
         'channel.chat.message',$id,$ch['twitch_id'],$ch['twitch_login'],j($event),$ch['id'],$ch['twitch_id'],
     ]);
 }
-function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): string {
+function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[],bool $obsChat=false): string {
     $event=data($entry['data']);
     $message=$event['message']??[];
     $badges=array_column($event['badges']??[],'set_id');
@@ -481,6 +481,9 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
         in_array('vip',$badges,true)=>'VIP', default=>'',
     };
     $author=h($entry['actor']??'Twitch');
+    if($obsChat && $widget && opsIdentity(['id'=>(string)($entry['actor_id']??''),'login'=>strtolower((string)($event['chatter_user_login']??$entry['actor']??''))])){
+        $author=streopsAdminMark(true).$author;
+    }
     if (!$widget) $author='<a data-viewer-link href="/panel/viewer?id='.h($entry['actor_id']).'">'.$author.'</a>';
     $contents='';
     foreach ($message['fragments']??[] as $f) {
@@ -548,7 +551,7 @@ function widgetResponse(string $hash): never {
     if ($record['kind']==='chat') {
         $html='<span hidden data-design22="'.h(j(chatDesign($record))).'"></span>';
         $emotes=emoteMap($record);
-        foreach (array_reverse(visibleChat($record)) as $entry) $html.=chatLine($entry,$record,true,$emotes);
+        foreach (array_reverse(visibleChat($record)) as $entry) $html.=chatLine($entry,$record,true,$emotes,true);
     }
     if ($record['kind']==='track') {
         if ($obsClient && query('data')==='1') {
