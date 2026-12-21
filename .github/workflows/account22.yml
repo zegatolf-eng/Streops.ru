@@ -60,8 +60,8 @@ jobs:
           /tmp/ui/bin/python - <<'PY'
           import json,hmac,time,base64
           from playwright.sync_api import sync_playwright
-          def code(seed):
-              sig=hmac.digest(base64.b64decode(seed),int(time.time()/30).to_bytes(8,'big'),'sha1')
+          def code(seed,offset=0):
+              sig=hmac.digest(base64.b64decode(seed),int((time.time()+offset)/30).to_bytes(8,'big'),'sha1')
               n=sig[-1]&15
               return '%06d'%((int.from_bytes(sig[n:n+4],'big')&0x7fffffff)%1000000)
           sid,first,second=json.load(open('var/fixture'))
@@ -189,6 +189,35 @@ jobs:
               if(!str_contains($html,'Winter')||!str_contains($html,'Custom')||str_contains($html,'Other'))exit(2);
               """)
               print('Seasonal, channel badge precedence and donation deduplication passed')
+              import hashlib,secrets
+              token=secrets.token_hex(32)
+              php("""sql("INSERT INTO widgets VALUES(1,'chat',?)",[hash('sha256','"""+token+"""')]);
+              sql("INSERT INTO events(channel_id,kind,provider_id,actor,actor_id,data) VALUES(1,'channel.chat.message','msg1','Test','111',?)",[j(['message'=>['text'=>'OBS'],'badges'=>[['set_id'=>'winter','id'=>'2']]])]);""")
+              obs=b.new_page(viewport={'width':320,'height':170})
+              obs.route('**/*',route)
+              obs.set_default_timeout(10000)
+              assert obs.goto(url+'/widget/'+token).status==200
+              obs.locator('#obs.chat22 .chat-line').wait_for()
+              assert obs.locator('.chat-line').evaluate("el=>getComputedStyle(el).borderRadius")=='17px'
+              assert obs.locator('.twitch-badge').get_attribute('title')=='Winter'
+              page.locator('input[name=radius]').fill('8')
+              page.locator('input[name=badges]').uncheck()
+              page.get_by_text('Сохранить оформление',exact=True).click()
+              obs.wait_for_function("getComputedStyle(document.querySelector('.chat-line')).borderRadius==='8px'")
+              assert not obs.locator('.twitch-badge').is_visible()
+              assert obs.evaluate('document.documentElement.scrollHeight<=innerHeight')
+              print('OBS settings synced without URL change, badge switch and viewport passed')
+              obs.close()
+              page.goto(url+'/admin?view=services')
+              form=page.locator('form:has(input[name=service][value=da])')
+              dummy=secrets.token_hex(20)
+              new_code=code(second,30)
+              res=page.request.post(url+'/admin',form=dict(csrf=form.locator('[name=csrf]').input_value(),version=form.locator('[name=version]').input_value(),op='service',service='da',client='1212',secret=dummy,code=new_code),headers={'Origin':url},max_redirects=0)
+              assert res.status==303,res.status
+              assert dummy not in open('var/site-control.json').read()
+              assert php('echo cfg("DA_CLIENT_SECRET");')==dummy
+              assert dummy not in page.request.get(url+'/admin?view=services').text()
+              print('Protected integration settings and encryption passed')
               pg=b.new_page()
               pg.route('**/*',route)
               pg.set_default_timeout(5000)
