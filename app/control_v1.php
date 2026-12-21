@@ -15,6 +15,15 @@ function opsRead(): array {
  }
  return $s;
 }
+function streopsAdminMark(bool $inChat=false):string {
+ $size=$inChat?'1.16em':'28';
+ $name='Администратор Streops';
+ $svg='<svg class="streops-admin-mark" role="img" aria-label="'.$name.'" width="'.$size.'" height="'.$size.'" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><title>'.$name.'</title>'.
+    '<path d="M16 1 30 6v8c0 8-6 14-14 17C8 28 2 22 2 14V6Z" fill="#17140f" stroke="#fff1bc" stroke-width="1.5"/>'.
+    '<path d="M16 3 28 7v7c0 7-5 12-12 15C9 26 4 21 4 14V7Z" fill="#ffda77"/><path d="M16 3 28 7v7c0 7-5 12-12 15Z" fill="#ecaa3e"/>'.
+    '<path fill="#18140d" d="M7 15 16 8h9l-9 7Zm0 8 9-7h9l-9 7Z"/></svg>';
+ return $inChat?'<span class="twitch-badges" title="'.$name.'">'.$svg.'</span> ':$svg;
+}
 function opsIdentity(array $identity): bool {
  return ($identity['id']??null)===OPS_OWNER && ($identity['login']??null)===OPS_LOGIN;
 }
