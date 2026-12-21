@@ -116,6 +116,7 @@ function homeScreen(array $u,array $ch): array {
         '<button type="button" data-activity-filter="subscribe" aria-controls="activity" aria-pressed="false">Подписки</button>'.
         '<button type="button" data-activity-filter="follow" aria-controls="activity" aria-pressed="false">Фолловеры</button>'.
         '<button type="button" data-activity-filter="song" aria-controls="activity" aria-pressed="false">Музыка</button>'.
+        '<button type="button" data-activity-filter="donate" aria-controls="activity" aria-pressed="false">Донаты</button>'.
         '<button type="button" data-activity-filter="reward" aria-controls="activity" aria-pressed="false">Награды</button></div>'.
         '<div id="activity" tabindex="0" aria-label="События канала" role="region">'.$activity.'</div></section>';
     if ($owner) {
@@ -175,8 +176,9 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
         'subscribe'=>"kind IN ('channel.subscribe','channel.subscription.message')",
         'follow'=>"kind='channel.follow'",
         'song'=>"kind='local.song'",
+        'donate'=>"kind='da.donation'",
         'reward'=>"kind='channel.channel_points_custom_reward_redemption.add'",
-        default=>"kind IN ('stream.online','stream.offline','channel.follow','channel.subscribe','channel.subscription.message','channel.ban','channel.chat.message_delete','automod.decision','local.timeout','local.ban','local.warning','local.vip','local.moderator','local.rule','local.song','channel.channel_points_custom_reward_redemption.add')",
+        default=>"kind IN ('da.donation','stream.online','stream.offline','channel.follow','channel.subscribe','channel.subscription.message','channel.ban','channel.chat.message_delete','automod.decision','local.timeout','local.ban','local.warning','local.vip','local.moderator','local.rule','local.song','channel.channel_points_custom_reward_redemption.add')",
     };
     $entries=sql("SELECT * FROM events WHERE channel_id=? AND $condition ORDER BY id DESC LIMIT 8",[$ch['id']])->fetchAll();
     if (!$entries) {
@@ -185,6 +187,7 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
             'subscribe'=>'Подписок пока нет.',
             'follow'=>'Новых фолловеров пока нет.',
             'song'=>'Музыкальных заказов пока нет.',
+            'donate'=>'Донатов пока нет.',
             'reward'=>'Использованных наград пока нет.',
             default=>'Событий пока нет.',
         };
@@ -204,6 +207,7 @@ function recentActivity(array $u,array $ch,string $filter=''): string {
             default=>'bell',
         };
         $label=EVENT_NAMES[$kind]??match($kind) {
+            'da.donation'=>'Донат',
             'local.rule'=>'Сработало правило',
             'channel.channel_points_custom_reward_redemption.add'=>'Награда канала',
             default=>$kind,
@@ -346,6 +350,7 @@ function widgetsScreen(array $ch): string {
     $main=paneTitle('Виджеты','Источники для OBS Studio');
     $once=$_SESSION['widget_once']??null; unset($_SESSION['widget_once']);
     if ($once) $main.='<section class="box content"><h2>Ссылка для OBS</h2><label>Скопируйте адрес источника<input id="widget-url" readonly value="'.h($once).'"></label><div class="actions"><button type="button" id="copy-widget" class="button">Копировать</button><a class="button" target="_blank" rel="noopener" href="'.h($once).'">Предпросмотр</a></div><p class="muted">Ссылка показывается один раз.</p></section>';
+    $main.=widgetEditor($ch);
     foreach (WIDGETS as $kind=>$title) {
         $exists=row('SELECT kind FROM widgets WHERE channel_id=? AND kind=?',[$ch['id'],$kind]);
         $description=$exists?'Ссылка действует':'Ссылка ещё не выпущена';
@@ -446,21 +451,18 @@ function settingsScreen(array $u,array $ch): string {
     $main.='</nav><section class="box content"><h2>'.h($tabs[$tab]).'</h2>';
     if ($tab==='check') {
         if (query('fragment')==='1') jsonOut(['html'=>streamChecks($ch),'channel'=>(string)$ch['id']]);
-        $command="'/opt/php/8.3/bin/php' '".str_replace("'", "'\\''",dirname(__DIR__))."/bin/worker.php'";
-        $main.='<p>Нажмите на строку, чтобы открыть инструкцию. Данные обновляются каждые 15 секунд.</p><div id="stream-checks" data-channel="'.h($ch['id']).'">'.streamChecks($ch).'</div>'.
-            '<p id="check-notice" role="status"></p><div class="actions"><button type="button" class="button" id="refresh-checks">Проверить сейчас</button><a class="button" href="/docs">Все инструкции</a></div>'.
-            '<details class="cron-setup"><summary>Команда для планировщика REG.RU</summary><p>Выполнять раз в минуту. Проверьте путь к PHP на своём тарифе.</p><input aria-label="Команда cron" readonly id="worker-command" value="'.h($command).'"><button class="button" type="button" id="copy-worker">Скопировать</button></details>';
+        $main.='<div id="stream-checks" data-channel="'.h($ch['id']).'">'.streamChecks($ch).'</div><p id="check-notice" role="status"></p><div class="actions"><button type="button" class="button" id="refresh-checks">Проверить сейчас</button><a class="button" href="/docs">Инструкции</a></div>';
     }
     if ($tab==='integrations') {
         $status=$ch['twitch_id']?'@'.$ch['twitch_login']:('Канал, чат и события трансляции');
         $count=(int)row("SELECT COUNT(DISTINCT kind) c FROM subscriptions WHERE channel_id=? AND status='enabled'",[$ch['id']])['c'];
-        $main.='<div class="event-row"><div><b>Twitch</b><small>'.h($status).'</small><small>'.h(twitchReady()?($ch['twitch_id']?"Подписок EventSub: $count / ".count(TW_EVENTS):'Готов к авторизации'):'Требуется конфигурация Twitch и HTTPS').'</small></div><div class="actions">'.
+        $main.='<div class="event-row"><div><b>Twitch</b><small>'.h($status).'</small><small>'.h(twitchReady()?($ch['twitch_id']?($count?'Канал подключён':'Ожидаем события канала'):'Готов к авторизации'):'Подключение временно недоступно').'</small></div><div class="actions">'.
             (twitchReady()?actionForm('twitch-connect',btn($ch['twitch_id']?'Повторить авторизацию':'Подключить',true)):'<a class="button" href="/docs/twitch">Инструкция</a>').
             ($ch['twitch_id']?actionForm('twitch-disconnect',btn('Отключить'),'','Отозвать доступ Twitch и удалить историю Twitch и ссылки виджетов?'):'').'</div></div>';
         $main.='<div class="event-row"><div><b>OBS Studio</b><small>Источники для виджетов на стриме</small></div><a class="button" href="/panel/widgets">Виджеты</a></div>';
-        $seven=pref($ch,'emotes');
-        $main.='<div class="event-row"><div><b>7TV</b><small>Набор эмоций подключённого канала Twitch</small></div><small>'.(!empty($seven['found'])?'Набор получен':($ch['twitch_id']?'Ожидание набора':'Подключите Twitch')).'</small></div>';
+        $main.=daCard($ch);
         foreach (['telegram'=>'Telegram','discord'=>'Discord'] as $provider=>$name) {
+            if(providerCredential($provider)==='')continue;
             $target=pref($ch,$provider)['target']??'';
             $main.='<div class="event-row"><div><b>'.$name.'</b><small>'.h($target?:'Анонсы начала эфира').'</small></div><small>'.h(providerCredential($provider)===''?'Требуется ключ бота':($target?'Канал настроен':'Готов к настройке')).'</small></div>';
             if (providerCredential($provider)!=='') {
@@ -469,14 +471,12 @@ function settingsScreen(array $u,array $ch): string {
                     '<p>Пустой ID отключает анонсы. Отправка доступна на тарифах Плюс и Про.</p>'.btn('Проверить и сохранить',true),'stack').'</details>';
             }
         }
+        if(providerCredential('faceit')!==''){
         $faceit=pref($ch,'faceit');
         $main.='<div class="event-row"><div><b>FACEIT</b><small>'.h($faceit['nickname']??'Профиль игрока и статистика матчей').'</small></div><small>'.h(providerCredential('faceit')===''?'Требуется ключ API':(isset($faceit['nickname'])?'Elo '.($faceit['elo']??'—').' · Матчи '.($faceit['matches']??'—'):'Готов к настройке')).'</small></div>';
         if (providerCredential('faceit')!=='') $main.='<details><summary>Настроить FACEIT</summary>'.actionForm('faceit',
             '<label>Никнейм<input name="nickname" value="'.h($faceit['nickname']??'').'" maxlength="32"></label><p>Пустой никнейм отключает профиль.</p>'.btn('Проверить и сохранить',true),'stack').'</details>';
-        foreach (['YouTube'=>'Поиск и воспроизведение','Донаты'=>'Провайдер выбирается владельцем'] as $name=>$label) {
-            $main.='<div class="event-row"><div><b>'.h($name).'</b><small>'.h($label).'</small></div><small>'.h($name==='YouTube'?(cfg('YOUTUBE_API_KEY')||cfg('YOUTUBE_DATA_API_KEY')?'Ключ указан':'Только ссылки'):'Подключение недоступно').'</small></div>';
         }
-        $main.=mixAiSettings($ch);
     }
     if ($tab==='finance') {
         $main.='<p>Ваш тариф — <strong>Про</strong>. Сейчас он доступен всем пользователям.</p><p>Приём оплаты и выплаты закрыты до подключения утверждённого провайдера и публикации условий.</p><div class="metrics three"><div class="rail"><small>Баланс для оплаты</small><strong>—</strong></div><div class="rail"><small>Доступно к выводу</small><strong>—</strong></div><div class="rail"><small>Бонусы</small><strong>—</strong></div></div><div class="actions"><a class="button" href="/plans">Тарифы</a><a class="button" href="/panel/invites">Промокоды и приглашения</a></div>';
@@ -485,6 +485,7 @@ function settingsScreen(array $u,array $ch): string {
         $main.='<p>Системные уведомления доступны в кабинете. Email используется для операций с аккаунтом.</p><a class="button" href="/panel/notifications">Центр уведомлений</a>';
     }
     if ($tab==='security') {
+        $main.=accountSecurity($u);
         $zones='';
         foreach (DateTimeZone::listIdentifiers() as $zone) $zones.='<option'.($zone===$u['timezone']?' selected':'').'>'.h($zone).'</option>';
         $main.='<div class="event-row"><div><b>Вход через Twitch</b><small>'.($u['totp']?'Дополнительный код STREOPS включён':'Защита входа управляется в Twitch').'</small></div></div>';
