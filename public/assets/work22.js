@@ -34,21 +34,49 @@
    new MutationObserver(render).observe(obs,{childList:true});
    render();
  }
+ function card(el,d){
+   paint(el,d);
+   for(const k of ['padding','art'])el.style.setProperty('--w-'+k,(Number(d[k])||0)+'px');
+   el.dataset.layout=d.layout;
+   el.dataset.align=d.align;
+   el.hidden=el.dataset.idle==='1' && !!Number(d.hideIdle);
+   for(const part of el.querySelectorAll('[data-part]')){
+     const key=part.dataset.part;
+     part.hidden=key==='label' && (el.dataset.idle==='1'||!el.querySelector('strong'))?false:
+       key==='title'&&el.classList.contains('obs-track')?false:!Number(d[key]);
+   }
+   for(const block of el.querySelectorAll('.studioStats,.studioTag'))
+     block.hidden=!block.querySelector('[data-part]:not([hidden])');
+ }
+ const overlay=document.querySelector('#obs:not([data-kind="chat"])');
+ if(overlay){
+   const sync=()=>{
+     const el=overlay.querySelector('[data-studio]');
+     if(el)card(el,JSON.parse(el.dataset.studio));
+   };
+   new MutationObserver(sync).observe(overlay,{childList:true});
+   sync();
+ }
+ const sample=document.querySelector('#sample22');
+ if(sample?.dataset.preview)paint(sample,JSON.parse(sample.dataset.preview));
+ const example=document.querySelector('.preview22 [data-studio]');
+ if(example)card(example,JSON.parse(example.dataset.studio));
+ if(example||overlay?.dataset.kind==='stream'){
+   let prev,start;
+   setInterval(()=>{
+     const node=document.querySelector('[data-elapsed]');
+     if(!node||node.hidden)return;
+     if(node!==prev){prev=node;start=performance.now()}
+     const t=Number(node.dataset.elapsed)+Math.floor((performance.now()-start)/1000);
+     node.textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
+   },500);
+ }
  const f=document.querySelector('.editor22');
  if(!f)return;
- const themes=f.querySelectorAll('[data-theme22]');
  const render=()=>{
     const d=Object.fromEntries(new FormData(f));
-    paint(document.querySelector('#sample22'),d);
-    themes.forEach(t=>t.setAttribute('aria-pressed',String(Object.entries(JSON.parse(t.dataset.theme22)).every(([k,v])=>String(d[k]??0)===String(v)))));
+    if(example)card(example,d);else if(sample)paint(sample,d);
  };
- themes.forEach(t=>t.onclick=()=>{
-    for(const [k,v] of Object.entries(JSON.parse(t.dataset.theme22))){
-      const el=f.elements.namedItem(k);
-      if(el.type==='checkbox')el.checked=!!v;else el.value=v;
-    }
-    render();
- });
  f.addEventListener('reset',()=>requestAnimationFrame(render));
  f.addEventListener('input',render);render();
 })();
