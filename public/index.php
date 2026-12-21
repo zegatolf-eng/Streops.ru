@@ -99,16 +99,21 @@ try {
         go('/login');
     }
     if (in_array($path,$auth,true)) {
-        header($path==='/two-factor' ? 'Referrer-Policy: strict-origin' : 'Referrer-Policy: no-referrer'); header('X-Robots-Tag: noindex');
-        if ($u) go('/panel');
-        if ($path!=='/login' && $path!=='/two-factor') go('/login');
-        if ($method==='POST') {
-            if ($path!=='/two-factor') go('/login');
+        header('Referrer-Policy: strict-origin');header('X-Robots-Tag: noindex');
+        if($u && $path!=='/email-confirm')go('/panel');
+        if($method==='POST'){
             verifyCsrf();
-            twoFactorPost();
+            if($path==='/two-factor')twoFactorPost();
+            emailPost($path);
         }
+        if(!in_array($path,['/login','/two-factor'],true))accountView($path);
         if ($path==='/two-factor' && empty($_SESSION['pending'])) go('/login');
         authView($path); exit;
+    }
+    if($path==='/oauth/donationalerts/callback' && $method==='GET'){
+        if(!$u)go('/login');
+        header('Referrer-Policy: no-referrer');
+        daFinish(selectedChannel($u));
     }
     if (str_starts_with($path,'/panel') || $path==='/oauth/twitch/callback' || $path==='/api/live') {
         header('X-Robots-Tag: noindex');
@@ -116,6 +121,10 @@ try {
         if (!$u) go('/login');
         $ch=selectedChannel($u);
         if ($path==='/panel/action' && $method==='POST') verifyCsrf();
+        if(realEmail($u) && empty($ch['twitch_id']) && allowed($ch,'owner') && !row('SELECT user_id FROM twitch_accounts WHERE user_id=?',[$u['id']])){
+            if($path==='/api/live')jsonOut(['error'=>'Подключите Twitch'],403);
+            if($path!=='/oauth/twitch/callback' && !($path==='/panel/action' && $method==='POST' && in_array(post('action'),['logout','twitch-connect'],true)))firstChannel($u,$ch);
+        }
         panelAccess($ch,$path,$method);
         if ($path==='/oauth/twitch/callback' && $method==='GET') twitchFinish($u,$ch);
         if ($path==='/panel/action' && $method==='POST') panelPost($u,$ch);
@@ -171,6 +180,7 @@ try {
     if ($path==='/panel/action' && post('quick')==='1') jsonOut(['error'=>$e->getMessage()],422);
     if ($path==='/panel/viewer' && query('fragment')==='1') jsonOut(['error'=>$e->getMessage()],422);
     http_response_code(422);
+    if(in_array($path,$auth,true) && !in_array($path,['/login','/two-factor'],true))accountView($path,$e->getMessage());
     if ($path==='/two-factor') authView($path,$e->getMessage());
     elseif (in_array($path,['/login','/login/twitch'],true) || ($path==='/oauth/twitch/callback' && !$u)) authView('/login',$e->getMessage());
     elseif (isset($u,$ch)) shell($u,$path,'Операция недоступна',paneTitle('Операция недоступна',$e->getMessage()).'<a class="button" href="/panel">В кабинет</a>');
