@@ -80,3 +80,17 @@
  f.addEventListener('reset',()=>requestAnimationFrame(render));
  f.addEventListener('input',render);render();
 })();
+document.getElementById('obsCopy')?.addEventListener('click',async()=>{
+ const box=document.getElementById('obsAddress');
+ const input=box.querySelector('input');
+ const status=document.getElementById('obsCopyStatus');
+ try {
+   await navigator.clipboard.writeText(input.value);
+   status.textContent='Ссылка скопирована';
+ } catch {
+   box.open=true;
+   input.focus();
+   input.select();
+   status.textContent='Скопируйте выделенный адрес вручную';
+ }
+});
