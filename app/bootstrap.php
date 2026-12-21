@@ -14,9 +14,11 @@ if (PHP_SAPI!=='cli') {
 const ROOT = __DIR__ . '/..';
 date_default_timezone_set('UTC');
 $config = is_file(ROOT.'/.env') ? parse_ini_file(ROOT.'/.env', false, INI_SCANNER_RAW) : [];
+require_once __DIR__.'/services22.php';
 function cfg(string $key, string $default = ''): string {
     global $config;
-    return (string) ($config[$key] ?? $default);
+    $v=(string)($config[$key]??$default);
+    return in_array($key,['YOUTUBE_API_KEY','YOUTUBE_DATA_API_KEY','JAMENDO_CLIENT_ID','TELEGRAM_BOT_TOKEN','DISCORD_BOT_TOKEN','FACEIT_API_KEY','DA_CLIENT_ID','DA_CLIENT_SECRET'],true)?serviceValue($key,$v):$v;
 }
 function db(): PDO {
     static $pdo;
