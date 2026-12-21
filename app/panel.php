@@ -18,6 +18,9 @@ require_once __DIR__.'/radio.php';
 require_once __DIR__.'/radio_catalog.php';
 require_once __DIR__.'/artists.php';
 require_once __DIR__.'/mix_ai.php';
+require_once __DIR__.'/accounts22.php';
+require_once __DIR__.'/donations22.php';
+require_once __DIR__.'/widgets22.php';
 
 const RULES=[
     'links'=>['Ссылки в чате','Ссылки на сторонние сайты и каналы.'],
@@ -122,6 +125,9 @@ function panelPost(array $u,array $ch): never {
         session_destroy();
         go('/login');
     }
+    if(str_starts_with($action,'account-')){requirePermission($ch,'owner');accountChange($u,$action);}
+    if(in_array($action,['da-connect','da-disconnect'],true))daAction($ch,$action);
+    if($action==='widget-style')saveWidgetStyle($ch);
     if ($action==='channel-switch') switchChannel($u);
     if (in_array($action,['mix-ai-settings','mix-ai','mix-sync','artist-ai'],true)) mixAiAction($ch,$action);
     if (in_array($action,['team-add','team-remove'],true)) teamChange($u,$ch,$action);
@@ -485,7 +491,8 @@ function chatLine(array $entry,array $u,bool $widget=false,array $emotes=[]): st
     if ($contents==='') $contents=renderPlainEmotes($message['text']??'',$emotes);
     $replyName=$event['reply']['parent_user_name']??'';
     $replyLabel=$replyName!==''?'<span class="chat-parent">↳ '.h($replyName).' </span>':'';
-    return '<div class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-text="'.h($message['text']??'').'" data-twitch-user="'.h($entry['actor_id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.$replyLabel.renderChatBadges($event['badges']??[],(int)($entry['channel_id']??0)).'<b>'.$author.'</b><p>'.$contents.'</p></div>';
+    $nickColor=preg_match('/^#[a-f0-9]{6}$/iD',$event['color']??'')?$event['color']:'';
+    return '<div data-nick22="'.h($nickColor).'" class="chat-line'.($role?' elevated':'').'" data-id="'.h($entry['id']).'" data-text="'.h($message['text']??'').'" data-twitch-user="'.h($entry['actor_id']).'" data-message="'.h($entry['provider_id']).'"><small>'.h(displayTime($entry['created'],$u['timezone'])).'</small> '.$replyLabel.renderChatBadges($event['badges']??[],(int)($entry['channel_id']??0)).'<b>'.$author.'</b><p>'.$contents.'</p></div>';
 }
 function visibleChat(array $ch,int $after=0): array {
     $order=$after?'ASC':'DESC';
@@ -494,7 +501,7 @@ function visibleChat(array $ch,int $after=0): array {
     ) ORDER BY e.id $order LIMIT 50",[$ch['id'],$after])->fetchAll();
 }
 // Bump when widget assets or the document shell changes. URLs issued to OBS stay stable.
-const OBS_REVISION = '20261218-2';
+const OBS_REVISION = '20261222-1';
 function widgetResponse(string $hash): never {
     $style='<link rel="stylesheet" href="/assets/obs-frame.css?v='.OBS_REVISION.'">';
     header('X-Robots-Tag: noindex, nofollow');
@@ -538,6 +545,7 @@ function widgetResponse(string $hash): never {
         jsonOut(['ok'=>true]);
     }
     if ($record['kind']==='chat') {
+        $html='<span hidden data-design22="'.h(j(chatDesign($record))).'"></span>';
         $emotes=emoteMap($record);
         foreach (array_reverse(visibleChat($record)) as $entry) $html.=chatLine($entry,$record,true,$emotes);
     }
