@@ -101,6 +101,11 @@ function twitchFinish(array $owner,array $channel): never {
             if (!$locked || (int)$locked['auth_version']!==$version || $locked['twitch_id']!==$channel['twitch_id']) {
                 throw new UserError('Подключение изменилось. Обновите страницу и повторите действие.');
             }
+            $identityLink=row('SELECT twitch_id FROM twitch_accounts WHERE user_id=? FOR UPDATE',[$uid]);
+            if(!$identityLink){
+                sql('INSERT INTO twitch_accounts(twitch_id,user_id,login) VALUES(?,?,?)',[$identity['id'],$uid,$identity['login']]);
+                sql("UPDATE users SET name=? WHERE id=? AND name='Стример'",[$identity['login'],$uid]);
+            }elseif($identityLink['twitch_id']!==$identity['id'])throw new UserError('Подключите свой канал Twitch.');
             sql('UPDATE channels SET twitch_id=?,twitch_login=?,credentials=?,stream_checked=NULL WHERE id=?',[
                 $identity['id'],$identity['login'],seal(j($credentials)),$channel['id'],
             ]);
