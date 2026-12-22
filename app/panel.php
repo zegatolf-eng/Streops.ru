@@ -150,6 +150,16 @@ function panelPost(array $u,array $ch): never {
         flash($nickname?'Профиль FACEIT обновлён.':'FACEIT отключён.');
         go('/panel/settings?tab=integrations');
     }
+    if ($action==='telegram-draft') {
+        requirePermission($ch,'owner');
+        $message=trim(rawPost('message'));$button=trim(post('button'));
+        if(!mb_check_encoding($message,'UTF-8') || mb_strlen($message)<1 || mb_strlen($message)>1800 ||
+           !mb_check_encoding($button,'UTF-8') || mb_strlen($button)<1 || mb_strlen($button)>48)throw new UserError('Проверьте текст анонса и подпись кнопки.');
+        if(preg_match_all('/\{([^{}]+)\}/u',$message,$vars) && array_diff($vars[1],['channel','title','category','stream_url']))throw new UserError('Используйте переменные из подсказки.');
+        setPref($ch,'telegram-draft',['message'=>$message,'button'=>$button]);
+        flash('Черновик сохранён. Публикация не включена.');
+        go('/panel/settings?tab=integrations');
+    }
     if ($action==='announce') {
         $provider=post('provider');
         if (!in_array($provider,['telegram','discord'],true)) throw new UserError('Неизвестная интеграция.');
