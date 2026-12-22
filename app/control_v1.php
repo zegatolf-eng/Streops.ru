@@ -41,7 +41,7 @@ function opsPendingOwner(): bool {
         is_array($pending[2]??null) && opsIdentity($pending[2]);
 }
 function opsMaintenancePass(string $path,string $method,?array $u): bool {
- if ($path==='/') return true;
+ if ($path==='/' || $path==='/studio-preview') return true;
  // OBS reads the same private chat URL for the document and its polling requests.
  if ($method==='GET' && preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$match)) {
   return (bool)row("SELECT 1 FROM widgets WHERE hash=? AND kind='chat'",[hash('sha256',$match[1])]);
