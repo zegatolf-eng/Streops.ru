@@ -1,7 +1,7 @@
 name: Accounts and studio
 on:
   push:
-    branches: [stage-studio-next-1222]
+    branches: [stage-telegram-1222]
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,8 @@ jobs:
           for f in app/{views_v1,radio_view,music_view,orbit_error}.php; do php -l "$f"; done
           for f in app/{covers,catalogs,library,listening,views}.php; do php -l "$f"; done
           base64 -d tests/note.b64 > public/assets/music/note-d99c28a867.webp
+          php tests/telegram-test.php
+          php tests/worker-jobs-test.php
           php tests/studio-song-test.php
           base64 -d tests/errors-v1.b64 > public/assets/errors-v1.webp
           php tests/auth-maintenance-test.php

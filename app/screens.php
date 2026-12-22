@@ -456,11 +456,28 @@ function settingsScreen(array $u,array $ch): string {
         $draft=pref($ch,'telegram-draft')+['message'=>"🔴 {channel} в эфире!\n{title}\n{category}",'button'=>'Смотреть эфир'];
         $stream=data($ch['stream_json']??null);
         $example=['{channel}'=>$ch['twitch_login']?:'Ваш канал','{title}'=>$stream['title']??'Вечерний стрим','{category}'=>$stream['game_name']??'Общение','{stream_url}'=>$ch['twitch_login']?'https://www.twitch.tv/'.$ch['twitch_login']:'https://www.twitch.tv/'];
-        $main.='<section class="box content telegram-draft"><h2>Telegram · редактор анонса</h2><p>Создайте и сохраните оформление будущего автопоста. Черновик не отправляется и не меняет действующие анонсы.</p>'.
+        $tg=pref($ch,'telegram');$linked=telegramLinked($ch,$tg);
+        $challenge=pref($ch,'telegram-challenge');
+        $main.='<section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Анонс с кнопкой просмотра будет опубликован при следующем начале эфира.':'Подключите свой Telegram-канал для автоматической публикации.').'</p>';
+        if ($linked) {
+            $main.='<div class="event-row"><b>Канал '.h($tg['target']).'</b>'.actionForm('telegram-disconnect',btn('Отключить'),'','Отключить автоматические анонсы?').'</div>';
+            $last=row("SELECT status,created FROM provider_jobs WHERE channel_id=? AND kind='telegram' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.binding'))=? ORDER BY id DESC LIMIT 1",[$ch['id'],$tg['binding']]);
+            if ($last) $main.='<p>Последняя отправка: '.h(match($last['status']){'done'=>'опубликовано','pending'=>'ожидает обработки','dispatching'=>'результат ещё не подтверждён','failed'=>'не подтверждено или отклонено','ignored'=>'пропущено',default=>'не отправлено'}).' · '.h(displayTime($last['created'],$u['timezone'])).'</p>';
+        }
+        elseif (!empty($tg['target'])) $main.='<p>Требуется заново подтвердить права на канал. До подтверждения отправка приостановлена.</p>'.actionForm('telegram-disconnect',btn('Удалить прежнее подключение'));
+        if (telegramBotId()==='' || !$ch['twitch_id'] || plan($ch)==='start') $main.='<p>'.h(!$ch['twitch_id']?'Сначала подключите Twitch.':(plan($ch)==='start'?'Анонсы доступны на тарифах Плюс и Про.':'Подключение временно недоступно.')).'</p>';
+        else {
+            $main.='<details'.(!$linked?' open':'').'><summary>'.($linked?'Подключить другой канал':'Подключение канала').'</summary><p>Создайте код, назначьте бота администратором Telegram-канала с правом публикации и добавьте код отдельной строкой в описание канала. Код действителен 15 минут.</p>'.
+                actionForm('telegram-code',btn('Создать код привязки'));
+            if (($challenge['expires']??0)>time()) $main.='<p>Бот: <b>@'.h($challenge['username']).'</b></p><label>Код для описания канала<input readonly value="'.h($challenge['code']).'"></label>'.
+                actionForm('telegram-connect','<label>Числовой ID канала<input name="target" placeholder="-100…" value="'.h($tg['target']??'').'" maxlength="20" required></label>'.btn('Проверить и подключить',true),'stack');
+            $main.='</details>';
+        }
+        $main.=
             '<div class="telegram-grid">'.actionForm('telegram-draft','<label>Текст анонса<textarea name="message" rows="6" maxlength="1800" required>'.h($draft['message']).'</textarea></label><p>Переменные <code>{channel}</code> <code>{title}</code> <code>{category}</code> <code>{stream_url}</code></p>'.
             '<label>Текст кнопки<input name="button" value="'.h($draft['button']).'" maxlength="48" required></label>'.btn('Сохранить черновик',true),'stack telegram-draft-form').
             '<div class="telegram-card" data-sample="'.h(j($example)).'"><small>Предпросмотр · пример данных</small><p id="telegram-preview-text">'.h(strtr($draft['message'],$example)).'</p><span id="telegram-preview-button">'.h($draft['button']).' ↗</span></div></div></section>';
-        foreach (['telegram'=>'Telegram','discord'=>'Discord'] as $provider=>$name) {
+        foreach (['discord'=>'Discord'] as $provider=>$name) {
             if(providerCredential($provider)==='')continue;
             $target=pref($ch,$provider)['target']??'';
             $main.='<div class="event-row"><div><b>'.$name.'</b><small>'.h($target?:'Анонсы начала эфира').'</small></div><small>'.h(providerCredential($provider)===''?'Требуется ключ бота':($target?'Канал настроен':'Готов к настройке')).'</small></div>';

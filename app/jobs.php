@@ -9,7 +9,11 @@ function eventJobs(array $ch,string $type,string $eventId,array $event): void {
     if ($type==='stream.online') {
         foreach (['telegram','discord'] as $provider) {
             $options=pref($ch,$provider);
-            if (!empty($options['target'])) queueProviderJob($ch,$provider,$eventId,['target'=>$options['target']]);
+            if ($provider==='telegram') {
+                $stream=(string)($event['id']??'');
+                if (telegramLinked($ch,$options) && preg_match('/^\d{1,32}$/D',$stream))
+                    queueProviderJob($ch,'telegram','stream:'.$stream,['target'=>$options['target'],'stream'=>$stream,'binding'=>$options['binding']]);
+            } elseif (!empty($options['target'])) queueProviderJob($ch,$provider,$eventId,['target'=>$options['target']]);
         }
     }
     if ($type==='channel.chat.message') {
@@ -37,28 +41,85 @@ function announceTarget(string $provider,string $id): array {
     if ($provider==='discord' && preg_match('/^\d{17,22}$/D',$id)) return ['https://discord.com/api/v10/channels/'.$id,$id];
     throw new UserError('Укажите числовой идентификатор канала или чата.');
 }
+// A numeric channel ID is not proof of permission to publish there.
+function telegramBotId(): string {
+    $token=providerCredential('telegram');
+    return preg_match('/^(\d{1,20}):[A-Za-z0-9_-]+$/D',$token,$m)?$m[1]:'';
+}
+function telegramLinked(array $ch,array $options): bool {
+    $bot=telegramBotId();
+    return $bot!=='' && !empty($ch['twitch_id']) && ($options['bot']??'')===$bot
+        && ($options['twitch']??'')===(string)$ch['twitch_id']
+        && preg_match('/^-100\d{1,16}$/D',(string)($options['target']??''))
+        && preg_match('/^[a-f0-9]{32}$/D',(string)($options['binding']??''));
+}
+function telegramVerify(array $ch,string $target,array $challenge): array {
+    $bot=telegramBotId();
+    if ($bot==='' || !preg_match('/^-100\d{1,16}$/D',$target) || empty($ch['twitch_id'])) throw new UserError('Подключите Twitch и укажите ID Telegram-канала.');
+    if (($challenge['expires']??0)<time() || !preg_match('/^streops-[a-f0-9]{32}$/D',(string)($challenge['code']??''))) throw new UserError('Создайте новый код привязки.');
+    [$url]=announceTarget('telegram',$target);
+    try {
+        [$status,$body]=twitchHttp($url.'/getChat?'.http_build_query(['chat_id'=>$target]),'GET');
+        $info=$body['result']??[];
+        if ($status!==200 || empty($body['ok']) || ($info['type']??'')!=='channel' || (string)($info['id']??'')!==$target)
+            throw new UserError('Бот не видит канал Telegram.');
+        $lines=preg_split('/\R/u',(string)($info['description']??''));
+        if (!in_array($challenge['code'],array_map('trim',$lines?:[]),true))
+            throw new UserError('Вставьте код отдельной строкой в описание канала Telegram.');
+        [$status,$member]=twitchHttp($url.'/getChatMember?'.http_build_query(['chat_id'=>$target,'user_id'=>$bot]),'GET');
+    } catch (UserError $e) {
+        if ($e->getMessage()==='Twitch временно недоступен.') throw new UserError('Telegram временно недоступен.');
+        throw $e;
+    }
+    if ($status!==200 || empty($member['ok']) || ($member['result']['status']??'')!=='administrator' || ($member['result']['can_post_messages']??false)!==true)
+        throw new UserError('Назначьте бота администратором канала с правом публикации.');
+    return ['target'=>$target,'bot'=>$bot,'twitch'=>(string)$ch['twitch_id'],'binding'=>bin2hex(random_bytes(16)),'linked'=>now()];
+}
+function telegramPayload(array $ch,array $stream,array $draft,string $target): array {
+    $url='https://www.twitch.tv/'.$ch['twitch_login'];
+    $vars=['{channel}'=>$ch['twitch_login'],'{title}'=>(string)($stream['title']??''),'{category}'=>(string)($stream['game_name']??''),'{stream_url}'=>$url];
+    $text=trim(strtr((string)($draft['message']??"🔴 {channel} в эфире!\n{title}\n{category}"),$vars));
+    if ($text==='') $text=$ch['twitch_login'].' в эфире!';
+    $button=trim((string)($draft['button']??'Смотреть эфир'))?:'Смотреть эфир';
+    return ['chat_id'=>$target,'text'=>mb_substr($text,0,3500),'reply_markup'=>['inline_keyboard'=>[[['text'=>mb_substr($button,0,48),'url'=>$url]]]],'link_preview_options'=>['is_disabled'=>true]];
+}
 function validateIntegration(string $provider,string $id): void {
+    if ($provider==='telegram') throw new UserError('Используйте код привязки Telegram.');
     if (providerCredential($provider)==='') throw new UserError('Сначала укажите ключ сервиса в конфигурации.');
     [$url,$target]=announceTarget($provider,$id);
-    if ($provider==='telegram') {
-        [$status,$body]=twitchHttp($url.'/getChat?'.http_build_query(['chat_id'=>$target]),'GET');
-        if ($status!==200 || empty($body['ok'])) throw new UserError('Бот Telegram не видит этот чат.');
-        return;
-    }
-    [$status]=twitchHttp($url,'GET',['Authorization: Bot '.providerCredential('discord')]);
+    [$status]=twitchHttp($url,'GET',['Authorization: Bot '.providerCredential($provider)]);
     if ($status!==200) throw new UserError('Бот Discord не видит этот канал.');
 }
+// Telegram has no client idempotency key for sendMessage. Never retry an
+// uncertain dispatch; even a lost HTTP response may mean it was published.
+function deliverTelegram(array $ch,array $job,array $payload): bool {
+    $active=pref($ch,'telegram');
+    if (!telegramLinked($ch,$active) || plan($ch)==='start' || ($payload['binding']??null)!==$active['binding'] ||
+        ($payload['target']??null)!==$active['target'] || !preg_match('/^[a-zA-Z0-9_]{1,40}$/D',(string)$ch['twitch_login']) ||
+        !preg_match('/^\d{1,32}$/D',(string)($payload['stream']??'')) || strtotime($job['created'])<time()-600) return false;
+    [$status,$body]=helix('streams',appToken(),'GET',['user_id'=>$ch['twitch_id']]);
+    if ($status!==200) throw new RuntimeException('Stream verification unavailable');
+    $stream=$body['data'][0]??[];
+    if ((string)($stream['id']??'')!==$payload['stream']) return false;
+    $request=telegramPayload($ch,$stream,pref($ch,'telegram-draft'),$active['target']);
+    if (pref($ch,'telegram')!==$active || plan($ch)==='start' || !telegramLinked($ch,$active)) return false;
+    [$url]=announceTarget('telegram',$active['target']);
+    if (!sql("UPDATE provider_jobs SET status='dispatching' WHERE id=? AND status='pending'",[$job['id']])->rowCount()) return false;
+    try {
+        [$status,$response]=twitchHttp($url.'/sendMessage','POST',['Content-Type: application/json'],j($request));
+    } catch (Throwable) { throw new RuntimeException('Telegram delivery unknown'); }
+    if ($status!==200 || empty($response['ok'])) {
+        if ($status>=500 || $status===0) throw new RuntimeException('Telegram delivery unknown');
+        throw new UserError('Telegram отклонил публикацию. Проверьте права бота.');
+    }
+    return true;
+}
 function deliverAnnouncement(array $ch,string $provider,array $payload): bool {
+    if ($provider!=='discord') return false;
     $active=pref($ch,$provider)['target']??'';
     if (!$ch['twitch_login'] || $active!==($payload['target']??null) || providerCredential($provider)==='' || plan($ch)==='start') return false;
     [$url,$target]=announceTarget($provider,$active);
     $message='Эфир начался! https://www.twitch.tv/'.$ch['twitch_login'];
-    if ($provider==='telegram') {
-        [$status,$response]=twitchHttp($url.'/sendMessage','POST',['Content-Type: application/json'],j(['chat_id'=>$target,'text'=>$message]));
-        if ($status>=500 || $status===429) throw new RuntimeException('Telegram retry');
-        if ($status!==200 || empty($response['ok'])) throw new UserError('Telegram отклонил публикацию.');
-        return true;
-    }
     [$status]=twitchHttp($url.'/messages','POST',[
         'Authorization: Bot '.providerCredential('discord'),'Content-Type: application/json','User-Agent: DiscordBot ('.appUrl().', 1.0)',
     ],j(['content'=>$message,'allowed_mentions'=>['parse'=>[]],'nonce'=>$payload['nonce']??null,'enforce_nonce'=>true]));
@@ -132,6 +193,9 @@ function workProviderJobs(float $deadline): void {
             } elseif ($job['kind']==='song') {
                 if ($track=validateSong($channel,$job,$payload)) finishSong($channel,$job,$track);
                 else sql("UPDATE provider_jobs SET status='ignored' WHERE id=?",[$job['id']]);
+            } elseif ($job['kind']==='telegram') {
+                $delivered=deliverTelegram($channel,$job,$payload);
+                sql('UPDATE provider_jobs SET status=? WHERE id=? AND status IN (\'pending\',\'dispatching\')',[$delivered?'done':'ignored',$job['id']]);
             } else {
                 $payload['nonce']='st'.$job['id'];
                 $delivered=deliverAnnouncement($channel,$job['kind'],$payload);
@@ -146,8 +210,8 @@ function workProviderJobs(float $deadline): void {
             $attempts=(int)$job['attempts']+1;
             // Once a moderation job enters dispatching, its external outcome may
             // be unknown. A database or transport error must not send it twice.
-            if ($job['kind']==='rule' && sql("UPDATE provider_jobs SET status='failed' WHERE id=? AND status='dispatching'",[$job['id']])->rowCount()) {
-                notice((int)$channel['owner_id'],'Проверьте журнал Twitch','Результат действия модерации не подтверждён. Повторная отправка отключена.');
+            if (in_array($job['kind'],['rule','telegram'],true) && sql("UPDATE provider_jobs SET status='failed' WHERE id=? AND status='dispatching'",[$job['id']])->rowCount()) {
+                notice((int)$channel['owner_id'],$job['kind']==='telegram'?'Проверьте канал Telegram':'Проверьте журнал Twitch','Результат отправки не подтверждён. Повторная отправка отключена.');
                 continue;
             }
             $retried=sql("UPDATE provider_jobs SET status=?,attempts=?,run_after=? WHERE id=? AND status='pending'",[

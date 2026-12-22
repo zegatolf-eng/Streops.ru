@@ -150,6 +150,37 @@ function panelPost(array $u,array $ch): never {
         flash($nickname?'Профиль FACEIT обновлён.':'FACEIT отключён.');
         go('/panel/settings?tab=integrations');
     }
+    if (in_array($action,['telegram-code','telegram-connect','telegram-disconnect'],true)) {
+        requirePermission($ch,'owner');
+        if ($action==='telegram-disconnect') {
+            atomic(function() use($ch) {
+                row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+                setPref($ch,'telegram',[]);setPref($ch,'telegram-challenge',[]);
+            });
+            flash('Анонсы Telegram отключены.');go('/panel/settings?tab=integrations');
+        }
+        if (!$ch['twitch_id'] || telegramBotId()==='' || plan($ch)==='start') throw new UserError('Подключите Twitch и проверьте доступность анонсов.');
+        limit('telegram-bind:'.$ch['id'],8,600);
+        if ($action==='telegram-code') {
+            try { [$status,$body]=twitchHttp('https://api.telegram.org/bot'.providerCredential('telegram').'/getMe','GET'); }
+            catch (Throwable) { throw new UserError('Telegram временно недоступен.'); }
+            $name=(string)($body['result']['username']??'');
+            if ($status!==200 || empty($body['ok']) || !preg_match('/^[A-Za-z0-9_]{5,32}$/D',$name)) throw new UserError('Бот Telegram не настроен. Обратитесь в поддержку.');
+            setPref($ch,'telegram-challenge',['code'=>'streops-'.bin2hex(random_bytes(16)),'expires'=>time()+900,'username'=>$name]);
+            flash('Код создан. Добавьте его в описание Telegram-канала.');
+        } else {
+            $challenge=pref($ch,'telegram-challenge');
+            $verified=telegramVerify($ch,post('target'),$challenge);
+            atomic(function() use($ch,$challenge,$verified) {
+                $current=row('SELECT twitch_id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+                if (($current['twitch_id']??null)!==$ch['twitch_id'] || $challenge!==pref($ch,'telegram-challenge') || $challenge['expires']<time() || !telegramLinked($ch,$verified))
+                    throw new UserError('Настройки изменились. Создайте новый код.');
+                setPref($ch,'telegram',$verified);setPref($ch,'telegram-challenge',[]);
+            });
+            flash('Telegram подключён. Код можно убрать из описания канала.');
+        }
+        go('/panel/settings?tab=integrations');
+    }
     if ($action==='telegram-draft') {
         requirePermission($ch,'owner');
         $message=trim(rawPost('message'));$button=trim(post('button'));
@@ -157,7 +188,7 @@ function panelPost(array $u,array $ch): never {
            !mb_check_encoding($button,'UTF-8') || mb_strlen($button)<1 || mb_strlen($button)>48)throw new UserError('Проверьте текст анонса и подпись кнопки.');
         if(preg_match_all('/\{([^{}]+)\}/u',$message,$vars) && array_diff($vars[1],['channel','title','category','stream_url']))throw new UserError('Используйте переменные из подсказки.');
         setPref($ch,'telegram-draft',['message'=>$message,'button'=>$button]);
-        flash('Черновик сохранён. Публикация не включена.');
+        flash(telegramLinked($ch,pref($ch,'telegram'))?'Шаблон сохранён для следующего эфира.':'Черновик сохранён. Подключите Telegram для публикации.');
         go('/panel/settings?tab=integrations');
     }
     if ($action==='announce') {
