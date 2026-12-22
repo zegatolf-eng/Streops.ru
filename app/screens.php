@@ -453,6 +453,13 @@ function settingsScreen(array $u,array $ch): string {
             ($ch['twitch_id']?actionForm('twitch-disconnect',btn('Отключить'),'','Отозвать доступ Twitch и удалить историю Twitch и ссылки виджетов?'):'').'</div></div>';
         $main.='<div class="event-row"><div><b>OBS Studio</b><small>Источники для виджетов на стриме</small></div><a class="button" href="/panel/widgets">Виджеты</a></div>';
         $main.=daCard($ch);
+        $draft=pref($ch,'telegram-draft')+['message'=>"🔴 {channel} в эфире!\n{title}\n{category}",'button'=>'Смотреть эфир'];
+        $stream=data($ch['stream_json']??null);
+        $example=['{channel}'=>$ch['twitch_login']?:'Ваш канал','{title}'=>$stream['title']??'Вечерний стрим','{category}'=>$stream['game_name']??'Общение','{stream_url}'=>$ch['twitch_login']?'https://www.twitch.tv/'.$ch['twitch_login']:'https://www.twitch.tv/'];
+        $main.='<section class="box content telegram-draft"><h2>Telegram · редактор анонса</h2><p>Создайте и сохраните оформление будущего автопоста. Черновик не отправляется и не меняет действующие анонсы.</p>'.
+            '<div class="telegram-grid">'.actionForm('telegram-draft','<label>Текст анонса<textarea name="message" rows="6" maxlength="1800" required>'.h($draft['message']).'</textarea></label><p>Переменные <code>{channel}</code> <code>{title}</code> <code>{category}</code> <code>{stream_url}</code></p>'.
+            '<label>Текст кнопки<input name="button" value="'.h($draft['button']).'" maxlength="48" required></label>'.btn('Сохранить черновик',true),'stack telegram-draft-form').
+            '<div class="telegram-card" data-sample="'.h(j($example)).'"><small>Предпросмотр · пример данных</small><p id="telegram-preview-text">'.h(strtr($draft['message'],$example)).'</p><span id="telegram-preview-button">'.h($draft['button']).' ↗</span></div></div></section>';
         foreach (['telegram'=>'Telegram','discord'=>'Discord'] as $provider=>$name) {
             if(providerCredential($provider)==='')continue;
             $target=pref($ch,$provider)['target']??'';
