@@ -1,7 +1,7 @@
 name: Accounts and studio
 on:
   push:
-    branches: [stage-widget-links-1222]
+    branches: [stage-studio-next-1222]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,7 @@ jobs:
           mysql -uroot -e 'CREATE DATABASE owner_ci CHARACTER SET utf8mb4'
           for file in db/00{1,2,3,4}.sql; do mysql -uroot owner_ci < "$file"; done
           mkdir -p var/php-sessions
+          cp landing/studio-next.html var/studio-next.html
           python3 -m venv /tmp/ui
           /tmp/ui/bin/pip install -q playwright==1.55.0
           cat > .env <<EOF
@@ -104,6 +105,33 @@ jobs:
               page.route('**/*',route)
               page.set_default_timeout(14000)
               page.on('pageerror',lambda e: print('JS Error:',str(e)[:120]))
+              guest=b.new_page()
+              guest.route('**/*',route)
+              for width in [1440,390,320]:
+                  guest.set_viewport_size(dict(width=width,height=920))
+                  assert guest.goto(url+'/studio-preview').status==200
+                  guest.locator('#rehearse').click()
+                  guest.locator('#request').click()
+                  assert 'Soft Focus' in guest.locator('#queue').inner_text()
+                  guest.locator('#skip').click()
+                  assert guest.locator('#song').inner_text()=='Soft Focus'
+                  guest.locator('button[data-theme="light"]').click()
+                  assert guest.locator('#nowplaying').get_attribute('data-theme')=='light'
+                  guest.locator('#rehearse').click()
+                  assert guest.locator('#request').is_disabled()
+                  assert guest.evaluate('document.documentElement.scrollWidth<=innerWidth')
+              guest.close()
+              print('New landing rehearsal and three viewports passed')
+              page.goto(url+'/panel/settings?tab=integrations')
+              draft=page.locator('.telegram-draft-form')
+              draft.locator('textarea').fill('Привет {channel}!')
+              draft.locator('input[name=button]').fill('К эфиру')
+              assert 'Привет' in page.locator('#telegram-preview-text').inner_text()
+              assert page.locator('#telegram-preview-button').inner_text()=='К эфиру ↗'
+              draft.get_by_text('Сохранить черновик',exact=True).click()
+              page.reload()
+              assert page.locator('.telegram-draft-form textarea').input_value()=='Привет {channel}!'
+              print('Telegram draft persisted and preview passed')
               for width in [390,1440]:
                   page.set_viewport_size({'width':width,'height':900})
                   response=page.goto(url+'/no-such-page')
