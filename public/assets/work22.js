@@ -94,3 +94,5 @@ document.getElementById('obsCopy')?.addEventListener('click',async()=>{
    status.textContent='Скопируйте выделенный адрес вручную';
  }
 });
+
+(()=>{const form=document.querySelector('.telegram-draft-form'),card=document.querySelector('.telegram-card');if(!form||!card)return;const vars=JSON.parse(card.dataset.sample);const render=()=>{document.getElementById('telegram-preview-text').textContent=form.elements.message.value.replace(/\{[^{}]+\}/g,key=>vars[key]??key);document.getElementById('telegram-preview-button').textContent=form.elements.button.value+' ↗'};form.addEventListener('input',render);})();
