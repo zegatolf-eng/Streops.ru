@@ -95,3 +95,10 @@ body.widget #obs .studioCard.obs-track .track-art,.studioCard [data-part=cover] 
 .widget22 .obsLinks form{margin:0}
 .widget22 #obsCopyStatus:empty{display:none}
 .widget22 .obsReplace .actions{margin-top:12px}
+
+.telegram-draft .telegram-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;margin-top:16px;align-items:start}
+.telegram-draft textarea{width:100%;resize:vertical;min-height:130px}
+.telegram-card{background:#1b2025;border:1px solid #3b4146;border-radius:16px;padding:20px;min-width:0}
+.telegram-card small{color:#adb3ba}.telegram-card p{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0;color:#f5f5f5}
+.telegram-card #telegram-preview-button{display:block;text-align:center;padding:11px 8px;background:#283843;border-radius:8px;color:#c7e4f2;overflow-wrap:anywhere}
+@media(max-width:850px){.telegram-draft .telegram-grid{grid-template-columns:1fr}}
