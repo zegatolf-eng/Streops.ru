@@ -28,10 +28,12 @@ try{
     opsSave($saved);
     // Verify encrypted settings before registering Telegram callback.
     if(!hash_equals($token,providerCredential('telegram')))throw new RuntimeException('Credential verification failed');
-    setupCall($token,'setWebhook',['url'=>$url,'secret_token'=>telegramWebhookSecret(),'allowed_updates'=>['message'],'max_connections'=>4,'drop_pending_updates'=>false]);
+    $poll=is_file(ROOT.'/var/telegram-inbox.enabled');
+    if($poll)setupCall($token,'deleteWebhook',['drop_pending_updates'=>false]);
+    else setupCall($token,'setWebhook',['url'=>$url,'secret_token'=>telegramWebhookSecret(),'allowed_updates'=>['message'],'max_connections'=>4,'drop_pending_updates'=>false]);
     $info=setupCall($token,'getWebhookInfo')['result']??[];
-    if(($info['url']??'')!==$url)throw new RuntimeException('Webhook verification failed');
-    echo "BOT @".$name." verified; HTTPS webhook registered; encrypted token saved\n";
+    if(($info['url']??null)!==($poll?'':$url))throw new RuntimeException('Delivery verification failed');
+    echo "BOT @".$name." verified; ".($poll?'long polling':'HTTPS webhook')."; encrypted token saved\n";
     setupCall($token,'setMyCommands',['commands'=>[['command'=>'start','description'=>'Открыть помощника'],['command'=>'status','description'=>'Статус анонсов'],['command'=>'preview','description'=>'Предпросмотр в личном чате'],['command'=>'enable','description'=>'Включить анонсы'],['command'=>'pause','description'=>'Пауза анонсов'],['command'=>'settings','description'=>'Настройки и шаблон'],['command'=>'help','description'=>'Помощь']]]);
     setupCall($token,'setMyDescription',['description'=>'Streops — помощник стримера. Автоматические анонсы Twitch в вашем Telegram-канале, готовый шаблон и управление из личного чата. Подключение: streops.ru.']);
     setupCall($token,'setMyShortDescription',['short_description'=>'Streops · автоматические анонсы Twitch и управление каналом']);

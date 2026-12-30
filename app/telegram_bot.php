@@ -287,6 +287,13 @@ function telegramBotUpdate(array $update): void {
         telegramBotMenu($user,'',$ch);
     }catch(UserError $e){telegramBotMenu($user,$e->getMessage(),null,$m['from']);}
 }
+// Shared delivery deduplication for webhook and long polling.
+function telegramClaimUpdate(array $update): bool {
+    $id=$update['update_id']??null;
+    if(!is_int($id)||$id<0)return false;
+    $bucket=hash('sha256','telegram-update:'.telegramBotId().':'.$id);
+    return (bool)sql('INSERT IGNORE INTO rate_limits VALUES (?,1,?)',[$bucket,future(86400)])->rowCount();
+}
 function telegramWebhook(): never {
     $secret=telegramWebhookSecret();
     if($secret===''||!hash_equals($secret,(string)($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN']??'')))jsonOut(['ok'=>false],403);
@@ -294,8 +301,7 @@ function telegramWebhook(): never {
     if(!is_string($raw)||strlen($raw)>131072)jsonOut(['ok'=>false],413);
     $update=data($raw);$id=$update['update_id']??null;
     if(!is_int($id)||$id<0)jsonOut(['ok'=>false],400);
-    $bucket=hash('sha256','telegram-update:'.telegramBotId().':'.$id);
-    if(!sql('INSERT IGNORE INTO rate_limits VALUES (?,1,?)',[$bucket,future(86400)])->rowCount())jsonOut(['ok'=>true]);
+    if(!telegramClaimUpdate($update))jsonOut(['ok'=>true]);
     $started=microtime(true);$reply=['ok'=>true];
     try{$reply=telegramBotResponse($update);}catch(Throwable){error_log('STREOPS: Telegram bot update failed');}
     $ms=(int)round((microtime(true)-$started)*1000);

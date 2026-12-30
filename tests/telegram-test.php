@@ -57,6 +57,10 @@ function sql($q,$p=[]):object{
     }
     if(str_starts_with($q,'DELETE FROM auth_tokens')){foreach($GLOBALS['tokens'] as $k=>$v)if((string)$v['user_id']===(string)$p[0])unset($GLOBALS['tokens'][$k]);return new class{};}
     if(str_starts_with($q,'DELETE FROM telegram_accounts')){unset($GLOBALS['accounts'][(int)$p[0]]);return new class{};}
+    if(str_starts_with($q,'INSERT IGNORE INTO rate_limits')){
+        $seen=isset($GLOBALS['claimed'][$p[0]]);$GLOBALS['claimed'][$p[0]]=true;
+        return new class($seen){function __construct(private bool $seen){}function rowCount(){return (int)!$this->seen;}};
+    }
     if(str_starts_with($q,'INSERT IGNORE')){$GLOBALS['queued'][$p[2]]=$p;return new class{function rowCount(){return 1;}};}
     if(!str_contains($q,"status='dispatching'"))throw new LogicException('Unexpected SQL');
     $ok=$GLOBALS['status']==='pending';
@@ -168,3 +172,10 @@ $throttled[]='telegram-user-feedback:777';ok(telegramBotResponse(privateUpdate('
 $throttled=[];$before=$sends;telegramBotReply('777','Website notification');
 ok($sends===$before+1,'website notifications still use outbound API');
 ok(telegramBotResponse(['message'=>['chat'=>['type'=>'group']]])===['ok'=>true],'non-private update ignored');
+
+$claimed=[];ok(telegramClaimUpdate(['update_id'=>42])&&!telegramClaimUpdate(['update_id'=>42]),'webhook and polling share dedup');
+ok(!telegramClaimUpdate(['update_id'=>-1])&&!telegramClaimUpdate(['update_id'=>'42']),'invalid update cannot be claimed');
+$before=$sends;$u=privateUpdate('777','/start');$u['update_id']=43;
+if(telegramClaimUpdate($u))telegramBotUpdate($u);
+if(telegramClaimUpdate($u))telegramBotUpdate($u);
+ok($sends===$before+1,'poll command replies once via outbound API');
