@@ -5,6 +5,9 @@ class UserError extends RuntimeException {}
 function cfg($key):string{return $GLOBALS['token'];}
 function now():string{return gmdate('Y-m-d H:i:s');}
 function pref($ch,$key):array{return $GLOBALS['prefs'][$key]??[];}
+function row($q,$p):?array{return (string)$p[0]==='1'?$GLOBALS['ch']:null;}
+function setPref($ch,$key,$v):void{$GLOBALS['prefs'][$key]=$v;}
+function atomic($f):mixed{return $f();}
 function plan($ch):string{return $GLOBALS['plan'];}
 function appToken():string{return 'test';}
 function j($v):string{return json_encode($v,JSON_THROW_ON_ERROR);}
@@ -76,3 +79,11 @@ ok(telegramBotCanPost(['status'=>'creator'],true)&&!telegramBotCanPost(['status'
 ok(telegramBotCanPost(['status'=>'administrator','can_post_messages'=>true],false)&&!telegramBotCanPost(['status'=>'administrator','can_post_messages'=>false],false),'bot requires post permission');
 ok(telegramId(123)==='123'&&telegramId('-100123')===''&&telegramId([])==='','private user IDs validated');
 ok(strlen(telegramWebhookSecret())===64,'webhook secret derived');
+
+$code=str_repeat('a',32);
+$prefs['telegram-bot-link']=['expires'=>time()+60,'bot'=>telegramBotId(),'twitch'=>$ch['twitch_id'],'hash'=>hash('sha256',$code)];
+$rejectEmoji=false;$sent=[];
+ok(!telegramBotStart('123','s_1_'.str_repeat('b',32)),'incorrect deep link rejected');
+ok(telegramBotStart('123','s_1_'.$code),'valid deep link asks Telegram to select channel');
+ok($prefs['telegram-bot-link']===[]&&$prefs['telegram-bot-pending']['user']==='123'&&isset($sent['reply_markup']['keyboard'][0][0]['request_chat']),'one time link scoped to Telegram user');
+ok(!telegramBotStart('456','s_1_'.$code),'consumed deep link rejected');

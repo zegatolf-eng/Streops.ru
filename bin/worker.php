@@ -34,6 +34,8 @@ if (mailReady()) {
 try { daWorker(min($deadline,microtime(true)+12)); }catch(Throwable){error_log('DonationAlerts sync failed');}
 // Handle viewer requests and moderation before optional catalog/AI work.
 workProviderJobs($deadline);
+try { if (microtime(true)<$deadline-16) telegramPoll(min($deadline-8,microtime(true)+12)); }
+catch(Throwable) { error_log('STREOPS: Telegram polling unavailable'); }
 
 if(twitchReady()){
     try{refreshBadgeCatalog('');}catch(Throwable){error_log('STREOPS: global badges unavailable');}

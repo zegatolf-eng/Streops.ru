@@ -234,6 +234,26 @@ function finishSong(array $ch,array $job,array $track): void {
         sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
     });
 }
+function telegramPoll(float $deadline): void {
+    if(!telegramBotId()||!twitchReady()||microtime(true)>$deadline-7)return;
+    $cursorFile=ROOT.'/var/telegram-cursor';$cursor=is_file($cursorFile)?(int)file_get_contents($cursorFile):0;
+    $channels=sql("SELECT c.* FROM channels c JOIN preferences p ON p.channel_id=c.id AND p.name='telegram' WHERE c.twitch_id IS NOT NULL AND c.id>? AND JSON_UNQUOTE(JSON_EXTRACT(p.value,'$.bot'))=? ORDER BY c.id LIMIT 8",[$cursor,telegramBotId()])->fetchAll();
+    if(!$channels){file_put_contents($cursorFile,'0',LOCK_EX);return;}
+    foreach($channels as $ch){
+        if(microtime(true)>$deadline-7)break;
+        try{
+            $active=pref($ch,'telegram');
+            if(telegramLinked($ch,$active)&&empty(pref($ch,'telegram-pause')['paused'])&&plan($ch)!=='start'){
+                [$status,$body]=helix('streams',appToken(),'GET',['user_id'=>$ch['twitch_id']]);
+                if($status===200){
+                    $stream=$body['data'][0]??[];$id=(string)($stream['id']??'');
+                    if(preg_match('/^\d{1,32}$/D',$id))queueProviderJob($ch,'telegram','stream:'.$id,['target'=>$active['target'],'stream'=>$id,'binding'=>$active['binding']]);
+                }
+            }
+        }catch(Throwable){error_log('STREOPS: Telegram stream check unavailable');}
+        file_put_contents($cursorFile,(string)$ch['id'],LOCK_EX);
+    }
+}
 function workProviderJobs(float $deadline,bool $telegramOnly=false): void {
     $jobs=sql("SELECT * FROM provider_jobs WHERE status='pending' AND run_after<=UTC_TIMESTAMP()".($telegramOnly?" AND kind='telegram'":'')." ORDER BY id LIMIT 12")->fetchAll();
     foreach ($jobs as $job) {
