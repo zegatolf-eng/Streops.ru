@@ -46,6 +46,7 @@ function emailField(): string {
 }
 function logIn(int $uid,?int $expectedVersion=null): never {
     $admin=($_SESSION['ops_login']??0)>time();
+    retireCurrentSession();
     if (!session_regenerate_id(true)) throw new RuntimeException('Session renewal failed');
     $_SESSION=['uid'=>$uid,'sid'=>token(),'csrf'=>token()];
     atomic(function() use($uid,$expectedVersion){
@@ -57,6 +58,7 @@ function logIn(int $uid,?int $expectedVersion=null): never {
         }
         sql('INSERT INTO sessions (id,user_id) VALUES (?,?)',[$_SESSION['sid'],$uid]);
     });
+    rememberSession($uid);
     go($admin?'/admin':'/panel');
 }
 function totpSecret(): array {

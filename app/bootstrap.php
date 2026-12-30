@@ -15,6 +15,7 @@ const ROOT = __DIR__ . '/..';
 date_default_timezone_set('UTC');
 $config = is_file(ROOT.'/.env') ? parse_ini_file(ROOT.'/.env', false, INI_SCANNER_RAW) : [];
 require_once __DIR__.'/services22.php';
+require_once __DIR__.'/session_status.php';
 function cfg(string $key, string $default = ''): string {
     global $config;
     $v=(string)($config[$key]??$default);
@@ -110,11 +111,13 @@ function user(): ?array {
     if (!isset($_SESSION['uid'],$_SESSION['sid'])) return null;
     $user=row('SELECT u.*,s.last_seen AS session_seen FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND s.last_seen>? AND s.created>?', [$_SESSION['uid'],$_SESSION['sid'],future(-2592000),future(-7776000)]);
     if (!$user) {
+        forgetSession((string)$_SESSION['sid']);
         $_SESSION=['csrf'=>token()];
         session_regenerate_id(true);
         return null;
     }
     if ($user['session_seen']<future(-300)) sql('UPDATE sessions SET last_seen=UTC_TIMESTAMP() WHERE id=? AND last_seen<?',[$_SESSION['sid'],future(-300)]);
+    rememberSession((int)$user['id']);
     unset($user['session_seen']);
     return $user;
 }

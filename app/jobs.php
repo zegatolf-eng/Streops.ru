@@ -75,13 +75,63 @@ function telegramVerify(array $ch,string $target,array $challenge): array {
         throw new UserError('Назначьте бота администратором канала с правом публикации.');
     return ['target'=>$target,'bot'=>$bot,'twitch'=>(string)$ch['twitch_id'],'binding'=>bin2hex(random_bytes(16)),'linked'=>now()];
 }
-function telegramPayload(array $ch,array $stream,array $draft,string $target): array {
+// The site never fetches a viewer-provided URL. Telegram fetches the photo;
+// restrict to HTTPS hostnames, no credentials, local names or literal IPs.
+function telegramHttps(string $url): bool {
+    if (strlen($url)>1500 || !filter_var($url,FILTER_VALIDATE_URL)) return false;
+    $p=parse_url($url);$host=strtolower((string)($p['host']??''));
+    return ($p['scheme']??'')==='https' && !isset($p['user'],$p['pass']) && !isset($p['user']) && !isset($p['pass'])
+        && (!isset($p['port']) || $p['port']===443) && !filter_var(trim($host,'[]'),FILTER_VALIDATE_IP)
+        && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/D',$host)
+        && !preg_match('/\.(?:local|localhost|internal|test|invalid|example|onion)$/D',$host);
+}
+function telegramUnits(string $text): int {return intdiv(strlen(mb_convert_encoding($text,'UTF-16LE','UTF-8')),2);}
+function telegramTrim(string $text,int $limit): string {
+    if (telegramUnits($text)<=$limit) return $text;
+    $low=0;$high=mb_strlen($text);
+    while ($low<$high) {$mid=intdiv($low+$high+1,2);if(telegramUnits(mb_substr($text,0,$mid))<=$limit-1)$low=$mid;else $high=$mid-1;}
+    return mb_substr($text,0,$low).'…';
+}
+function telegramRender(string $template,array $vars,int $limit,bool $premium): array {
+    $text='';$entities=[];
+    $parts=preg_split('/(\[\[emoji:\d{1,20}\]\])/u',$template,-1,PREG_SPLIT_DELIM_CAPTURE);
+    foreach ($parts?:[$template] as $part) {
+        if(preg_match('/^\[\[emoji:(\d{1,20})\]\]$/D',$part,$m)) {
+            if ($premium) $entities[]=['type'=>'custom_emoji','offset'=>telegramUnits($text),'length'=>1,'custom_emoji_id'=>$m[1]];
+            $text.='✨';
+        } else $text.=strtr($part,$vars);
+    }
+    $text=telegramTrim($text,$limit);$n=telegramUnits($text);
+    $entities=array_values(array_filter($entities,static fn($e)=>$e['offset']+$e['length']<$n || ($e['offset']+$e['length']===$n && !str_ends_with($text,'…'))));
+    return [$text,$entities];
+}
+function telegramPayload(array $ch,array $stream,array $draft,string $target,bool $premium=true): array {
     $url='https://www.twitch.tv/'.$ch['twitch_login'];
     $vars=['{channel}'=>$ch['twitch_login'],'{title}'=>(string)($stream['title']??''),'{category}'=>(string)($stream['game_name']??''),'{stream_url}'=>$url];
-    $text=trim(strtr((string)($draft['message']??"🔴 {channel} в эфире!\n{title}\n{category}"),$vars));
+    $photo='';
+    if (($draft['photo_mode']??'none')==='stream') {
+        $candidate=strtr((string)($stream['thumbnail_url']??''),['{width}'=>'1280','{height}'=>'720']);
+        if (telegramHttps($candidate)) $photo=$candidate;
+    } elseif (($draft['photo_mode']??'none')==='url' && telegramHttps((string)($draft['photo_url']??''))) $photo=$draft['photo_url'];
+    $template=trim((string)($draft['message']??"🔴 {channel} в эфире!\n{title}\n{category}"));
+    [$text,$entities]=telegramRender($template,$vars,$photo!==''?1024:3500,$premium);
     if ($text==='') $text=$ch['twitch_login'].' в эфире!';
-    $button=trim((string)($draft['button']??'Смотреть эфир'))?:'Смотреть эфир';
-    return ['chat_id'=>$target,'text'=>mb_substr($text,0,3500),'reply_markup'=>['inline_keyboard'=>[[['text'=>mb_substr($button,0,48),'url'=>$url]]]],'link_preview_options'=>['is_disabled'=>true]];
+    $request=['chat_id'=>$target];
+    if ($photo!=='') {$request['photo']=$photo;$request['caption']=$text;if($entities)$request['caption_entities']=$entities;}
+    else {$request['text']=$text;$request['link_preview_options']=['is_disabled'=>true];if($entities)$request['entities']=$entities;}
+    if ($draft['button_on']??true) {
+        $button=trim((string)($draft['button']??'Смотреть эфир'))?:'Смотреть эфир';
+        $custom=(string)($draft['button_url']??'');
+        $item=['text'=>mb_substr($button,0,48),'url'=>telegramHttps($custom)?$custom:$url];
+        $style=$draft['button_style']??'';
+        if (in_array($style,['primary','success','danger'],true)) $item['style']=$style;
+        if ($premium && preg_match('/^\d{1,20}$/D',(string)($draft['button_icon']??''))) $item['icon_custom_emoji_id']=$draft['button_icon'];
+        $request['reply_markup']=['inline_keyboard'=>[[$item]]];
+    }
+    return $request;
+}
+function telegramEmojiRejected(int $status,array $response): bool {
+    return $status===400 && ($response['ok']??null)===false && preg_match('/custom.emoji|emoji.*(invalid|not allowed|premium)|icon_custom_emoji/i',(string)($response['description']??''));
 }
 function validateIntegration(string $provider,string $id): void {
     if ($provider==='telegram') throw new UserError('Используйте код привязки Telegram.');
@@ -101,12 +151,19 @@ function deliverTelegram(array $ch,array $job,array $payload): bool {
     if ($status!==200) throw new RuntimeException('Stream verification unavailable');
     $stream=$body['data'][0]??[];
     if ((string)($stream['id']??'')!==$payload['stream']) return false;
-    $request=telegramPayload($ch,$stream,pref($ch,'telegram-draft'),$active['target']);
+    $draft=pref($ch,'telegram-draft');
+    $request=telegramPayload($ch,$stream,$draft,$active['target']);
     if (pref($ch,'telegram')!==$active || plan($ch)==='start' || !telegramLinked($ch,$active)) return false;
     [$url]=announceTarget('telegram',$active['target']);
     if (!sql("UPDATE provider_jobs SET status='dispatching' WHERE id=? AND status='pending'",[$job['id']])->rowCount()) return false;
     try {
-        [$status,$response]=twitchHttp($url.'/sendMessage','POST',['Content-Type: application/json'],j($request));
+        $method=isset($request['photo'])?'sendPhoto':'sendMessage';
+        [$status,$response]=twitchHttp($url.'/'.$method,'POST',['Content-Type: application/json'],j($request));
+        // Retry only on an explicit rejection of custom emoji, never on a lost response.
+        if (telegramEmojiRejected($status,$response) && pref($ch,'telegram')===$active && plan($ch)!=='start') {
+            $fallback=telegramPayload($ch,$stream,$draft,$active['target'],false);
+            if ($fallback!==$request) [$status,$response]=twitchHttp($url.'/'.$method,'POST',['Content-Type: application/json'],j($fallback));
+        }
     } catch (Throwable) { throw new RuntimeException('Telegram delivery unknown'); }
     if ($status!==200 || empty($response['ok'])) {
         if ($status>=500 || $status===0) throw new RuntimeException('Telegram delivery unknown');

@@ -117,7 +117,7 @@ function panelPost(array $u,array $ch): never {
     $ip=$_SERVER['REMOTE_ADDR']??'unknown';
     limit('panel:'.$uid.':'.$ip,90,60);
     if ($action==='logout') {
-        sql('DELETE FROM sessions WHERE id=?',[$_SESSION['sid']]);
+        retireCurrentSession();
         $_SESSION=[];
         $cookie=session_get_cookie_params();
         unset($cookie['lifetime']);
@@ -157,7 +157,7 @@ function panelPost(array $u,array $ch): never {
                 row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
                 setPref($ch,'telegram',[]);setPref($ch,'telegram-challenge',[]);
             });
-            flash('Анонсы Telegram отключены.');go('/panel/settings?tab=integrations');
+            flash('Анонсы Telegram отключены.');go('/panel/announcements');
         }
         if (!$ch['twitch_id'] || telegramBotId()==='' || plan($ch)==='start') throw new UserError('Подключите Twitch и проверьте доступность анонсов.');
         limit('telegram-bind:'.$ch['id'],8,600);
@@ -179,17 +179,22 @@ function panelPost(array $u,array $ch): never {
             });
             flash('Telegram подключён. Код можно убрать из описания канала.');
         }
-        go('/panel/settings?tab=integrations');
+        go('/panel/announcements');
     }
     if ($action==='telegram-draft') {
         requirePermission($ch,'owner');
         $message=trim(rawPost('message'));$button=trim(post('button'));
+        $buttonOn=post('button_on')==='1';$buttonUrl=post('button_url');$photoMode=post('photo_mode');$photoUrl=post('photo_url');$style=post('button_style');$icon=post('button_icon');
         if(!mb_check_encoding($message,'UTF-8') || mb_strlen($message)<1 || mb_strlen($message)>1800 ||
-           !mb_check_encoding($button,'UTF-8') || mb_strlen($button)<1 || mb_strlen($button)>48)throw new UserError('Проверьте текст анонса и подпись кнопки.');
+           !mb_check_encoding($button,'UTF-8') || ($buttonOn&&mb_strlen($button)<1) || mb_strlen($button)>48)throw new UserError('Проверьте текст анонса и подпись кнопки.');
         if(preg_match_all('/\{([^{}]+)\}/u',$message,$vars) && array_diff($vars[1],['channel','title','category','stream_url']))throw new UserError('Используйте переменные из подсказки.');
-        setPref($ch,'telegram-draft',['message'=>$message,'button'=>$button]);
+        if (!in_array($photoMode,['none','stream','url'],true) || !in_array($style,['','primary','success','danger'],true) ||
+            ($photoMode==='url'&&!telegramHttps($photoUrl)) || ($buttonUrl!==''&&!telegramHttps($buttonUrl)) ||
+            ($icon!==''&&!preg_match('/^\d{1,20}$/D',$icon))) throw new UserError('Проверьте ссылку на изображение, кнопку и ID эмодзи.');
+        if ($photoMode!=='none' && mb_strlen($message)>850) throw new UserError('Для анонса с фото используйте не более 850 символов шаблона.');
+        setPref($ch,'telegram-draft',['message'=>$message,'button'=>$button,'button_on'=>$buttonOn,'button_url'=>$buttonUrl,'button_style'=>$style,'button_icon'=>$icon,'photo_mode'=>$photoMode,'photo_url'=>$photoMode==='url'?$photoUrl:'']);
         flash(telegramLinked($ch,pref($ch,'telegram'))?'Шаблон сохранён для следующего эфира.':'Черновик сохранён. Подключите Telegram для публикации.');
-        go('/panel/settings?tab=integrations');
+        go('/panel/announcements');
     }
     if ($action==='announce') {
         $provider=post('provider');
@@ -232,12 +237,15 @@ function panelPost(array $u,array $ch): never {
         flash('Часовой пояс сохранён.'); go('/panel/settings?tab=security');
     }
     if ($action==='sessions-other') {
+        $other=sql('SELECT id FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']])->fetchAll(PDO::FETCH_COLUMN);
         sql('DELETE FROM sessions WHERE user_id=? AND id<>?',[$uid,$_SESSION['sid']]);
+        foreach ($other as $sid) forgetSession($sid);
         flash('Другие сеансы STREOPS завершены.');
         go('/panel/settings?tab=security');
     }
     if ($action==='session-revoke') {
-        sql('DELETE FROM sessions WHERE user_id=? AND id=? AND id<>?',[$uid,post('id'),$_SESSION['sid']]);
+        if (sql('DELETE FROM sessions WHERE user_id=? AND id=? AND id<>?',[$uid,post('id'),$_SESSION['sid']])->rowCount()) forgetSession(post('id'));
+        flash('Сессия завершена.');
         go('/panel/settings?tab=security');
     }
     if(in_array($action,['widget','widget-revoke'],true))changeWidgetLink($ch,$action);

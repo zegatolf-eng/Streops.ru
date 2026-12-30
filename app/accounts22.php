@@ -59,7 +59,8 @@ function emailPost(string $path):never {
     if(!$u || !$ok || !$u['verified_at'] || strlen($pass)>72 || !realEmail($u))throw new UserError('Проверьте почту и пароль. Если вы ещё не подтвердили адрес, запросите письмо повторно.');
     $uid=(int)$u['id'];
     if($u['totp']){
-        session_regenerate_id(true);
+        retireCurrentSession();
+        if(!session_regenerate_id(true)) throw new RuntimeException('Session renewal failed');
         $_SESSION=['csrf'=>token(),'pending'=>[$uid,time()+300,['emailLogin'=>true,'version'=>(int)$u['auth_version']]]];
         go('/two-factor');
     }

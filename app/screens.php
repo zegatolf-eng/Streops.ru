@@ -459,6 +459,34 @@ function analyticsScreen(array $u,array $ch): array {
     foreach (['channel.chat.message'=>'Все сообщения','channel.ban'=>'Все баны','channel.subscribe'=>'Все подписки','channel.follow'=>'Все фоллоу'] as $kind=>$label) $side.='<a class="button full" href="/panel/events?kind='.h($kind).'&amp;period='.h($period).'">'.h($label).' →</a>';
     return [$main,$side.'</section>'];
 }
+function announcementsScreen(array $u,array $ch): string {
+        $draft=pref($ch,'telegram-draft')+['button_on'=>true,'button_url'=>'','button_style'=>'','button_icon'=>'','photo_mode'=>'none','photo_url'=>'','message'=>"🔴 {channel} в эфире!\n{title}\n{category}",'button'=>'Смотреть эфир'];
+        $stream=data($ch['stream_json']??null);
+        $example=['{channel}'=>$ch['twitch_login']?:'Ваш канал','{title}'=>$stream['title']??'Вечерний стрим','{category}'=>$stream['game_name']??'Общение','{stream_url}'=>$ch['twitch_login']?'https://www.twitch.tv/'.$ch['twitch_login']:'https://www.twitch.tv/'];
+        $tg=pref($ch,'telegram');$linked=telegramLinked($ch,$tg);
+        $challenge=pref($ch,'telegram-challenge');
+        $main=paneTitle('Анонсы','Автоматические публикации о начале эфира').'<link rel="stylesheet" href="/assets/announce.v1.css"><script defer src="/assets/announce.v1.js"></script><section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Анонс будет опубликован при следующем начале эфира.':'Подключите свой Telegram-канал для автоматической публикации.').'</p>';
+        if ($linked) {
+            $main.='<div class="event-row"><b>Канал '.h($tg['target']).'</b>'.actionForm('telegram-disconnect',btn('Отключить'),'','Отключить автоматические анонсы?').'</div>';
+            $last=row("SELECT status,created FROM provider_jobs WHERE channel_id=? AND kind='telegram' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.binding'))=? ORDER BY id DESC LIMIT 1",[$ch['id'],$tg['binding']]);
+            if ($last) $main.='<p>Последняя отправка: '.h(match($last['status']){'done'=>'опубликовано','pending'=>'ожидает обработки','dispatching'=>'результат ещё не подтверждён','failed'=>'не подтверждено или отклонено','ignored'=>'пропущено',default=>'не отправлено'}).' · '.h(displayTime($last['created'],$u['timezone'])).'</p>';
+        }
+        elseif (!empty($tg['target'])) $main.='<p>Требуется заново подтвердить права на канал. До подтверждения отправка приостановлена.</p>'.actionForm('telegram-disconnect',btn('Удалить прежнее подключение'));
+        if (telegramBotId()==='' || !$ch['twitch_id'] || plan($ch)==='start') $main.='<p>'.h(!$ch['twitch_id']?'Сначала подключите Twitch.':(plan($ch)==='start'?'Анонсы доступны на тарифах Плюс и Про.':'Подключение временно недоступно.')).'</p>';
+        else {
+            $main.='<details'.(!$linked?' open':'').'><summary>'.($linked?'Подключить другой канал':'Подключение канала').'</summary><p>Создайте код, назначьте бота администратором Telegram-канала с правом публикации и добавьте код отдельной строкой в описание канала. Код действителен 15 минут.</p>'.
+                actionForm('telegram-code',btn('Создать код привязки'));
+            if (($challenge['expires']??0)>time()) $main.='<p>Бот: <b>@'.h($challenge['username']).'</b></p><label>Код для описания канала<input readonly value="'.h($challenge['code']).'"></label>'.
+                actionForm('telegram-connect','<label>Числовой ID канала<input name="target" placeholder="-100…" value="'.h($tg['target']??'').'" maxlength="20" required></label>'.btn('Проверить и подключить',true),'stack');
+            $main.='</details>';
+        }
+        $main.=
+            '<div class="telegram-grid">'.actionForm('telegram-draft','<label>Текст анонса<textarea name="message" rows="6" maxlength="1800" required>'.h($draft['message']).'</textarea></label><p>Переменные <code>{channel}</code> <code>{title}</code> <code>{category}</code> <code>{stream_url}</code></p>'.
+            '<fieldset><legend>Кнопка публикации</legend><label><input type="checkbox" name="button_on" value="1"'.($draft['button_on']?' checked':'').'> Добавить кнопку</label><label>Текст кнопки<input name="button" value="'.h($draft['button']).'" maxlength="48"></label><label>Ссылка кнопки (необязательно)<input type="url" name="button_url" placeholder="По умолчанию — эфир Twitch" value="'.h($draft['button_url']).'" maxlength="1500"></label><label>Стиль<select name="button_style">'.implode('',array_map(static fn($v,$label)=>'<option value="'.h($v).'"'.($v===$draft['button_style']?' selected':'').'>'.h($label).'</option>',['','primary','success','danger'],['Стандартный','Синий','Зелёный','Красный'])).'</select></label><label>ID премиум-эмодзи кнопки (необязательно)<input name="button_icon" inputmode="numeric" pattern="[0-9]{1,20}" value="'.h($draft['button_icon']).'" maxlength="20"></label></fieldset>'.
+            '<fieldset><legend>Изображение</legend><label>Источник<select name="photo_mode">'.implode('',array_map(static fn($v,$label)=>'<option value="'.h($v).'"'.($v===$draft['photo_mode']?' selected':'').'>'.h($label).'</option>',['none','stream','url'],['Без изображения','Превью трансляции Twitch','Своя картинка по HTTPS-ссылке'])).'</select></label><label>Прямая ссылка на изображение<input type="url" name="photo_url" value="'.h($draft['photo_url']).'" maxlength="1500" placeholder="https://…/image.jpg"></label><small>С изображением текст шаблона — до 850 символов.</small></fieldset><p><small>Кастомный эмодзи в тексте: <code>[[emoji:ID]]</code>. Для канала нужны права Telegram на премиум-эмодзи; если они недоступны, бот использует обычный значок ✨.</small></p>'.btn('Сохранить анонс',true),'stack telegram-draft-form').
+            '<div class="telegram-card" data-sample="'.h(j($example)).'"><small>Предпросмотр · пример данных</small><div class="telegram-preview-photo" id="telegram-preview-photo" hidden></div><p id="telegram-preview-text">'.h(strtr($draft['message'],$example)).'</p><span id="telegram-preview-button">'.h($draft['button']).' ↗</span></div></div></section>';
+        return $main;
+}
 function settingsScreen(array $u,array $ch): string {
     $tabs=['check'=>'Проверка','security'=>'Безопасность','integrations'=>'Интеграции','finance'=>'Финансы','alerts'=>'Уведомления'];
     $tab=query('tab')?:'check';
@@ -478,30 +506,6 @@ function settingsScreen(array $u,array $ch): string {
             ($ch['twitch_id']?actionForm('twitch-disconnect',btn('Отключить'),'','Отозвать доступ Twitch и удалить историю Twitch и ссылки виджетов?'):'').'</div></div>';
         $main.='<div class="event-row"><div><b>OBS Studio</b><small>Источники для виджетов на стриме</small></div><a class="button" href="/panel/widgets">Виджеты</a></div>';
         $main.=daCard($ch);
-        $draft=pref($ch,'telegram-draft')+['message'=>"🔴 {channel} в эфире!\n{title}\n{category}",'button'=>'Смотреть эфир'];
-        $stream=data($ch['stream_json']??null);
-        $example=['{channel}'=>$ch['twitch_login']?:'Ваш канал','{title}'=>$stream['title']??'Вечерний стрим','{category}'=>$stream['game_name']??'Общение','{stream_url}'=>$ch['twitch_login']?'https://www.twitch.tv/'.$ch['twitch_login']:'https://www.twitch.tv/'];
-        $tg=pref($ch,'telegram');$linked=telegramLinked($ch,$tg);
-        $challenge=pref($ch,'telegram-challenge');
-        $main.='<section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Анонс с кнопкой просмотра будет опубликован при следующем начале эфира.':'Подключите свой Telegram-канал для автоматической публикации.').'</p>';
-        if ($linked) {
-            $main.='<div class="event-row"><b>Канал '.h($tg['target']).'</b>'.actionForm('telegram-disconnect',btn('Отключить'),'','Отключить автоматические анонсы?').'</div>';
-            $last=row("SELECT status,created FROM provider_jobs WHERE channel_id=? AND kind='telegram' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.binding'))=? ORDER BY id DESC LIMIT 1",[$ch['id'],$tg['binding']]);
-            if ($last) $main.='<p>Последняя отправка: '.h(match($last['status']){'done'=>'опубликовано','pending'=>'ожидает обработки','dispatching'=>'результат ещё не подтверждён','failed'=>'не подтверждено или отклонено','ignored'=>'пропущено',default=>'не отправлено'}).' · '.h(displayTime($last['created'],$u['timezone'])).'</p>';
-        }
-        elseif (!empty($tg['target'])) $main.='<p>Требуется заново подтвердить права на канал. До подтверждения отправка приостановлена.</p>'.actionForm('telegram-disconnect',btn('Удалить прежнее подключение'));
-        if (telegramBotId()==='' || !$ch['twitch_id'] || plan($ch)==='start') $main.='<p>'.h(!$ch['twitch_id']?'Сначала подключите Twitch.':(plan($ch)==='start'?'Анонсы доступны на тарифах Плюс и Про.':'Подключение временно недоступно.')).'</p>';
-        else {
-            $main.='<details'.(!$linked?' open':'').'><summary>'.($linked?'Подключить другой канал':'Подключение канала').'</summary><p>Создайте код, назначьте бота администратором Telegram-канала с правом публикации и добавьте код отдельной строкой в описание канала. Код действителен 15 минут.</p>'.
-                actionForm('telegram-code',btn('Создать код привязки'));
-            if (($challenge['expires']??0)>time()) $main.='<p>Бот: <b>@'.h($challenge['username']).'</b></p><label>Код для описания канала<input readonly value="'.h($challenge['code']).'"></label>'.
-                actionForm('telegram-connect','<label>Числовой ID канала<input name="target" placeholder="-100…" value="'.h($tg['target']??'').'" maxlength="20" required></label>'.btn('Проверить и подключить',true),'stack');
-            $main.='</details>';
-        }
-        $main.=
-            '<div class="telegram-grid">'.actionForm('telegram-draft','<label>Текст анонса<textarea name="message" rows="6" maxlength="1800" required>'.h($draft['message']).'</textarea></label><p>Переменные <code>{channel}</code> <code>{title}</code> <code>{category}</code> <code>{stream_url}</code></p>'.
-            '<label>Текст кнопки<input name="button" value="'.h($draft['button']).'" maxlength="48" required></label>'.btn('Сохранить черновик',true),'stack telegram-draft-form').
-            '<div class="telegram-card" data-sample="'.h(j($example)).'"><small>Предпросмотр · пример данных</small><p id="telegram-preview-text">'.h(strtr($draft['message'],$example)).'</p><span id="telegram-preview-button">'.h($draft['button']).' ↗</span></div></div></section>';
         foreach (['discord'=>'Discord'] as $provider=>$name) {
             if(providerCredential($provider)==='')continue;
             $target=pref($ch,$provider)['target']??'';
@@ -531,13 +535,19 @@ function settingsScreen(array $u,array $ch): string {
         foreach (DateTimeZone::listIdentifiers() as $zone) $zones.='<option'.($zone===$u['timezone']?' selected':'').'>'.h($zone).'</option>';
         $main.='<div class="event-row"><div><b>Вход через Twitch</b><small>'.($u['totp']?'Дополнительный код STREOPS включён':'Защита входа управляется в Twitch').'</small></div></div>';
         $main.='<details><summary>Часовой пояс · '.h($u['timezone']).'</summary>'.actionForm('timezone','<label>Часовой пояс<select name="timezone">'.$zones.'</select></label><button id="local-timezone" class="button" type="button" hidden>Подставить часовой пояс устройства</button>'.btn('Сохранить'),'stack').'</details>';
-        $main.='<h3>Активные сессии</h3>';
-        $sessions=sql('SELECT id,created,last_seen FROM sessions WHERE user_id=? AND last_seen>? ORDER BY last_seen DESC LIMIT 100',[$u['id'],future(-2592000)])->fetchAll();
-        if (count($sessions)>1) $main.=actionForm('sessions-other',btn('Завершить остальные сеансы'),'','Выйти из STREOPS на всех других устройствах?');
+        $main.='<h3>Действующие сессии</h3><p>Здесь показаны только авторизации с доступной серверной сессией. Закрытие вкладки не завершает вход — используйте кнопку «Выйти».</p>';
+        $sessions=sql('SELECT id,created,last_seen FROM sessions WHERE user_id=? AND last_seen>? AND created>? ORDER BY last_seen DESC LIMIT 100',[$u['id'],future(-2592000),future(-7776000)])->fetchAll();
+        $other=(int)(row('SELECT COUNT(*) c FROM sessions WHERE user_id=? AND id<>?',[$u['id'],$_SESSION['sid']])['c']??0);
+        if ($other>0) $main.=actionForm('sessions-other',btn('Завершить все другие сессии'),'','Выйти из STREOPS на всех других устройствах?');
+        $unverified=0;
         foreach ($sessions as $entry) {
             $current=hash_equals($_SESSION['sid'],$entry['id']);
-            $main.='<div class="event-row"><div><b>'.($current?'Текущая сессия':'Сессия STREOPS').'</b><small>Последняя активность: '.h(displayTime($entry['last_seen'],$u['timezone'])).'</small></div>'.($current?actionForm('logout',btn('Выйти')):actionForm('session-revoke',hidden('id',$entry['id']).btn('Завершить'))).'</div>';
+            $meta=$current?['device'=>sessionDevice((string)($_SERVER['HTTP_USER_AGENT']??''))]:sessionInfo($entry['id'],(int)$u['id']);
+            if (!$meta) {$unverified++;continue;}
+            $status=$current?'Это устройство':($entry['last_seen']>future(-600)?'Недавно активна':'Авторизация сохранена');
+            $main.='<div class="event-row"><div><b>'.h($meta['device']).' · '.h($status).'</b><small>Вход: '.h(displayTime($entry['created'],$u['timezone'])).' · Последняя активность: '.h(displayTime($entry['last_seen'],$u['timezone'])).'</small></div>'.($current?actionForm('logout',btn('Выйти')):actionForm('session-revoke',hidden('id',$entry['id']).btn('Завершить'),'','Завершить эту сессию?')).'</div>';
         }
+        if ($unverified) $main.='<p><small>Неподтверждённые или устаревшие записи: '.h($unverified).'. Они не показываются как действующие. Чтобы отозвать все старые авторизации, используйте кнопку выше.</small></p>';
     }
     return $main.'</section>';
 }
@@ -572,13 +582,14 @@ function eventsScreen(array $u,array $ch): string {
 }
 function panelView(array $u,array $ch,string $path,string $error=''): void {
     $aside='';
-    $titles=['/panel'=>'Главная','/panel/moderation'=>'Модерация','/panel/rules'=>'Правила','/panel/viewer'=>'Зритель','/panel/analytics'=>'Аналитика','/panel/music'=>'Музыка','/panel/widgets'=>'Виджеты','/panel/ads'=>'Реклама','/panel/settings'=>'Настройки','/panel/notifications'=>'Уведомления','/panel/events'=>'События','/panel/invites'=>'Промокоды и приглашения','/panel/team'=>'Команда'];
+    $titles=['/panel'=>'Главная','/panel/moderation'=>'Модерация','/panel/rules'=>'Правила','/panel/viewer'=>'Зритель','/panel/analytics'=>'Аналитика','/panel/music'=>'Музыка','/panel/widgets'=>'Виджеты','/panel/announcements'=>'Анонсы','/panel/ads'=>'Реклама','/panel/settings'=>'Настройки','/panel/notifications'=>'Уведомления','/panel/events'=>'События','/panel/invites'=>'Промокоды и приглашения','/panel/team'=>'Команда'];
     switch ($path) {
         case '/panel': [$main,$aside]=homeScreen($u,$ch); break;
         case '/panel/moderation': [$main,$aside]=moderationScreen($u,$ch); break;
         case '/panel/analytics': [$main,$aside]=analyticsScreen($u,$ch); break;
         case '/panel/music': [$main,$aside]=musicScreen($ch); break;
         case '/panel/widgets': $main=widgetsScreen($ch); break;
+        case '/panel/announcements': $main=announcementsScreen($u,$ch); break;
         case '/panel/team': $main=teamScreen($u,$ch); break;
         case '/panel/settings': $main=settingsScreen($u,$ch); break;
         case '/panel/notifications': $main=notificationsScreen($u); break;

@@ -1,0 +1,8 @@
+.telegram-draft fieldset{margin:0;padding:13px;border:1px solid #444;border-radius:8px;display:grid;gap:12px;min-width:0}
+.telegram-draft legend{padding:0 6px;font-weight:600}
+.telegram-draft input[type=checkbox]{width:auto;margin-right:8px;vertical-align:middle}
+.telegram-card #telegram-preview-button[hidden],.telegram-preview-photo[hidden]{display:none}
+.telegram-preview-photo{display:grid;aspect-ratio:16/9;place-items:center;background:linear-gradient(145deg,#29343c,#182025);border:1px solid #44515b;border-radius:8px;margin-top:12px;color:#b9c9d2;font-size:12px;text-align:center;padding:12px}
+.telegram-card #telegram-preview-button[data-style=primary]{background:#2678b6;color:#fff}
+.telegram-card #telegram-preview-button[data-style=success]{background:#288449;color:#fff}
+.telegram-card #telegram-preview-button[data-style=danger]{background:#ad414b;color:#fff}

@@ -12,9 +12,10 @@ function helix(...$args):array{return [200,['data'=>$GLOBALS['streams']]];}
 function twitchHttp($url,$method,$headers=[],$payload=null):array{
     if(str_contains($url,'/getChat?'))return [200,['ok'=>true,'result'=>['type'=>'channel','id'=>-100123,'description'=>$GLOBALS['description']]]];
     if(str_contains($url,'/getChatMember?'))return [200,['ok'=>true,'result'=>['status'=>'administrator','can_post_messages'=>$GLOBALS['permission']]]];
-    if(str_ends_with($url,'/sendMessage')){
+    if(str_ends_with($url,'/sendMessage')||str_ends_with($url,'/sendPhoto')){
         $GLOBALS['sends']++;
         $GLOBALS['sent']=json_decode($payload,true);
+        if(!empty($GLOBALS['rejectEmoji'])&&(!empty($GLOBALS['sent']['entities'])||!empty($GLOBALS['sent']['caption_entities']))) return [400,['ok'=>false,'description'=>'Bad Request: CUSTOM_EMOJI_INVALID']];
         if($GLOBALS['fail'])throw new UserError('network');
         return [200,['ok'=>true]];
     }
@@ -58,3 +59,12 @@ $status='pending';$fail=true;
 try{deliverTelegram($ch,$job,$payload);throw new LogicException('expected error');}catch(RuntimeException $e){ok($status==='dispatching','ambiguous result not pending');}
 ok(!deliverTelegram($ch,$job,$payload)&&$sends===2,'ambiguous dispatch cannot repeat');
 $prefs['telegram']=[];$status='pending';ok(!deliverTelegram($ch,$job,$payload)&&$sends===2,'revoked binding blocks queued job');
+
+$picture=telegramPayload($ch,['thumbnail_url'=>'https://static-cdn.jtvnw.net/previews/live_user_example-{width}x{height}.jpg'],['message'=>'😀 [[emoji:12345]] {channel}','photo_mode'=>'stream','button_on'=>false],'-100123');
+ok(isset($picture['photo'],$picture['caption_entities'])&&!isset($picture['reply_markup'],$picture['text'])&&$picture['caption_entities'][0]['offset']===3,'photo caption and UTF-16 emoji offset');
+$fallback=telegramPayload($ch,[],['message'=>'[[emoji:12345]]','button_icon'=>'12345','button_style'=>'primary'],'-100123',false);
+ok($fallback['text']==='✨'&&!isset($fallback['entities'],$fallback['reply_markup']['inline_keyboard'][0][0]['icon_custom_emoji_id']),'premium fallback');
+ok(!telegramHttps('https://127.0.0.1/x')&&!telegramHttps('https://user@example.com/x')&&!telegramHttps('http://example.com/x')&&telegramHttps('https://example.com/photo.jpg'),'image URL policy');
+$prefs=['telegram'=>$link,'telegram-draft'=>['message'=>'[[emoji:12345]]','photo_mode'=>'url','photo_url'=>'https://example.com/image.jpg']];
+$status='pending';$fail=false;$rejectEmoji=true;$before=$sends;
+ok(deliverTelegram($ch,$job,$payload)&&$sends===$before+2&&!isset($sent['caption_entities'])&&$sent['caption']==='✨','definitive rejection falls back once');
