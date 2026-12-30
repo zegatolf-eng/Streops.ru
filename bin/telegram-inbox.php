@@ -40,8 +40,16 @@ if(($argv[1]??'')==='--check'){
 }
 if(count($argv)!==1||!is_file(ROOT.'/var/telegram-inbox.enabled'))exit;
 $lock=fopen(ROOT.'/var/telegram-inbox.lock','c');
-if(!$lock||!flock($lock,LOCK_EX|LOCK_NB))exit;
-$deadline=microtime(true)+58;
+if(!$lock)exit(1);
+// If a slow command overlaps the next cron tick, wait briefly rather
+// than silently losing a whole minute of command reception.
+$waitUntil=microtime(true)+55;
+while(!flock($lock,LOCK_EX|LOCK_NB)){
+    if(!is_file(ROOT.'/var/telegram-inbox.enabled')||microtime(true)>$waitUntil)exit;
+    usleep(250000);
+}
+// Align the receiver's end to the next cron tick, even after manual startup.
+$deadline=(floor(microtime(true)/60)+1)*60-0.8;
 $offset=0;$count=0;$lag=0;$errors=0;
 inboxHealth('running',$count,$lag,$errors);
 while(is_file(ROOT.'/var/telegram-inbox.enabled')&&($remaining=$deadline-microtime(true))>3){
