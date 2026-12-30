@@ -79,16 +79,17 @@ function plan(array $ch): string {
     $a=row('SELECT plan FROM channel_access WHERE channel_id=? AND expires_at>UTC_TIMESTAMP()',[$ch['id']]);
     return in_array($a['plan']??null,['start','plus','pro'],true)?$a['plan']:'pro';
 }
-function planPeriod(array $u,array $ch): array {
-    $wanted=query('period')?:'week';
+function planPeriod(array $u,array $ch,bool $analytics=false): array {
     $allowed=match(plan($ch)) {
-        'pro'=>['week','month','quarter'], 'plus'=>['week','month'], default=>['week'],
+        'pro'=>['week','month','quarter','year'], 'plus'=>['week','month'], default=>['week'],
     };
+    $wanted=query('period')?:($analytics?end($allowed):'week');
     if (!in_array($wanted,$allowed,true)) throw new UserError('Выбранный период доступен на другом тарифе.');
     $tz=new DateTimeZone($u['timezone']);
     $end=(new DateTimeImmutable('today',$tz))->modify('+1 day');
     $start=match($wanted) {
-        'quarter'=>$end->modify('first day of this month')->modify('-2 months'),
+        'year'=>$end->modify('-1 year'),
+        'quarter'=>$end->modify('-90 days'),
         'month'=>$end->modify('-30 days'),
         default=>$end->modify('-7 days'),
     };

@@ -353,7 +353,7 @@ function widgetsScreen(array $ch): string {
     $main.=widgetEditor($ch);
     return $main.'<p><a href="/docs/obs">Инструкция для OBS →</a></p>';
 }
-function audienceGraph(array $series,array $dates): string {
+function audienceGraph(array $series,array $dates,array $details=[]): string {
     if (!$series) return '<div class="audience-graph empty">Данные появятся после подключения подписок Twitch.</div>';
     $maximum=max(1,...array_map(static fn($values)=>max($values),$series));
     $last=max(1,count($dates)-1);
@@ -372,15 +372,22 @@ function audienceGraph(array $series,array $dates): string {
         if ($i%$stride!==0 && $i!==$last) continue;
         $html.='<text x="'.round(38+948*$i/$last).'" y="151" text-anchor="'.($i===0?'start':($i===$last?'end':'middle')).'">'.h($label).'</text>';
     }
+    foreach ($dates as $i=>$label) {
+        $x=38+948*$i/$last;
+        $half=474/$last;
+        $left=max(38,$x-$half); $right=min(986,$x+$half);
+        $tip=$details[$i]??$label;
+        $html.='<rect class="analytics-hit" x="'.$left.'" y="8" width="'.($right-$left).'" height="126" tabindex="0" role="button" aria-label="'.h($tip).'" data-stat="'.h($tip).'"><title>'.h($tip).'</title></rect>';
+    }
     return $html.'</svg>';
 }
 function analyticsScreen(array $u,array $ch): array {
     $tz=new DateTimeZone($u['timezone']);
-    [$start,$end,$period,$available]=planPeriod($u,$ch);
+    [$start,$end,$period,$available]=planPeriod($u,$ch,true);
     $utc=$start->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     $events=sql("SELECT kind, created FROM events WHERE channel_id=? AND created>=? AND kind IN ('stream.online','stream.offline') ORDER BY created,id",[$ch['id'],$utc])->fetchAll();
     $samples=sql("SELECT kind,FLOOR(UNIX_TIMESTAMP(created)/900) bucket,COUNT(*) count FROM events
-        WHERE channel_id=? AND created>=? AND kind IN ('channel.follow','channel.subscribe','channel.chat.message') GROUP BY kind,bucket",[$ch['id'],$utc])->fetchAll();
+        WHERE channel_id=? AND created>=? AND kind IN ('channel.follow','channel.subscribe','channel.chat.message','channel.ban','local.warning','da.donation','stream.online','stream.offline') GROUP BY kind,bucket",[$ch['id'],$utc])->fetchAll();
     $online=row("SELECT kind,created FROM events WHERE channel_id=? AND created<? AND kind IN ('stream.online','stream.offline') ORDER BY created DESC,id DESC LIMIT 1",[$ch['id'],$utc]);
     $opened=$online && $online['kind']==='stream.online' ? $start->getTimestamp() : null;
     $intervals=[]; $counts=[];
@@ -395,12 +402,16 @@ function analyticsScreen(array $u,array $ch): array {
     }
     if ($opened!==null && data($ch['stream_json'])) $intervals[]=[$opened,time()];
     $chart=str_repeat('<span class="heat calendar-spacer" aria-hidden="true"></span>',(int)$start->format('N')-1);
-    $dates=[]; $series=[];
+    $dates=[]; $series=[]; $details=[]; $monthHeaders=''; $lastMonth=''; $offset=(int)$start->format('N')-1; $dayIndex=0;
+    $months=[1=>'Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
     $enabled=sql("SELECT DISTINCT kind FROM subscriptions WHERE channel_id=? AND status='enabled'",[$ch['id']])->fetchAll(PDO::FETCH_COLUMN);
     $total=['channel.chat.message'=>0,'channel.follow'=>0,'channel.subscribe'=>0];
     for ($d=$start;$d<$end;$d=$d->modify('+1 day')) {
-        $next=$d->modify('+1 day'); $date=$d->format('Y-m-d'); $seconds=0;
-        foreach ($intervals as [$s,$e]) $seconds+=max(0,min($next->getTimestamp(),$e)-max($d->getTimestamp(),$s));
+        $next=$d->modify('+1 day'); $date=$d->format('Y-m-d'); $seconds=0; $streams=0;
+        foreach ($intervals as [$s,$e]) {
+            $overlap=max(0,min($next->getTimestamp(),$e)-max($d->getTimestamp(),$s));
+            $seconds+=$overlap; if ($overlap>0) $streams++;
+        }
         $dayCounts=$counts[$date]??[];
         $dates[]=$d->format('d.m');
         foreach ($total as $kind=>&$amount) {
@@ -408,25 +419,39 @@ function analyticsScreen(array $u,array $ch): array {
             if (in_array($kind,$enabled,true)) $series[$kind][]=$dayCounts[$kind]??0;
         }
         unset($amount);
-        $shade=min(4,(int)ceil($seconds/7200));
-        $label=$d->format('d.m').' · '.($intervals?number_format($seconds/3600,1,',','').' ч':'нет данных');
-        $chart.='<time class="heat heat-'.$shade.'" datetime="'.h($date).'" title="'.h($label).'" aria-label="'.h($label).'"></time>';
+        $shade=$seconds===0?0:($seconds>=21600?4:($seconds>=14400?3:($seconds>=7200?2:1)));
+        $known=$seconds>0 || isset($dayCounts['stream.online']) || isset($dayCounts['stream.offline']);
+        $duration=$seconds>0?intdiv($seconds,3600).' ч '.intdiv($seconds%3600,60).' мин':($known?'0 ч':'Нет записей об эфире');
+        $tip=[$d->format('d.m.Y'),'В эфире: '.$duration,'Эфиров в записях: '.($known?$streams:'—')];
+        foreach (['channel.chat.message'=>'Сообщения','channel.follow'=>'Фолловеры','channel.subscribe'=>'Подписки','channel.ban'=>'Баны / муты','local.warning'=>'Предупреждения','da.donation'=>'Донаты'] as $kind=>$label) {
+            $tip[]=$label.': '.(isset($dayCounts[$kind])?(string)$dayCounts[$kind]:($known && in_array($kind,$enabled,true)?'0':'—'));
+        }
+        $details[]=implode("\n",$tip);
+        $chart.='<button type="button" class="heat heat-'.$shade.($known?'':' heat-unknown').'" data-stat="'.h(end($details)).'" title="'.h(end($details)).'" aria-label="'.h(end($details)).'"></button>';
+        $month=$d->format('Y-m'); $col=intdiv($offset+$dayIndex,7);
+        if ($lastMonth!==$month && ($dayIndex===0 || $d->format('N')==='1' || $d->format('d')==='01')) {
+            $monthHeaders.='<span style="grid-column:'.($col+1).'">'.h($months[(int)$d->format('n')]).'</span>';
+            $lastMonth=$month;
+        }
+        $dayIndex++;
     }
+    $weeks=(int)ceil(($offset+$dayIndex)/7);
+    $chart.=str_repeat('<span class="heat calendar-spacer" aria-hidden="true"></span>',$weeks*7-$offset-$dayIndex);
     $periodButtons='<div class="actions">';
-    foreach (['week'=>'Неделя','month'=>'Месяц','quarter'=>'3 месяца'] as $key=>$label) {
+    foreach (['week'=>'7 дней','month'=>'30 дней','quarter'=>'90 дней','year'=>'12 месяцев'] as $key=>$label) {
         if (in_array($key,$available,true)) $periodButtons.='<a class="button'.($key===$period?' primary':'').'" href="/panel/analytics?period='.$key.'">'.$label.'</a>';
     }
     $periodButtons.='</div>';
-    $main=paneTitle('Аналитика','Активность стримов и события аудитории').'<section class="box content"><div class="section-head"><h2>Активность стримов</h2><small>'.$start->format('d.m').'–'.$end->modify('-1 day')->format('d.m').' · '.h($u['timezone']).'</small></div><div class="activity-layout"><div class="week-labels" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class="calendar">'.$chart.'</div><div class="heat-legend"><b>Время в эфире за день</b>';
+    $main=paneTitle('Аналитика','Активность стримов и события аудитории').'<link rel="stylesheet" href="/assets/analytics-heat.v1.css"><script defer src="/assets/analytics-heat.v1.js"></script><section class="box content analytics-history"><div class="section-head audience-heading"><h2>Активность стримов</h2>'.$periodButtons.'</div><small>'.$start->format('d.m.Y').'–'.$end->modify('-1 day')->format('d.m.Y').' · '.h($u['timezone']).'</small><div class="analytics-calendar-scroll"><div class="analytics-calendar" style="--weeks:'.$weeks.'"><div class="analytics-months">'.$monthHeaders.'</div><div class="analytics-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class="calendar">'.$chart.'</div></div></div><div class="analytics-legend"><small>Время в эфире:</small>';
     foreach (['0 ч','до 2 ч','2–4 ч','4–6 ч','6+ ч'] as $shade=>$label) $main.='<small><i class="heat heat-'.$shade.'"></i>'.h($label).'</small>';
-    $main.='</div></div></section><section class="box content"><div class="section-head audience-heading"><h2>Динамика аудитории</h2>'.$periodButtons.'</div><div class="audience-series">';
+    $main.='<small><i class="heat heat-unknown"></i>Нет записей</small></div><small>Наведите курсор или нажмите на день. Статистика основана на зарегистрированных событиях.</small></section><section class="box content"><div class="section-head audience-heading"><h2>Динамика аудитории</h2></div><div class="audience-series">';
     $plotted=[];
     foreach (['channel.subscribe'=>'Подписки','channel.follow'=>'Фоллоу','channel.chat.message'=>'Сообщения'] as $kind=>$label) {
         $availableSeries=$series[$kind]??[];
         if ($availableSeries) $plotted[]=$availableSeries;
         $main.='<div><strong>'.($availableSeries?$total[$kind]:'—').'</strong> <small>'.h($label).'</small></div>';
     }
-    $main.='</div>'.audienceGraph($plotted,$dates).'<a class="subtle-link" href="/docs/analytics">Источники показателей →</a></section>';
+    $main.='</div>'.audienceGraph($plotted,$dates,$details).'<a class="subtle-link" href="/docs/analytics">Источники показателей →</a></section>';
     $top=sql("SELECT MAX(actor) actor,COUNT(*) c FROM events WHERE channel_id=? AND kind='channel.chat.message' AND created>=? GROUP BY actor_id ORDER BY c DESC LIMIT 5",[$ch['id'],$utc])->fetchAll();
     $side='<section class="box content"><h2>Аудитория</h2><h3>Активные зрители чата</h3>';
     foreach ($top as $entry) $side.='<div class="event-row"><b>'.h($entry['actor']).'</b><small>'.h($entry['c']).'</small></div>';
