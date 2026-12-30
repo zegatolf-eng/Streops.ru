@@ -46,6 +46,7 @@ function emailField(): string {
 }
 function logIn(int $uid,?int $expectedVersion=null): never {
     $admin=($_SESSION['ops_login']??0)>time();
+    $telegramResume=function_exists('telegramReverseSession')?telegramReverseSession():'';
     retireCurrentSession();
     if (!session_regenerate_id(true)) throw new RuntimeException('Session renewal failed');
     $_SESSION=['uid'=>$uid,'sid'=>token(),'csrf'=>token()];
@@ -59,6 +60,7 @@ function logIn(int $uid,?int $expectedVersion=null): never {
         sql('INSERT INTO sessions (id,user_id) VALUES (?,?)',[$_SESSION['sid'],$uid]);
     });
     rememberSession($uid);
+    if(!$admin&&$telegramResume!==''){$_SESSION['telegram_reverse']=$telegramResume;go('/telegram/connect');}
     go($admin?'/admin':'/panel');
 }
 function totpSecret(): array {

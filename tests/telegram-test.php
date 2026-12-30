@@ -6,6 +6,7 @@ function cfg($key):string{return $GLOBALS['token'];}
 function now():string{return gmdate('Y-m-d H:i:s');}
 function pref($ch,$key):array{return $GLOBALS['prefs'][$key]??[];}
 function row($q,$p):?array{
+    if(str_contains($q,'telegram_link_requests')){foreach($GLOBALS['reverse']??[] as $r)if($r['token_hash']===$p[0]&&$r['bot_id']===$p[1]&&!empty($r['valid']))return $r;return null;}
     if(str_contains($q,'auth_tokens'))return $GLOBALS['tokens'][$p[0]]??null;
     if(str_contains($q,'telegram_accounts')){
         foreach($GLOBALS['accounts']??[] as $a){
@@ -43,6 +44,12 @@ function twitchHttp($url,$method,$headers=[],$payload=null):array{
     throw new LogicException('Unexpected URL');
 }
 function sql($q,$p=[]):object{
+    if(str_starts_with($q,'INSERT INTO telegram_link_requests')){$GLOBALS['reverse'][$p[1]]=['bot_id'=>$p[0],'telegram_id'=>$p[1],'token_hash'=>$p[2],'username'=>$p[3],'display_name'=>$p[4],'valid'=>true];return new class{};}
+    if(str_starts_with($q,'DELETE FROM telegram_link_requests')){
+        if(str_contains($q,'token_hash=?')){foreach($GLOBALS['reverse']??[] as $k=>$r)if($r['token_hash']===$p[0]&&$r['bot_id']===$p[1])unset($GLOBALS['reverse'][$k]);}
+        elseif(str_contains($q,'telegram_id=?'))unset($GLOBALS['reverse'][$p[1]]);
+        return new class{};
+    }
     if(str_starts_with($q,'INSERT INTO telegram_accounts')){
         $GLOBALS['accounts'][(int)$p[0]]=['user_id'=>$p[0],'bot_id'=>$p[1],'telegram_id'=>$p[2],'username'=>$p[3],'display_name'=>$p[4]];return new class{};
     }
@@ -125,3 +132,19 @@ ok(telegramLinked($ch,$prefs['telegram'])&&telegramAccountMatches($ch,'123'),'ch
 $active=$prefs['telegram'];
 telegramAccountUnlink($ch);
 ok(telegramBotCurrent('123')===null&&$prefs['telegram']===$active,'revoking account preserves existing announcement channel');
+
+$reverse=[];$accounts=[];$sent=[];
+telegramBotMenu('777','',null,['username'=>'fixture_friend','first_name'=>'Fixture']);
+$url=$sent['reply_markup']['inline_keyboard'][0][0]['url'];
+ok(str_starts_with($url,'https://streops.ru/telegram/connect?key=')&&!str_contains($url,'777'),'bot sends opaque website link, not Telegram ID');
+parse_str(parse_url($url,PHP_URL_QUERY),$query);
+$hash=hash('sha256',$query['key']);
+ok(telegramReversePending($hash)['telegram_id']==='777'&&$accounts===[],'GET lookup alone does not bind');
+$_SESSION=['telegram_reverse'=>$hash];ok(telegramReverseSession()===$hash,'resume token kept as opaque hash');
+$old=$hash;$new=telegramReverseLink('777',['username'=>'fixture_friend']);parse_str(parse_url($new,PHP_URL_QUERY),$query);$hash=hash('sha256',$query['key']);
+ok(telegramReversePending($old)===null,'new bot link invalidates old link');
+ok(telegramReverseBind(1,$hash)==='777'&&telegramAccountMatches($ch,'777'),'website POST links originating Telegram identity');
+ok(telegramReversePending($hash)===null&&denied(fn()=>telegramReverseBind(2,$hash)),'website confirmation token cannot be replayed');
+$other=telegramReverseLink('888');parse_str(parse_url($other,PHP_URL_QUERY),$query);$otherHash=hash('sha256',$query['key']);
+ok(denied(fn()=>telegramReverseBind(1,$otherHash))&&telegramAccountMatches($ch,'777'),'existing personal link cannot be replaced silently');
+$reverse['888']['valid']=false;ok(telegramReversePending($otherHash)===null,'expired reverse link denied');

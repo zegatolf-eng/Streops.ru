@@ -56,6 +56,7 @@ try {
         }
         if($opsState['mode']==='closed' && !$opsIsOwner && !opsMaintenancePass($path,$method,$u))opsBlock($opsState,$u);
     }
+    if ($path==='/telegram/connect') telegramConnectPage($u??null,$method);
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/api/highlights') highlightsApi($method);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
