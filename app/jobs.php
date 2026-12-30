@@ -11,7 +11,7 @@ function eventJobs(array $ch,string $type,string $eventId,array $event): void {
             $options=pref($ch,$provider);
             if ($provider==='telegram') {
                 $stream=(string)($event['id']??'');
-                if (telegramLinked($ch,$options) && preg_match('/^\d{1,32}$/D',$stream))
+                if (empty(pref($ch,'telegram-pause')['paused']) && telegramLinked($ch,$options) && preg_match('/^\d{1,32}$/D',$stream))
                     queueProviderJob($ch,'telegram','stream:'.$stream,['target'=>$options['target'],'stream'=>$stream,'binding'=>$options['binding']]);
             } elseif (!empty($options['target'])) queueProviderJob($ch,$provider,$eventId,['target'=>$options['target']]);
         }
@@ -144,7 +144,7 @@ function validateIntegration(string $provider,string $id): void {
 // uncertain dispatch; even a lost HTTP response may mean it was published.
 function deliverTelegram(array $ch,array $job,array $payload): bool {
     $active=pref($ch,'telegram');
-    if (!telegramLinked($ch,$active) || plan($ch)==='start' || ($payload['binding']??null)!==$active['binding'] ||
+    if (!empty(pref($ch,'telegram-pause')['paused']) || !telegramLinked($ch,$active) || plan($ch)==='start' || ($payload['binding']??null)!==$active['binding'] ||
         ($payload['target']??null)!==$active['target'] || !preg_match('/^[a-zA-Z0-9_]{1,40}$/D',(string)$ch['twitch_login']) ||
         !preg_match('/^\d{1,32}$/D',(string)($payload['stream']??'')) || strtotime($job['created'])<time()-600) return false;
     [$status,$body]=helix('streams',appToken(),'GET',['user_id'=>$ch['twitch_id']]);
@@ -153,7 +153,7 @@ function deliverTelegram(array $ch,array $job,array $payload): bool {
     if ((string)($stream['id']??'')!==$payload['stream']) return false;
     $draft=pref($ch,'telegram-draft');
     $request=telegramPayload($ch,$stream,$draft,$active['target']);
-    if (pref($ch,'telegram')!==$active || plan($ch)==='start' || !telegramLinked($ch,$active)) return false;
+    if (!empty(pref($ch,'telegram-pause')['paused']) || pref($ch,'telegram')!==$active || plan($ch)==='start' || !telegramLinked($ch,$active)) return false;
     [$url]=announceTarget('telegram',$active['target']);
     if (!sql("UPDATE provider_jobs SET status='dispatching' WHERE id=? AND status='pending'",[$job['id']])->rowCount()) return false;
     try {

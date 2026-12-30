@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../app/bootstrap.php';
+require '/var/www/u3661097/data/.streops-releases/release.NioGXeQI/php/app/bootstrap.php';
 require ROOT.'/app/control_v1.php';
 require ROOT.'/app/auth_v1.php';
 require ROOT.'/app/twitch.php';
@@ -56,6 +56,7 @@ try {
         if($opsState['mode']==='closed' && !$opsIsOwner && !opsMaintenancePass($path,$method,$u))opsBlock($opsState,$u);
     }
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
+    if ($path==='/api/highlights') highlightsApi($method);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
     if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && in_array($method,['GET','POST'],true)) widgetResponse(hash('sha256',$matches[1]));
     if ($path==='/login/twitch') limit('oauth-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),30,300);
@@ -126,6 +127,7 @@ try {
             if($path!=='/oauth/twitch/callback' && !($path==='/panel/action' && $method==='POST' && in_array(post('action'),['logout','twitch-connect'],true)))firstChannel($u,$ch);
         }
         panelAccess($ch,$path,$method);
+        if($path==='/panel/highlights/download' && $method==='GET')highlightsDownload($ch);
         if ($path==='/oauth/twitch/callback' && $method==='GET') twitchFinish($u,$ch);
         if ($path==='/panel/action' && $method==='POST') panelPost($u,$ch);
         if ($path==='/panel/viewer' && $method==='GET' && query('fragment')==='1') jsonOut(['html'=>viewerScreen($u,$ch,true)]);

@@ -146,7 +146,7 @@ function shell(array $u,string $path,string $title,string $main,string $aside=''
     $count=(int)row('SELECT COUNT(*) c FROM notices WHERE user_id=? AND seen IS NULL',[$u['id']])['c'];
     $groups=[
         'Трансляция'=>['/panel'=>['home','Главная',null],'/panel/moderation'=>['shield','Модерация','moderation'],'/panel/analytics'=>['chart','Аналитика','analytics'],'/panel/events'=>['events','История событий','analytics']],
-        'Инструменты'=>['/panel/music'=>['music','Музыка','owner'],'/panel/widgets'=>['widgets','Виджеты','owner'],'/panel/announcements'=>['bell','Анонсы','owner']],
+        'Инструменты'=>['/panel/music'=>['music','Музыка','owner'],'/panel/widgets'=>['widgets','Виджеты','owner'],'/panel/misc'=>['settings','Прочее','owner']],
         'Управление'=>['/panel/team'=>['team','Команда',null],'/panel/settings'=>['settings','Настройки','owner']],
     ];
     $mod=in_array($path,['/panel/moderation','/panel/rules'],true);

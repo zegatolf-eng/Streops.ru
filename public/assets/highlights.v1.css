@@ -1,0 +1,5 @@
+#highlight-editor{display:grid;gap:12px}
+#hl-video,#hl-canvas{display:block;max-width:100%;max-height:420px;width:auto;background:#111;border:1px solid #444;border-radius:6px}
+#hl-video[hidden],#hl-canvas[hidden]{display:none}
+#highlight-editor .actions{align-items:flex-end;flex-wrap:wrap}
+#highlight-editor .actions label{min-width:110px;flex:1}

@@ -459,13 +459,21 @@ function analyticsScreen(array $u,array $ch): array {
     foreach (['channel.chat.message'=>'Все сообщения','channel.ban'=>'Все баны','channel.subscribe'=>'Все подписки','channel.follow'=>'Все фоллоу'] as $kind=>$label) $side.='<a class="button full" href="/panel/events?kind='.h($kind).'&amp;period='.h($period).'">'.h($label).' →</a>';
     return [$main,$side.'</section>'];
 }
+require_once __DIR__.'/highlights.php';
+function miscScreen(array $u,array $ch): string {
+    $tab=query('tab');$main=paneTitle('Прочее','Дополнительные инструменты').'<nav class="tabs"><a class="button'.($tab===''?' primary':'').'" href="/panel/misc">Модули</a><a class="button'.($tab==='clips'?' primary':'').'" href="/panel/misc?tab=clips">Нарезки</a></nav>';
+    if($tab==='clips')return $main.highlightsScreen($u,$ch);
+    if($tab==='telegram')return $main.announcementsScreen($u,$ch);
+    $linked=telegramLinked($ch,pref($ch,'telegram'));$active=$linked&&empty(pref($ch,'telegram-pause')['paused']);
+    return $main.'<section class="box content"><div class="event-row"><div><b>Telegram-бот · сообщения</b><small>'.($active?'Анонсы включены':($linked?'Приостановлено':'Не подключён')).'</small></div><div class="actions">'.($linked?actionForm('telegram-toggle',hidden('enable',$active?'0':'1').btn($active?'Выключить':'Включить',!$active)):'<a class="button primary" href="/panel/misc?tab=telegram">Включить</a>').'<a class="button" aria-label="Настройки Telegram" title="Настройки Telegram" href="/panel/misc?tab=telegram">'.studioIcon('settings').'</a></div></div><div class="event-row"><div><b>Автоматические нарезки</b><small>OBS · анализ звука и движения</small></div><a class="button" href="/panel/misc?tab=clips">Настроить</a></div></section>';
+}
 function announcementsScreen(array $u,array $ch): string {
         $draft=pref($ch,'telegram-draft')+['button_on'=>true,'button_url'=>'','button_style'=>'','button_icon'=>'','photo_mode'=>'none','photo_url'=>'','message'=>"🔴 {channel} в эфире!\n{title}\n{category}",'button'=>'Смотреть эфир'];
         $stream=data($ch['stream_json']??null);
         $example=['{channel}'=>$ch['twitch_login']?:'Ваш канал','{title}'=>$stream['title']??'Вечерний стрим','{category}'=>$stream['game_name']??'Общение','{stream_url}'=>$ch['twitch_login']?'https://www.twitch.tv/'.$ch['twitch_login']:'https://www.twitch.tv/'];
         $tg=pref($ch,'telegram');$linked=telegramLinked($ch,$tg);
         $challenge=pref($ch,'telegram-challenge');
-        $main=paneTitle('Анонсы','Автоматические публикации о начале эфира').'<link rel="stylesheet" href="/assets/announce.v1.css"><script defer src="/assets/announce.v1.js"></script><section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Анонс будет опубликован при следующем начале эфира.':'Подключите свой Telegram-канал для автоматической публикации.').'</p>';
+        $main='<link rel="stylesheet" href="/assets/announce.v1.css"><script defer src="/assets/announce.v1.js"></script><section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Анонс будет опубликован при следующем начале эфира.':'Подключите свой Telegram-канал для автоматической публикации.').'</p>';
         if ($linked) {
             $main.='<div class="event-row"><b>Канал '.h($tg['target']).'</b>'.actionForm('telegram-disconnect',btn('Отключить'),'','Отключить автоматические анонсы?').'</div>';
             $last=row("SELECT status,created FROM provider_jobs WHERE channel_id=? AND kind='telegram' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.binding'))=? ORDER BY id DESC LIMIT 1",[$ch['id'],$tg['binding']]);
@@ -582,14 +590,15 @@ function eventsScreen(array $u,array $ch): string {
 }
 function panelView(array $u,array $ch,string $path,string $error=''): void {
     $aside='';
-    $titles=['/panel'=>'Главная','/panel/moderation'=>'Модерация','/panel/rules'=>'Правила','/panel/viewer'=>'Зритель','/panel/analytics'=>'Аналитика','/panel/music'=>'Музыка','/panel/widgets'=>'Виджеты','/panel/announcements'=>'Анонсы','/panel/ads'=>'Реклама','/panel/settings'=>'Настройки','/panel/notifications'=>'Уведомления','/panel/events'=>'События','/panel/invites'=>'Промокоды и приглашения','/panel/team'=>'Команда'];
+    $titles=['/panel'=>'Главная','/panel/moderation'=>'Модерация','/panel/rules'=>'Правила','/panel/viewer'=>'Зритель','/panel/analytics'=>'Аналитика','/panel/music'=>'Музыка','/panel/widgets'=>'Виджеты','/panel/announcements'=>'Прочее','/panel/misc'=>'Прочее','/panel/ads'=>'Реклама','/panel/settings'=>'Настройки','/panel/notifications'=>'Уведомления','/panel/events'=>'События','/panel/invites'=>'Промокоды и приглашения','/panel/team'=>'Команда'];
     switch ($path) {
         case '/panel': [$main,$aside]=homeScreen($u,$ch); break;
         case '/panel/moderation': [$main,$aside]=moderationScreen($u,$ch); break;
         case '/panel/analytics': [$main,$aside]=analyticsScreen($u,$ch); break;
         case '/panel/music': [$main,$aside]=musicScreen($ch); break;
         case '/panel/widgets': $main=widgetsScreen($ch); break;
-        case '/panel/announcements': $main=announcementsScreen($u,$ch); break;
+        case '/panel/announcements': go('/panel/misc?tab=telegram');
+        case '/panel/misc': $main=miscScreen($u,$ch); break;
         case '/panel/team': $main=teamScreen($u,$ch); break;
         case '/panel/settings': $main=settingsScreen($u,$ch); break;
         case '/panel/notifications': $main=notificationsScreen($u); break;

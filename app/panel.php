@@ -116,6 +116,8 @@ function panelPost(array $u,array $ch): never {
     $uid=(int)$u['id']; $cid=$ch['id']; $action=post('action');
     $ip=$_SERVER['REMOTE_ADDR']??'unknown';
     limit('panel:'.$uid.':'.$ip,90,60);
+    if (str_starts_with($action,'highlights-')) highlightsAction($ch,$action);
+    if ($action==='telegram-toggle') {requirePermission($ch,'owner');setPref($ch,'telegram-pause',['paused'=>post('enable')!=='1']);go('/panel/misc');}
     if ($action==='logout') {
         retireCurrentSession();
         $_SESSION=[];
@@ -157,7 +159,7 @@ function panelPost(array $u,array $ch): never {
                 row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
                 setPref($ch,'telegram',[]);setPref($ch,'telegram-challenge',[]);
             });
-            flash('Анонсы Telegram отключены.');go('/panel/announcements');
+            flash('Анонсы Telegram отключены.');go('/panel/misc?tab=telegram');
         }
         if (!$ch['twitch_id'] || telegramBotId()==='' || plan($ch)==='start') throw new UserError('Подключите Twitch и проверьте доступность анонсов.');
         limit('telegram-bind:'.$ch['id'],8,600);
@@ -179,7 +181,7 @@ function panelPost(array $u,array $ch): never {
             });
             flash('Telegram подключён. Код можно убрать из описания канала.');
         }
-        go('/panel/announcements');
+        go('/panel/misc?tab=telegram');
     }
     if ($action==='telegram-draft') {
         requirePermission($ch,'owner');
@@ -194,7 +196,7 @@ function panelPost(array $u,array $ch): never {
         if ($photoMode!=='none' && mb_strlen($message)>850) throw new UserError('Для анонса с фото используйте не более 850 символов шаблона.');
         setPref($ch,'telegram-draft',['message'=>$message,'button'=>$button,'button_on'=>$buttonOn,'button_url'=>$buttonUrl,'button_style'=>$style,'button_icon'=>$icon,'photo_mode'=>$photoMode,'photo_url'=>$photoMode==='url'?$photoUrl:'']);
         flash(telegramLinked($ch,pref($ch,'telegram'))?'Шаблон сохранён для следующего эфира.':'Черновик сохранён. Подключите Telegram для публикации.');
-        go('/panel/announcements');
+        go('/panel/misc?tab=telegram');
     }
     if ($action==='announce') {
         $provider=post('provider');
