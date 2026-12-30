@@ -105,7 +105,11 @@ function telegramRender(string $template,array $vars,int $limit,bool $premium): 
     $entities=array_values(array_filter($entities,static fn($e)=>$e['offset']+$e['length']<$n || ($e['offset']+$e['length']===$n && !str_ends_with($text,'…'))));
     return [$text,$entities];
 }
+function telegramDefaults(): array {
+    return ['message'=>"🔴 МЫ В ЭФИРЕ!\n\n🎮 {title}\n📂 {category}\n\nЗалетай на стрим {channel}! Будем рады видеть тебя 👋",'button'=>'Зайти на стрим','button_on'=>true,'button_url'=>'','button_style'=>'primary','button_icon'=>'','photo_mode'=>'none','photo_url'=>''];
+}
 function telegramPayload(array $ch,array $stream,array $draft,string $target,bool $premium=true): array {
+    $draft+=telegramDefaults();
     $url='https://www.twitch.tv/'.$ch['twitch_login'];
     $vars=['{channel}'=>$ch['twitch_login'],'{title}'=>(string)($stream['title']??''),'{category}'=>(string)($stream['game_name']??''),'{stream_url}'=>$url];
     $photo='';
@@ -160,7 +164,7 @@ function deliverTelegram(array $ch,array $job,array $payload): bool {
         $method=isset($request['photo'])?'sendPhoto':'sendMessage';
         [$status,$response]=twitchHttp($url.'/'.$method,'POST',['Content-Type: application/json'],j($request));
         // Retry only on an explicit rejection of custom emoji, never on a lost response.
-        if (telegramEmojiRejected($status,$response) && pref($ch,'telegram')===$active && plan($ch)!=='start') {
+        if (telegramEmojiRejected($status,$response) && empty(pref($ch,'telegram-pause')['paused']) && pref($ch,'telegram')===$active && plan($ch)!=='start') {
             $fallback=telegramPayload($ch,$stream,$draft,$active['target'],false);
             if ($fallback!==$request) [$status,$response]=twitchHttp($url.'/'.$method,'POST',['Content-Type: application/json'],j($fallback));
         }
@@ -230,8 +234,8 @@ function finishSong(array $ch,array $job,array $track): void {
         sql("UPDATE provider_jobs SET status='done' WHERE id=?",[$job['id']]);
     });
 }
-function workProviderJobs(float $deadline): void {
-    $jobs=sql("SELECT * FROM provider_jobs WHERE status='pending' AND run_after<=UTC_TIMESTAMP() ORDER BY id LIMIT 12")->fetchAll();
+function workProviderJobs(float $deadline,bool $telegramOnly=false): void {
+    $jobs=sql("SELECT * FROM provider_jobs WHERE status='pending' AND run_after<=UTC_TIMESTAMP()".($telegramOnly?" AND kind='telegram'":'')." ORDER BY id LIMIT 12")->fetchAll();
     foreach ($jobs as $job) {
         if (microtime(true)>$deadline-8) break;
         $channel=row('SELECT * FROM channels WHERE id=?',[$job['channel_id']]);

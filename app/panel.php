@@ -117,6 +117,8 @@ function panelPost(array $u,array $ch): never {
     $ip=$_SERVER['REMOTE_ADDR']??'unknown';
     limit('panel:'.$uid.':'.$ip,90,60);
     if (str_starts_with($action,'highlights-')) highlightsAction($ch,$action);
+    if ($action==='telegram-bot-link') {telegramBotLink($ch);go('/panel/misc?tab=telegram');}
+    if ($action==='telegram-reset-template') {requirePermission($ch,'owner');setPref($ch,'telegram-draft',[]);flash('Готовый шаблон восстановлен.');go('/panel/misc?tab=telegram');}
     if ($action==='telegram-toggle') {requirePermission($ch,'owner');setPref($ch,'telegram-pause',['paused'=>post('enable')!=='1']);go('/panel/misc');}
     if ($action==='logout') {
         retireCurrentSession();
@@ -157,7 +159,7 @@ function panelPost(array $u,array $ch): never {
         if ($action==='telegram-disconnect') {
             atomic(function() use($ch) {
                 row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
-                setPref($ch,'telegram',[]);setPref($ch,'telegram-challenge',[]);
+                setPref($ch,'telegram',[]);setPref($ch,'telegram-challenge',[]);setPref($ch,'telegram-bot-pending',[]);setPref($ch,'telegram-bot-link',[]);
             });
             flash('Анонсы Telegram отключены.');go('/panel/misc?tab=telegram');
         }
@@ -177,7 +179,7 @@ function panelPost(array $u,array $ch): never {
                 $current=row('SELECT twitch_id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
                 if (($current['twitch_id']??null)!==$ch['twitch_id'] || $challenge!==pref($ch,'telegram-challenge') || $challenge['expires']<time() || !telegramLinked($ch,$verified))
                     throw new UserError('Настройки изменились. Создайте новый код.');
-                setPref($ch,'telegram',$verified);setPref($ch,'telegram-challenge',[]);
+                setPref($ch,'telegram',$verified);setPref($ch,'telegram-challenge',[]);setPref($ch,'telegram-pause',['paused'=>false]);setPref($ch,'telegram-bot-pending',[]);setPref($ch,'telegram-bot-link',[]);
             });
             flash('Telegram подключён. Код можно убрать из описания канала.');
         }

@@ -68,3 +68,11 @@ ok(!telegramHttps('https://127.0.0.1/x')&&!telegramHttps('https://user@example.c
 $prefs=['telegram'=>$link,'telegram-draft'=>['message'=>'[[emoji:12345]]','photo_mode'=>'url','photo_url'=>'https://example.com/image.jpg']];
 $status='pending';$fail=false;$rejectEmoji=true;$before=$sends;
 ok(deliverTelegram($ch,$job,$payload)&&$sends===$before+2&&!isset($sent['caption_entities'])&&$sent['caption']==='✨','definitive rejection falls back once');
+require __DIR__.'/../app/telegram_bot.php';
+$defaults=telegramDefaults();
+$ready=telegramPayload($ch,['title'=>'New stream','game_name'=>'Just Chatting'],[],'-100123');
+ok(str_contains($ready['text'],'New stream')&&str_contains($ready['text'],'Just Chatting')&&$ready['reply_markup']['inline_keyboard'][0][0]['text']==='Зайти на стрим','ready template dynamic Twitch metadata');
+ok(telegramBotCanPost(['status'=>'creator'],true)&&!telegramBotCanPost(['status'=>'creator'],false),'only user can be channel creator');
+ok(telegramBotCanPost(['status'=>'administrator','can_post_messages'=>true],false)&&!telegramBotCanPost(['status'=>'administrator','can_post_messages'=>false],false),'bot requires post permission');
+ok(telegramId(123)==='123'&&telegramId('-100123')===''&&telegramId([])==='','private user IDs validated');
+ok(strlen(telegramWebhookSecret())===64,'webhook secret derived');

@@ -10,6 +10,7 @@ require ROOT.'/app/access.php';
 require ROOT.'/app/emotes.php';
 require ROOT.'/app/rules.php';
 require ROOT.'/app/jobs.php';
+require ROOT.'/app/telegram_bot.php';
 require ROOT.'/app/views_v1.php';
 require ROOT.'/app/orbit_error.php';
 require ROOT.'/app/screens.php';
@@ -35,7 +36,7 @@ try {
         jsonOut(['error'=>'Размер запроса превышает лимит.'],413);
     $pageRequest=$method==='GET' && str_contains($_SERVER['HTTP_ACCEPT']??'','text/html') && !str_starts_with($path,'/api/') && !str_starts_with($path,'/webhooks/') && !str_starts_with($path,'/widget/');
     $opsState=opsRead();
-    if($path!=='/webhooks/twitch'||$method!=='POST'){
+    if(!in_array($path,['/webhooks/twitch','/webhooks/telegram'],true)||$method!=='POST'){
         $sessionRoot=ROOT.'/var/php-sessions';
         if(!is_dir($sessionRoot)&&!@mkdir($sessionRoot,0700)&&!is_dir($sessionRoot))throw new RuntimeException('Session directory unavailable');
         if(is_link($sessionRoot)||!is_writable($sessionRoot))throw new RuntimeException('Session storage unavailable');
@@ -58,6 +59,7 @@ try {
     if ($method==='GET' && preg_match('~^/emote-image/(seven|twitch)/([a-zA-Z0-9_-]{1,100})/([a-f0-9]{24})$~D',$path,$image)) serveEmoteImage($image[1],$image[2],$image[3]);
     if ($path==='/api/highlights') highlightsApi($method);
     if ($path==='/webhooks/twitch' && $method==='POST') twitchWebhook();
+    if ($path==='/webhooks/telegram' && $method==='POST') telegramWebhook();
     if (preg_match('~^/widget/([a-f0-9]{64})$~D',$path,$matches) && in_array($method,['GET','POST'],true)) widgetResponse(hash('sha256',$matches[1]));
     if ($path==='/login/twitch') limit('oauth-start:'.($_SERVER['REMOTE_ADDR']??'unknown'),30,300);
 
@@ -190,7 +192,7 @@ try {
 } catch (Throwable $e) {
     error_log('STREOPS exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
     http_response_code(503);
-    if ($path==='/api/live' || $path==='/webhooks/twitch') jsonOut(['error'=>'Сервис временно недоступен.'],503);
+    if ($path==='/api/live' || in_array($path,['/webhooks/twitch','/webhooks/telegram'],true)) jsonOut(['error'=>'Сервис временно недоступен.'],503);
     if(str_starts_with($path,'/api/') || post('musicAjax')==='1' || post('quick')==='1') jsonOut(['error'=>'Сервис временно недоступен.'],503);
     header('Retry-After: 60');
     orbitError(503,'Сервис временно недоступен','Попробуйте вернуться через минуту. Если вы отправляли форму, проверьте изменения перед повторной отправкой.','/','На главную');
