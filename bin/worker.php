@@ -89,6 +89,7 @@ if (twitchReady()) {
 foreach ([
     'DELETE FROM rate_limits WHERE expires_at<UTC_TIMESTAMP() LIMIT 500',
     'DELETE FROM auth_tokens WHERE expires_at<UTC_TIMESTAMP() LIMIT 500',
+    'DELETE FROM telegram_link_requests WHERE expires_at<UTC_TIMESTAMP() LIMIT 500',
     'DELETE FROM mail_queue WHERE attempts>=6 AND next_attempt<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 500',
     'DELETE FROM sessions WHERE last_seen<UTC_TIMESTAMP()-INTERVAL 30 DAY LIMIT 500',
     'DELETE FROM webhooks WHERE received<UTC_TIMESTAMP()-INTERVAL 14 DAY LIMIT 500',

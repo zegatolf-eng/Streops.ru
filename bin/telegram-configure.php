@@ -28,7 +28,7 @@ try{
     opsSave($saved);
     // Verify encrypted settings before registering Telegram callback.
     if(!hash_equals($token,providerCredential('telegram')))throw new RuntimeException('Credential verification failed');
-    setupCall($token,'setWebhook',['url'=>$url,'secret_token'=>telegramWebhookSecret(),'allowed_updates'=>['message'],'max_connections'=>2,'drop_pending_updates'=>false]);
+    setupCall($token,'setWebhook',['url'=>$url,'secret_token'=>telegramWebhookSecret(),'allowed_updates'=>['message'],'max_connections'=>4,'drop_pending_updates'=>false]);
     $info=setupCall($token,'getWebhookInfo')['result']??[];
     if(($info['url']??'')!==$url)throw new RuntimeException('Webhook verification failed');
     echo "BOT @".$name." verified; HTTPS webhook registered; encrypted token saved\n";

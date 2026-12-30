@@ -1,0 +1,4 @@
+b25b2dde918d1b76a1de1e1c889b98494c7f6ee6eddb5ec0e5775218d241ca98  app/telegram_bot.php
+65182b1a545a64fefdcc6e938fcf190c20e8c412c71ef6b5ed943cee3672a5ae  bin/telegram-configure.php
+8f135913dc945ce9553b3593b3514bd88ee9dcd27440353f0d790415c7a15d51  bin/worker.php
+7b55a103ce07b05ad0811a10876555962d234fc8cbc9a601efec724faa542ad8  tests/telegram-test.php

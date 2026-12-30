@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // No external requests or real credentials: exercise provider responses and job state.
 class UserError extends RuntimeException {}
+class RequestThrottled extends UserError {}
 function cfg($key):string{return $GLOBALS['token'];}
 function now():string{return gmdate('Y-m-d H:i:s');}
 function pref($ch,$key):array{return $GLOBALS['prefs'][$key]??[];}
@@ -22,12 +23,13 @@ function row($q,$p):?array{
 function appUrl():string{return 'https://streops.ru';}
 function future($t):string{return gmdate('Y-m-d H:i:s',time()+$t);}
 function requirePermission($ch,$key):void{}
-function limit(...$args):void{}
+function limit(...$args):void{if(in_array($args[0],$GLOBALS['throttled']??[],true))throw new RequestThrottled('rate limit');}
 function setPref($ch,$key,$v):void{$GLOBALS['prefs'][$key]=$v;}
 function atomic($f):mixed{return $f();}
 function plan($ch):string{return $GLOBALS['plan'];}
 function appToken():string{return 'test';}
 function j($v):string{return json_encode($v,JSON_THROW_ON_ERROR);}
+function data($v):array{return $v?json_decode($v,true):[];}
 function helix(...$args):array{return [200,['data'=>$GLOBALS['streams']]];}
 function twitchHttp($url,$method,$headers=[],$payload=null):array{
     if(str_ends_with($url,'/getChat'))return [200,['ok'=>true,'result'=>['type'=>'channel','id'=>-100123,'title'=>'Test channel']]];
@@ -148,3 +150,21 @@ ok(telegramReversePending($hash)===null&&denied(fn()=>telegramReverseBind(2,$has
 $other=telegramReverseLink('888');parse_str(parse_url($other,PHP_URL_QUERY),$query);$otherHash=hash('sha256',$query['key']);
 ok(denied(fn()=>telegramReverseBind(1,$otherHash))&&telegramAccountMatches($ch,'777'),'existing personal link cannot be replaced silently');
 $reverse['888']['valid']=false;ok(telegramReversePending($otherHash)===null,'expired reverse link denied');
+
+// The webhook reply replaces the outbound sendMessage round trip.
+function privateUpdate(string $user,string $text):array{return ['message'=>['chat'=>['id'=>$user,'type'=>'private'],'from'=>['id'=>$user],'text'=>$text]];}
+$before=$sends;$reply=telegramBotResponse(privateUpdate('777','/start'));
+ok($reply['method']==='sendMessage'&&$reply['chat_id']==='777'&&$sends===$before,'linked menu uses direct webhook reply without API');
+ok(!isset($GLOBALS['telegramWebhookReply']),'webhook reply context cleaned');
+$reply=telegramBotResponse(privateUpdate('999','/start'));
+ok($reply['method']==='sendMessage'&&str_contains($reply['reply_markup']['inline_keyboard'][0][0]['url'],'/telegram/connect?key=')&&$sends===$before,'unlinked menu fast path preserves secure link');
+$reply=telegramBotResponse(privateUpdate('777','/settings'));
+ok($reply['method']==='sendMessage'&&$sends===$before,'settings fast path');
+$reply=telegramBotResponse(privateUpdate('777','/preview'));
+ok($reply['method']==='sendMessage'&&$sends===$before,'text preview fast path');
+$throttled=['telegram-user:777'];$reply=telegramBotResponse(privateUpdate('777','/status'));
+ok($reply['method']==='sendMessage'&&str_contains($reply['text'],'Слишком много'),'rate limit gives feedback');
+$throttled[]='telegram-user-feedback:777';ok(telegramBotResponse(privateUpdate('777','/status'))===['ok'=>true],'rate feedback itself bounded');
+$throttled=[];$before=$sends;telegramBotReply('777','Website notification');
+ok($sends===$before+1,'website notifications still use outbound API');
+ok(telegramBotResponse(['message'=>['chat'=>['type'=>'group']]])===['ok'=>true],'non-private update ignored');
