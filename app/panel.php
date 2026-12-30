@@ -117,7 +117,8 @@ function panelPost(array $u,array $ch): never {
     $ip=$_SERVER['REMOTE_ADDR']??'unknown';
     limit('panel:'.$uid.':'.$ip,90,60);
     if (str_starts_with($action,'highlights-')) highlightsAction($ch,$action);
-    if ($action==='telegram-bot-link') {telegramBotLink($ch);go('/panel/misc?tab=telegram');}
+    if ($action==='telegram-bot-link') go(telegramBotLink($ch));
+    if ($action==='telegram-account-unlink') {telegramAccountUnlink($ch);flash('Telegram-аккаунт отвязан. Подключение канала сохранено.');go('/panel/misc?tab=telegram');}
     if ($action==='telegram-reset-template') {requirePermission($ch,'owner');setPref($ch,'telegram-draft',[]);flash('Готовый шаблон восстановлен.');go('/panel/misc?tab=telegram');}
     if ($action==='telegram-toggle') {requirePermission($ch,'owner');setPref($ch,'telegram-pause',['paused'=>post('enable')!=='1']);go('/panel/misc');}
     if ($action==='logout') {

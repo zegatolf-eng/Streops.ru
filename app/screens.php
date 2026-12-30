@@ -474,6 +474,9 @@ function announcementsScreen(array $u,array $ch): string {
         $tg=pref($ch,'telegram');$linked=telegramLinked($ch,$tg);
         $challenge=pref($ch,'telegram-challenge');
         $main='<link rel="stylesheet" href="/assets/announce.v1.css"><script defer src="/assets/announce.v1.js"></script><section class="box content telegram-draft"><h2>Telegram · анонсы эфира</h2><p>'.($linked?'Готово: '.(empty(pref($ch,'telegram-pause')['paused'])?'анонсы включены.':'анонсы приостановлены.'):'Подключите канал в Telegram — текст и кнопка уже настроены.').'</p>';
+        $account=telegramAccount($ch);
+        $main.='<div class="event-row"><div><b>Telegram-аккаунт</b><small>'.($account?'Привязан · '.h(($account['username']??'')!==''?'@'.$account['username']:($account['display_name']?:'Telegram')):'Не привязан · сначала откройте бота через Start').'</small></div><div class="actions">'.(telegramBotId()!==''?actionForm('telegram-bot-link',btn($account?'Открыть бота':'Start в Telegram',true)):'<small>Бот недоступен</small>').($account?actionForm('telegram-account-unlink',btn('Отвязать аккаунт'),'','Отвязать Telegram-аккаунт? Анонсы в подключённом канале останутся активными.'):'').'</div></div>';
+        $main.='<p><small>'.($account?'Управляйте привязкой канала, анонсами и предпросмотром в меню бота.':'Ссылка Start действует 5 минут и только один раз. После привязки появится меню «Добавить канал».').'</small></p>';
         if ($linked) {
             $main.='<div class="event-row"><b>Канал '.h($tg['title']??$tg['target']).'</b>'.actionForm('telegram-toggle',hidden('enable',empty(pref($ch,'telegram-pause')['paused'])?'0':'1').btn(empty(pref($ch,'telegram-pause')['paused'])?'Пауза':'Включить',!empty(pref($ch,'telegram-pause')['paused']))).actionForm('telegram-disconnect',btn('Отключить'),'','Отключить автоматические анонсы?').'</div>';
             $last=row("SELECT status,created FROM provider_jobs WHERE channel_id=? AND kind='telegram' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.binding'))=? ORDER BY id DESC LIMIT 1",[$ch['id'],$tg['binding']]);
@@ -482,9 +485,7 @@ function announcementsScreen(array $u,array $ch): string {
         elseif (!empty($tg['target'])) $main.='<p>Требуется заново подтвердить права на канал. До подтверждения отправка приостановлена.</p>'.actionForm('telegram-disconnect',btn('Удалить прежнее подключение'));
         if (telegramBotId()==='' || !$ch['twitch_id'] || plan($ch)==='start') $main.='<p>'.h(!$ch['twitch_id']?'Сначала подключите Twitch.':(plan($ch)==='start'?'Анонсы доступны на тарифах Плюс и Про.':'Подключение временно недоступно.')).'</p>';
         else {
-            $main.='<div class="event-row"><div><b>Быстрое подключение через бота</b><small>Без ID канала и ручного шаблона. Выберите канал в Telegram и подтвердите права публикации.</small></div>'.actionForm('telegram-bot-link',btn($linked?'Подключить управление ботом':'Подключить Telegram',true)).'</div>';
-            $quick=$_SESSION['telegram_bot_link']??null;
-            if(is_array($quick)&&($quick['channel']??0)===(int)$ch['id']&&($quick['expires']??0)>time())$main.='<div class="actions"><a class="button primary" href="'.h($quick['url']).'" target="_blank" rel="noopener noreferrer">Открыть бота в Telegram</a><a class="button" href="/panel/misc?tab=telegram">Обновить статус</a></div><p>Нажмите Start и выберите канал. Ссылка действует 15 минут.</p>';
+            if(!$linked)$main.='<div class="event-row"><div><b>Канал пока не добавлен</b><small>В личном меню Telegram нажмите «Добавить канал» и подтвердите права публикации.</small></div></div>';
             $main.='<details><summary>Ручное подключение (запасной способ)'.'</summary><p>Создайте код, назначьте бота администратором Telegram-канала с правом публикации и добавьте код отдельной строкой в описание канала. Код действителен 15 минут.</p>'.
                 actionForm('telegram-code',btn('Создать код привязки'));
             if (($challenge['expires']??0)>time()) $main.='<p>Бот: <b>@'.h($challenge['username']).'</b></p><label>Код для описания канала<input readonly value="'.h($challenge['code']).'"></label>'.

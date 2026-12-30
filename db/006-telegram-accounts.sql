@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS telegram_accounts (
+ user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ bot_id VARCHAR(20) NOT NULL,
+ telegram_id VARCHAR(20) NOT NULL,
+ username VARCHAR(32) NOT NULL DEFAULT '',
+ display_name VARCHAR(100) NOT NULL DEFAULT '',
+ linked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY telegram_identity (bot_id,telegram_id),
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

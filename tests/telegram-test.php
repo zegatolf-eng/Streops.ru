@@ -5,7 +5,23 @@ class UserError extends RuntimeException {}
 function cfg($key):string{return $GLOBALS['token'];}
 function now():string{return gmdate('Y-m-d H:i:s');}
 function pref($ch,$key):array{return $GLOBALS['prefs'][$key]??[];}
-function row($q,$p):?array{return (string)$p[0]==='1'?$GLOBALS['ch']:null;}
+function row($q,$p):?array{
+    if(str_contains($q,'auth_tokens'))return $GLOBALS['tokens'][$p[0]]??null;
+    if(str_contains($q,'telegram_accounts')){
+        foreach($GLOBALS['accounts']??[] as $a){
+            if(str_contains($q,'telegram_id=?')&&$a['telegram_id']===(string)$p[0]&&$a['bot_id']===$p[1])return $a;
+            if(str_contains($q,'user_id=?')&&(string)$a['user_id']===(string)$p[0]&&(!isset($p[1])||$a['bot_id']===$p[1]))return $a;
+        }
+        return null;
+    }
+    if(str_contains($q,'FROM users'))return ['id'=>(int)$p[0],'auth_version'=>1];
+    if(str_contains($q,'FROM channels'))return (string)$p[0]==='1'?$GLOBALS['ch']:null;
+    return null;
+}
+function appUrl():string{return 'https://streops.ru';}
+function future($t):string{return gmdate('Y-m-d H:i:s',time()+$t);}
+function requirePermission($ch,$key):void{}
+function limit(...$args):void{}
 function setPref($ch,$key,$v):void{$GLOBALS['prefs'][$key]=$v;}
 function atomic($f):mixed{return $f();}
 function plan($ch):string{return $GLOBALS['plan'];}
@@ -13,6 +29,8 @@ function appToken():string{return 'test';}
 function j($v):string{return json_encode($v,JSON_THROW_ON_ERROR);}
 function helix(...$args):array{return [200,['data'=>$GLOBALS['streams']]];}
 function twitchHttp($url,$method,$headers=[],$payload=null):array{
+    if(str_ends_with($url,'/getChat'))return [200,['ok'=>true,'result'=>['type'=>'channel','id'=>-100123,'title'=>'Test channel']]];
+    if(str_ends_with($url,'/getChatMember'))return [200,['ok'=>true,'result'=>['status'=>'administrator','can_post_messages'=>$GLOBALS['permission']]]];
     if(str_contains($url,'/getChat?'))return [200,['ok'=>true,'result'=>['type'=>'channel','id'=>-100123,'description'=>$GLOBALS['description']]]];
     if(str_contains($url,'/getChatMember?'))return [200,['ok'=>true,'result'=>['status'=>'administrator','can_post_messages'=>$GLOBALS['permission']]]];
     if(str_ends_with($url,'/sendMessage')||str_ends_with($url,'/sendPhoto')){
@@ -25,6 +43,11 @@ function twitchHttp($url,$method,$headers=[],$payload=null):array{
     throw new LogicException('Unexpected URL');
 }
 function sql($q,$p=[]):object{
+    if(str_starts_with($q,'INSERT INTO telegram_accounts')){
+        $GLOBALS['accounts'][(int)$p[0]]=['user_id'=>$p[0],'bot_id'=>$p[1],'telegram_id'=>$p[2],'username'=>$p[3],'display_name'=>$p[4]];return new class{};
+    }
+    if(str_starts_with($q,'DELETE FROM auth_tokens')){foreach($GLOBALS['tokens'] as $k=>$v)if((string)$v['user_id']===(string)$p[0])unset($GLOBALS['tokens'][$k]);return new class{};}
+    if(str_starts_with($q,'DELETE FROM telegram_accounts')){unset($GLOBALS['accounts'][(int)$p[0]]);return new class{};}
     if(str_starts_with($q,'INSERT IGNORE')){$GLOBALS['queued'][$p[2]]=$p;return new class{function rowCount(){return 1;}};}
     if(!str_contains($q,"status='dispatching'"))throw new LogicException('Unexpected SQL');
     $ok=$GLOBALS['status']==='pending';
@@ -34,7 +57,7 @@ function sql($q,$p=[]):object{
 function ok($result,$case):void{if(!$result)throw new RuntimeException($case);echo "PASS $case\n";}
 function denied($fn):bool{try{$fn();return false;}catch(UserError){return true;}}
 require __DIR__.'/../app/jobs.php';
-$token='11111:fixture-not-a-token';$ch=['id'=>1,'twitch_id'=>'123','twitch_login'=>'example'];$plan='pro';
+$token='11111:fixture-not-a-token';$ch=['id'=>1,'owner_id'=>1,'twitch_id'=>'123','twitch_login'=>'example'];$plan='pro';
 $challenge=['code'=>'streops-'.str_repeat('a',32),'expires'=>time()+900];
 $description='other';$permission=true;$sends=0;$fail=false;$status='pending';$queued=[];
 ok(denied(fn()=>telegramVerify($ch,'-100123',$challenge)),'foreign description rejected');
@@ -80,10 +103,25 @@ ok(telegramBotCanPost(['status'=>'administrator','can_post_messages'=>true],fals
 ok(telegramId(123)==='123'&&telegramId('-100123')===''&&telegramId([])==='','private user IDs validated');
 ok(strlen(telegramWebhookSecret())===64,'webhook secret derived');
 
-$code=str_repeat('a',32);
-$prefs['telegram-bot-link']=['expires'=>time()+60,'bot'=>telegramBotId(),'twitch'=>$ch['twitch_id'],'hash'=>hash('sha256',$code)];
-$rejectEmoji=false;$sent=[];
-ok(!telegramBotStart('123','s_1_'.str_repeat('b',32)),'incorrect deep link rejected');
-ok(telegramBotStart('123','s_1_'.$code),'valid deep link asks Telegram to select channel');
-ok($prefs['telegram-bot-link']===[]&&$prefs['telegram-bot-pending']['user']==='123'&&isset($sent['reply_markup']['keyboard'][0][0]['request_chat']),'one time link scoped to Telegram user');
-ok(!telegramBotStart('456','s_1_'.$code),'consumed deep link rejected');
+$code=str_repeat('a',48);$tokens=[hash('sha256',$code)=>['user_id'=>1,'payload'=>telegramBotId().':1']];$accounts=[];
+$prefs=['telegram'=>[]];$rejectEmoji=false;$sent=[];$permission=true;
+ok(!telegramBotStart('123','a_'.str_repeat('b',48)),'incorrect opaque deep link rejected');
+ok(telegramBotStart('123','a_'.$code,['username'=>'fixture','first_name'=>'Test']),'valid link connects personal account');
+ok(telegramAccountMatches($ch,'123')&&telegramBotCurrent('123')['id']===1,'account persists without channel');
+ok($tokens===[]&&($sent['reply_markup']['keyboard'][0][0]['text']??'')==='➕ Добавить канал'&&empty($prefs['telegram']),'start opens menu instead of selecting channel');
+ok(!telegramBotStart('456','a_'.$code),'consumed link rejected');
+ok(telegramBotCurrent('456')===null,'foreign Telegram account denied');
+$code2=str_repeat('b',48);$tokens[hash('sha256',$code2)]=['user_id'=>2,'payload'=>telegramBotId().':1'];
+ok(denied(fn()=>telegramBotStart('123','a_'.$code2)),'Telegram identity cannot bind to second site account');
+$code3=str_repeat('c',48);$tokens[hash('sha256',$code3)]=['user_id'=>1,'payload'=>telegramBotId().':0'];
+ok(!telegramBotStart('123','a_'.$code3),'stale auth version invalidates link');
+telegramBotBeginPick($ch,'123');$request=$prefs['telegram-bot-pending']['request'];
+ok(isset($sent['reply_markup']['keyboard'][0][0]['request_chat']),'add channel opens native Telegram selector');
+ok(denied(fn()=>telegramBotShared('456',['chat_id'=>-100123,'request_id'=>$request])),'foreign user cannot consume channel selection');
+ok(denied(fn()=>telegramBotShared('123',['chat_id'=>-100123,'request_id'=>$request+1])),'wrong request cannot consume channel selection');
+$permission=false;ok(denied(fn()=>telegramBotShared('123',['chat_id'=>-100123,'request_id'=>$request])),'missing bot posting rights denied');
+$permission=true;telegramBotShared('123',['chat_id'=>-100123,'request_id'=>$request]);
+ok(telegramLinked($ch,$prefs['telegram'])&&telegramAccountMatches($ch,'123'),'channel and personal account connected separately');
+$active=$prefs['telegram'];
+telegramAccountUnlink($ch);
+ok(telegramBotCurrent('123')===null&&$prefs['telegram']===$active,'revoking account preserves existing announcement channel');

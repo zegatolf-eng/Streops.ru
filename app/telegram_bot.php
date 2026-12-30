@@ -16,52 +16,103 @@ function telegramId(mixed $value): string {
     $s=is_int($value)||is_string($value)?(string)$value:'';
     return preg_match('/^[1-9][0-9]{0,15}$/D',$s)?$s:'';
 }
-function telegramBotLink(array $ch): void {
-    requirePermission($ch,'owner');
-    if(empty($ch['twitch_id'])||plan($ch)==='start')throw new UserError('Подключите Twitch и проверьте тариф.');
-    limit('telegram-bot-link:'.$ch['id'],6,600);
+function telegramAccount(array $ch): ?array {
+    return row('SELECT * FROM telegram_accounts WHERE user_id=? AND bot_id=?',[$ch['owner_id'],telegramBotId()]);
+}
+function telegramAccountByUser(string $user): ?array {
+    return row('SELECT * FROM telegram_accounts WHERE telegram_id=? AND bot_id=?',[$user,telegramBotId()]);
+}
+function telegramAccountMatches(array $ch,string $user): bool {
+    $a=telegramAccount($ch);
+    return $a&&($a['telegram_id']??'')===$user;
+}
+function telegramBotLink(array $ch): string {
+    requirePermission($ch,'owner');limit('telegram-bot-link:'.$ch['id'],6,600);
     $me=telegramCall('getMe');$name=(string)($me['username']??'');
     if(!preg_match('/^[A-Za-z0-9_]{5,32}$/D',$name))throw new UserError('Бот недоступен.');
-    $code=bin2hex(random_bytes(16));
-    atomic(function()use($ch,$code,$name){
-        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
-        setPref($ch,'telegram-bot-pending',[]);
-        setPref($ch,'telegram-bot-link',['hash'=>hash('sha256',$code),'expires'=>time()+900,'bot'=>telegramBotId(),'twitch'=>(string)$ch['twitch_id']]);
+    if(telegramAccount($ch))return 'https://t.me/'.$name;
+    // The URL contains only an opaque random value, not a site account ID.
+    $code=bin2hex(random_bytes(24));
+    atomic(function()use($ch,$code){
+        $u=row('SELECT id,auth_version FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);
+        if(!$u)throw new UserError('Аккаунт не найден.');
+        sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='telegram-link'",[$u['id']]);
+        sql("INSERT INTO auth_tokens(hash,user_id,purpose,payload,expires_at) VALUES (?,?,'telegram-link',?,?)",[hash('sha256',$code),$u['id'],telegramBotId().':'.(int)$u['auth_version'],future(300)]);
     });
-    $_SESSION['telegram_bot_link']=['channel'=>(int)$ch['id'],'url'=>'https://t.me/'.$name.'?start=s_'.$ch['id'].'_'.$code,'expires'=>time()+900];
+    return 'https://t.me/'.$name.'?start=a_'.$code;
+}
+function telegramAccountUnlink(array $ch): void {
+    requirePermission($ch,'owner');
+    atomic(function()use($ch){
+        row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+        sql('DELETE FROM telegram_accounts WHERE user_id=?',[$ch['owner_id']]);
+        sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='telegram-link'",[$ch['owner_id']]);
+        setPref($ch,'telegram-bot-pending',[]);setPref($ch,'telegram-bot-link',[]);
+        // Revoke personal bot management, but preserve existing channel announcements.
+    });
 }
 function telegramBotReply(string $user,string $text,?array $keyboard=null): void {
     $data=['chat_id'=>$user,'text'=>$text,'link_preview_options'=>['is_disabled'=>true]];
     $data['reply_markup']=$keyboard??['remove_keyboard'=>true];
     telegramCall('sendMessage',$data);
 }
-function telegramBotMenu(string $user,string $text): void {
-    telegramBotReply($user,$text,['keyboard'=>[[['text'=>'Статус'],['text'=>'Предпросмотр']],[['text'=>'Включить'],['text'=>'Пауза']],[['text'=>'Настройки'],['text'=>'Помощь']]],'resize_keyboard'=>true,'is_persistent'=>true]);
+function telegramBotMenu(string $user,string $text='',?array $ch=null): void {
+    $ch=$ch??telegramBotCurrent($user);
+    if(!$ch){telegramBotReply($user,($text!==''?$text."\n\n":'')."👋 STREOPS\nПодключите аккаунт с сайта — после Start появится личное меню.",['inline_keyboard'=>[[['text'=>'Подключить аккаунт','url'=>appUrl().'/panel/misc?tab=telegram']]]]);return;}
+    $active=pref($ch,'telegram');$linked=telegramLinked($ch,$active);
+    $account=telegramAccount($ch);
+    $identity=($account['username']??'')!==''?'@'.$account['username']:(($account['display_name']??'')?:'Telegram');
+    $paused=!empty(pref($ch,'telegram-pause')['paused']);
+    $status="🎛 STREOPS · Личный кабинет\n✅ Аккаунт: ".$identity."\n🎮 Twitch: ".(($ch['twitch_login']??'')?:'не подключён')."\n📢 Канал: ".($linked?($active['title']??$active['target']):'не добавлен')."\n🔔 Анонсы: ".($linked?($paused?'пауза':'включены'):'не настроены');
+    $keys=$linked?[[['text'=>'➕ Изменить канал'],['text'=>'📊 Статус']],[['text'=>'🔔 Включить'],['text'=>'⏸ Пауза']],[['text'=>'👁 Предпросмотр'],['text'=>'⚙ Настройки']],[['text'=>'🗑 Отключить канал'],['text'=>'👤 Мой аккаунт']],[['text'=>'❓ Помощь']]]:[[['text'=>'➕ Добавить канал']],[['text'=>'👤 Мой аккаунт'],['text'=>'⚙ Настройки']],[['text'=>'👁 Предпросмотр'],['text'=>'❓ Помощь']]];
+    telegramBotReply($user,($text!==''?$text."\n\n":'').$status,['keyboard'=>$keys,'resize_keyboard'=>true,'is_persistent'=>true,'input_field_placeholder'=>'Выберите действие']);
+}
+function telegramBotBeginPick(array $ch,string $user): void {
+    if(empty($ch['twitch_id'])||plan($ch)==='start')throw new UserError('Для анонсов подключите Twitch и подходящий тариф на сайте.');
+    $request=random_int(1,2147483647);
+    atomic(function()use($ch,$user,$request){
+        row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+        if(!telegramAccountMatches($ch,$user))throw new UserError('Аккаунт отвязан.');
+        setPref($ch,'telegram-bot-pending',['user'=>$user,'request'=>$request,'expires'=>time()+900,'bot'=>telegramBotId(),'twitch'=>(string)$ch['twitch_id']]);
+    });
+    telegramBotPick($user,$request);
 }
 function telegramBotRights(): array {
     return ['is_anonymous'=>false,'can_manage_chat'=>true,'can_delete_messages'=>false,'can_manage_video_chats'=>false,'can_restrict_members'=>false,'can_promote_members'=>false,'can_change_info'=>false,'can_invite_users'=>false,'can_post_messages'=>true,'can_edit_messages'=>false,'can_post_stories'=>false,'can_edit_stories'=>false,'can_delete_stories'=>false];
 }
 function telegramBotPick(string $user,int $request): void {
     $rights=telegramBotRights();
-    telegramBotReply($user,"Выберите свой Telegram-канал. Telegram предложит добавить бота с правом публикации. После проверки анонсы включатся автоматически.",['keyboard'=>[[['text'=>'Выбрать канал','request_chat'=>['request_id'=>$request,'chat_is_channel'=>true,'user_administrator_rights'=>$rights,'bot_administrator_rights'=>$rights,'request_title'=>true]]]],'resize_keyboard'=>true,'one_time_keyboard'=>true]);
+    telegramBotReply($user,"Выберите свой Telegram-канал. Telegram предложит добавить бота с правом публикации. Новый канал заменит прежний, если он был настроен. После проверки анонсы включатся автоматически.",[
+        'keyboard'=>[[['text'=>'Выбрать канал','request_chat'=>['request_id'=>$request,'chat_is_channel'=>true,'user_administrator_rights'=>$rights,'bot_administrator_rights'=>$rights,'request_title'=>true]]],[['text'=>'↩ Главное меню']]],
+        'resize_keyboard'=>true,'one_time_keyboard'=>true
+    ]);
 }
-function telegramBotFind(string $name,string $user): array {
-    return sql("SELECT c.* FROM channels c JOIN preferences p ON p.channel_id=c.id AND p.name=? WHERE JSON_UNQUOTE(JSON_EXTRACT(p.value,'$.user'))=? AND JSON_UNQUOTE(JSON_EXTRACT(p.value,'$.bot'))=? ORDER BY c.id LIMIT 2",[$name,$user,telegramBotId()])->fetchAll();
-}
-function telegramBotStart(string $user,string $arg): bool {
-    if(!preg_match('/^s_([1-9][0-9]{0,18})_([a-f0-9]{32})$/D',$arg,$m))return false;
-    $ch=row('SELECT * FROM channels WHERE id=?',[$m[1]]);
-    if(!$ch||plan($ch)==='start'||empty($ch['twitch_id']))return false;
-    $request=random_int(1,2147483647);
-    $ok=atomic(function()use($ch,$m,$user,$request){
-        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
-        $v=pref($ch,'telegram-bot-link');
-        if(($v['expires']??0)<time()||($v['bot']??'')!==telegramBotId()||($v['twitch']??'')!==(string)$ch['twitch_id']||!hash_equals((string)($v['hash']??''),hash('sha256',$m[2])))return false;
-        setPref($ch,'telegram-bot-link',[]);
-        setPref($ch,'telegram-bot-pending',['user'=>$user,'request'=>$request,'expires'=>time()+900,'bot'=>telegramBotId(),'twitch'=>(string)$ch['twitch_id']]);
+function telegramBotStart(string $user,string $arg,array $from=[]): bool {
+    if(!preg_match('/^a_([a-f0-9]{48})$/D',$arg,$m))return false;
+    $hash=hash('sha256',$m[1]);
+    $token=row("SELECT user_id FROM auth_tokens WHERE hash=? AND purpose='telegram-link' AND expires_at>UTC_TIMESTAMP()",[$hash]);
+    if(!$token)return false;
+    $ok=atomic(function()use($token,$hash,$user,$from){
+        $u=row('SELECT id,auth_version FROM users WHERE id=? FOR UPDATE',[$token['user_id']]);
+        $v=row("SELECT user_id,payload FROM auth_tokens WHERE hash=? AND purpose='telegram-link' AND expires_at>UTC_TIMESTAMP() FOR UPDATE",[$hash]);
+        if(!$u||!$v||(string)$v['user_id']!==(string)$u['id']||$v['payload']!==telegramBotId().':'.(int)$u['auth_version'])return false;
+        $existing=row('SELECT * FROM telegram_accounts WHERE user_id=?',[$u['id']]);
+        $other=telegramAccountByUser($user);
+        if(($other&&(string)$other['user_id']!==(string)$u['id'])||($existing&&$existing['bot_id']===telegramBotId()&&$existing['telegram_id']!==$user))throw new UserError('Telegram уже связан с другим аккаунтом. Сначала отвяжите его в личном кабинете.');
+        $name=mb_substr(trim((string)($from['first_name']??'').' '.(string)($from['last_name']??'')),0,100);
+        $username=(string)($from['username']??'');if(!preg_match('/^[A-Za-z0-9_]{1,32}$/D',$username))$username='';
+        if($existing){
+            sql('UPDATE telegram_accounts SET bot_id=?,telegram_id=?,username=?,display_name=?,linked_at=UTC_TIMESTAMP() WHERE user_id=?',[telegramBotId(),$user,$username,$name,$u['id']]);
+        }else{
+            // Unique (bot_id,telegram_id) prevents races between two website accounts.
+            sql('INSERT INTO telegram_accounts(user_id,bot_id,telegram_id,username,display_name) VALUES (?,?,?,?,?)',[$u['id'],telegramBotId(),$user,$username,$name]);
+        }
+        sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='telegram-link'",[$u['id']]);
         return true;
     });
-    if($ok)telegramBotPick($user,$request);
+    if($ok)telegramBotMenu($user,'✅ Аккаунт Streops привязан. Теперь можно добавить канал или управлять текущим.');
     return $ok;
 }
 function telegramBotCanPost(array $member,bool $ownerAllowed): bool {
@@ -70,16 +121,17 @@ function telegramBotCanPost(array $member,bool $ownerAllowed): bool {
 function telegramBotShared(string $user,array $shared): void {
     $target=(string)($shared['chat_id']??'');$request=$shared['request_id']??null;
     if(!preg_match('/^-100\d{1,16}$/D',$target)||!is_int($request))throw new UserError('Выберите канал Telegram.');
-    $channels=telegramBotFind('telegram-bot-pending',$user);
-    $ch=null;$pending=[];
-    foreach($channels as $candidate){$v=pref($candidate,'telegram-bot-pending');if(($v['request']??null)===$request&&($v['expires']??0)>=time()&&($v['twitch']??'')===(string)$candidate['twitch_id']){$ch=$candidate;$pending=$v;break;}}
-    if(!$ch||plan($ch)==='start')throw new UserError('Ссылка устарела. Начните подключение на Streops.ru.');
+    $ch=telegramBotCurrent($user);
+    $pending=$ch?pref($ch,'telegram-bot-pending'):[];
+    if(!$ch||($pending['request']??null)!==$request||($pending['user']??'')!==$user||($pending['bot']??'')!==telegramBotId()||($pending['expires']??0)<time()||($pending['twitch']??'')!==(string)$ch['twitch_id']||plan($ch)==='start')throw new UserError('Выбор устарел. Нажмите «Добавить канал» ещё раз.');
     $info=telegramCall('getChat',['chat_id'=>$target]);
     if(($info['type']??'')!=='channel'||(string)($info['id']??'')!==$target)throw new UserError('Выберите именно Telegram-канал.');
     if(!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$target,'user_id'=>telegramBotId()]),false))throw new UserError('Добавьте бота администратором с правом публикации, затем повторите выбор.');
     if(!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$target,'user_id'=>$user]),true))throw new UserError('Для подключения нужны права администратора канала.');
     $binding=['target'=>$target,'bot'=>telegramBotId(),'twitch'=>(string)$ch['twitch_id'],'binding'=>bin2hex(random_bytes(16)),'linked'=>now(),'user'=>$user,'title'=>mb_substr((string)($info['title']??$target),0,100)];
-    atomic(function()use($ch,$pending,$binding){
+    atomic(function()use($ch,$pending,$binding,$user){
+        row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);
+        if(!telegramAccountMatches($ch,$user))throw new UserError('Аккаунт отвязан.');
         $current=row('SELECT twitch_id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
         if(($current['twitch_id']??null)!==$ch['twitch_id']||pref($ch,'telegram-bot-pending')!==$pending||$pending['expires']<time()||!telegramLinked($ch,$binding)||plan($ch)==='start')throw new UserError('Подключение устарело.');
         setPref($ch,'telegram',$binding);setPref($ch,'telegram-pause',['paused'=>false]);setPref($ch,'telegram-bot-pending',[]);setPref($ch,'telegram-challenge',[]);
@@ -87,9 +139,20 @@ function telegramBotShared(string $user,array $shared): void {
     telegramBotMenu($user,"✅ Канал «".$binding['title']."» подключён! Анонсы включены. Название, категория и ссылка Twitch подставляются автоматически. Настройки уже заполнены.");
 }
 function telegramBotCurrent(string $user): ?array {
-    $valid=[];
-    foreach(telegramBotFind('telegram',$user) as $ch){$v=pref($ch,'telegram');if(($v['user']??'')===$user&&telegramLinked($ch,$v)&&plan($ch)!=='start')$valid[]=$ch;}
-    return count($valid)===1?$valid[0]:null;
+    $a=telegramAccountByUser($user);
+    if(!$a)return null;
+    return row('SELECT * FROM channels WHERE owner_id=?',[$a['user_id']]);
+}
+function telegramBotSetPaused(array $ch,string $user,bool $pause): void {
+    $active=pref($ch,'telegram');
+    if(!telegramLinked($ch,$active)||plan($ch)==='start')throw new UserError('Сначала добавьте Telegram-канал.');
+    if(!$pause&&(!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$active['target'],'user_id'=>$user]),true)||!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$active['target'],'user_id'=>telegramBotId()]),false)))throw new UserError('Проверьте права публикации в канале.');
+    atomic(function()use($ch,$active,$pause,$user){
+        row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);
+        row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+        if(!telegramAccountMatches($ch,$user)||pref($ch,'telegram')!==$active)throw new UserError('Подключение изменилось.');
+        setPref($ch,'telegram-pause',['paused'=>$pause]);
+    });
 }
 function telegramBotUpdate(array $update): void {
     $m=$update['message']??[];
@@ -100,27 +163,42 @@ function telegramBotUpdate(array $update): void {
     try{
         if(is_array($m['chat_shared']??null)){telegramBotShared($user,$m['chat_shared']);return;}
         $text=trim((string)($m['text']??''));
-        if(preg_match('/^\/start\s+(\S+)$/D',$text,$match)){if(telegramBotStart($user,$match[1]))return;telegramBotReply($user,'Ссылка недействительна или уже использована. Откройте https://streops.ru/panel/misc?tab=telegram и получите новую.');return;}
+        if(preg_match('/^\/start\s+(\S+)$/D',$text,$match)){
+            if(telegramBotStart($user,$match[1],$m['from']))return;
+            telegramBotMenu($user,'Ссылка недействительна или уже использована.');return;
+        }
         $ch=telegramBotCurrent($user);
-        if(!$ch){telegramBotReply($user,"👋 Streops — помощник стримера.\nПодключите канал из кабинета: https://streops.ru/panel/misc?tab=telegram\nПосле этого здесь можно управлять анонсами.");return;}
-        $active=pref($ch,'telegram');
-        if(in_array($text,['/enable','Включить','/pause','Пауза'],true)){
-            $pause=in_array($text,['/pause','Пауза'],true);
-            if(!$pause&&(!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$active['target'],'user_id'=>$user]),true)||!telegramBotCanPost(telegramCall('getChatMember',['chat_id'=>$active['target'],'user_id'=>telegramBotId()]),false)))throw new UserError('Проверьте права публикации в канале.');
-            atomic(function()use($ch,$active,$pause){row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);if(pref($ch,'telegram')!==$active)throw new UserError('Подключение изменилось.');setPref($ch,'telegram-pause',['paused'=>$pause]);});
+        if(!$ch){telegramBotMenu($user);return;}
+        if(in_array($text,['/add','➕ Добавить канал','➕ Изменить канал','Добавить канал'],true)){telegramBotBeginPick($ch,$user);return;}
+        if(in_array($text,['/enable','Включить','🔔 Включить','/pause','Пауза','⏸ Пауза'],true)){
+            $pause=in_array($text,['/pause','Пауза','⏸ Пауза'],true);telegramBotSetPaused($ch,$user,$pause);
             telegramBotMenu($user,$pause?'⏸ Анонсы приостановлены.':'✅ Анонсы включены.');return;
         }
-        if(in_array($text,['/preview','Предпросмотр'],true)){
+        if(in_array($text,['/preview','Предпросмотр','👁 Предпросмотр'],true)){
+            if(empty($ch['twitch_login']))throw new UserError('Сначала подключите Twitch на сайте.');
             $stream=data($ch['stream_json']??null)+['title'=>'Пример названия трансляции','game_name'=>'Общение'];
-            $payload=telegramPayload($ch,$stream,pref($ch,'telegram-draft'),$user,false);
-            $payload['chat_id']=$user;
+            $payload=telegramPayload($ch,$stream,pref($ch,'telegram-draft'),$user,false);$payload['chat_id']=$user;
             telegramCall(isset($payload['photo'])?'sendPhoto':'sendMessage',$payload);return;
         }
-        if(in_array($text,['/settings','Настройки'],true)){telegramBotReply($user,'Редактируйте текст, картинку, кнопку и премиум-эмодзи в личном кабинете.',['inline_keyboard'=>[[['text'=>'Открыть настройки','url'=>appUrl().'/panel/misc?tab=telegram']]]]);return;}
-        if(in_array($text,['/help','Помощь'],true)){telegramBotMenu($user,"/status — состояние\n/preview — пример в личном чате\n/enable — включить\n/pause — приостановить\n/settings — шаблон и оформление\nНичего не публикуется по команде предпросмотра.");return;}
-        $paused=!empty(pref($ch,'telegram-pause')['paused']);
-        telegramBotMenu($user,"STREOPS · ".$ch['twitch_login']."\nКанал: ".($active['title']??$active['target'])."\nАнонсы: ".($paused?'приостановлены':'включены')."\nНастройки доступны на сайте.");
-    }catch(UserError $e){telegramBotReply($user,$e->getMessage());}
+        if(in_array($text,['/settings','Настройки','⚙ Настройки'],true)){telegramBotReply($user,'Редактируйте текст, картинку, кнопку и премиум-эмодзи в личном кабинете.',['inline_keyboard'=>[[['text'=>'Открыть настройки','url'=>appUrl().'/panel/misc?tab=telegram']]]]);return;}
+        if(in_array($text,['/account','👤 Мой аккаунт'],true)){telegramBotReply($user,'✅ Telegram связан с вашим аккаунтом Streops. Управление доступом и отключение Telegram-аккаунта — в личном кабинете.',['inline_keyboard'=>[[['text'=>'Личный кабинет','url'=>appUrl().'/panel/misc?tab=telegram']]]]);return;}
+        if($text==='🗑 Отключить канал'){
+            telegramBotReply($user,'Отключить автоматические анонсы? Ваш Telegram-аккаунт останется привязанным.',['keyboard'=>[[['text'=>'Подтвердить отключение канала']],[['text'=>'↩ Главное меню']]],'resize_keyboard'=>true,'one_time_keyboard'=>true]);return;
+        }
+        if($text==='Подтвердить отключение канала'){
+            atomic(function()use($ch,$user){
+                row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);
+                if(!telegramAccountMatches($ch,$user))throw new UserError('Аккаунт отвязан.');
+                setPref($ch,'telegram',[]);setPref($ch,'telegram-pause',['paused'=>true]);setPref($ch,'telegram-bot-pending',[]);setPref($ch,'telegram-challenge',[]);
+            });
+            telegramBotMenu($user,'Канал отключён. Аккаунт остаётся связанным.');return;
+        }
+        if(in_array($text,['/help','Помощь','❓ Помощь'],true)){telegramBotMenu($user,"Добавить канал — выберите канал, где у вас есть права публикации.\nПредпросмотр — пример только в личном чате.\nНастройки — текст, кнопка и картинка на сайте.\nАккаунт и канал отключаются отдельно.");return;}
+        if($text==='↩ Главное меню'){
+            atomic(function()use($ch,$user){row('SELECT id FROM users WHERE id=? FOR UPDATE',[$ch['owner_id']]);row('SELECT id FROM channels WHERE id=? FOR UPDATE',[$ch['id']]);if(telegramAccountMatches($ch,$user))setPref($ch,'telegram-bot-pending',[]);});
+        }
+        telegramBotMenu($user);
+    }catch(UserError $e){telegramBotMenu($user,$e->getMessage());}
 }
 function telegramWebhook(): never {
     $secret=telegramWebhookSecret();
